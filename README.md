@@ -1,140 +1,54 @@
-# Convert
+# Convert Tools
 
-Kesin uzunluk dönüşümü, WGS 84 koordinat biçimleri, EPSG dönüşümleri ve
-elipsoidal geodezik ölçüm için **kütüphane**: JavaScript çekirdeği
-`@omcoskun/convert-tools` ve onun Java 17 eşi. İki çekirdek dilden bağımsız aynı
-sözleşme vektörlerini geçer. Kütüphaneyi kullanan harita uygulaması (Map) ayrı
-bir repodadır: [omcoskun/map](https://github.com/omcoskun/map).
+Koordinat ve uzunluk dönüşümleri için bir **kütüphane**. Aynı kod iki dilde var:
+JavaScript (`@omcoskun/convert-tools`) ve Java 17 (`io.github.omcoskun:convert-tools`).
+İkisi aynı test vektörlerini geçer, aynı sonucu ve aynı hata kodlarını verir.
+Referans GeographicLib 2.7'dir: beklenen değerler test edilen koddan değil, GeographicLib'den ve
+bağımsız veri setlerinden gelir.
 
-Ölçüt kanıtlanabilir doğruluktur: referans değerler GeographicLib 2.7
-(GeoConvert, GeodSolve) ile üretilir, test edilen koddan türetilmez.
+Kütüphaneyi kullanan harita uygulaması ayrı bir repodadır:
+[omcoskun/map](https://github.com/omcoskun/map).
 
-## Neler var?
+## Ne işe yarar?
 
-- Uzunluk: mm, cm, m, km, inç, ayak, yarda, kara mili, deniz mili. Oranlar
-  kesin kesirdir (`1 NM = 1852 m`, `1 ft = 0.3048 m`).
-- Koordinat biçimleri: DD, DMS, DDM, MGRS, UTM/UPS, GARS, GEOREF.
-- CRS: EPSG:4326, EPSG:3857, WGS 84 UTM zonları (326xx, 327xx), UPS
-  (5041, 5042).
-- Geodezi: WGS 84 üzerinde ters ve doğrudan geodezik, çok parçalı çizgi
-  uzunluğu, haritada çizim için örneklenmiş geodezik hat.
-- Tek hata tipi ve sabit hata kodları (JS `ConvertToolsError`, Java
+- **Koordinat biçimleri (WGS 84):** DD, DMS, DDM, NMEA 0183, MGRS/USNG, UTM/UPS, GARS, GEOREF;
+  hepsi arasında okuma ve yazma.
+- **ECEF (X, Y, Z):** enlem/boylam/elipsoit yüksekliği ile yer merkezli koordinat arasında dönüşüm.
+- **Koordinat sistemleri:** EPSG:4326, EPSG:3857, WGS 84 UTM zonları (326xx, 327xx), UPS (5041, 5042).
+- **Mesafe:** WGS 84 üzerinde en kısa yol (geodezik) mesafesi ve yönü, çok parçalı çizgi uzunluğu;
+  üç eksenli elipsoitte geodezik.
+- **Uzunluk birimleri:** mm, cm, m, km, inç, ayak, yarda, kara mili, deniz mili; oranlar kesin
+  kesirdir (`1 NM = 1852 m`).
+- **Hatalar:** tek hata tipi ve sabit hata kodları (JS `ConvertToolsError`, Java
   `ConvertToolsException`).
 
-## Yapı
-
-```text
-packages/
-  core-js/        @omcoskun/convert-tools: çalışma zamanı bağımlılığı yok (ESM + CommonJS)
-  core-java/      Java 17 eşi: io.github.omcoskun:convert-tools
-contracts/
-  test-vectors/   GeographicLib ile üretilmiş ortak doğruluk vektörleri (CSV)
-  error-codes.json, error-cases.csv
-                  23 hata kodu ve her iki çekirdeğin geçtiği hata durumları
-  tools/          vektör üreticisi (npm run vectors) ve GeodTest doğrulama aracı
-scripts/          sürüm tag'inin denetimi (release workflow'u)
-docs/             doğrulama raporları ve başlangıç durumu
-```
-
-`units` ve `geodesy` ayrıdır: `convertLength` bilinen bir uzunluğun birimini
-değiştirir; `inverseGeodesic` iki koordinattan WGS 84 yüzey mesafesini üretir;
-`transformCrs` koordinat sistemini değiştirir. Projeksiyon X/Y farkı mesafe
-olarak kullanılmaz.
-
-## Komutlar
-
-Node.js 22.15 veya üstü ve npm gerekir (çekirdek tek başına Node 20'de çalışır).
-
-```bash
-npm ci --ignore-scripts
-```
-
-| Komut | Ne yapar |
-|---|---|
-| `npm run build` | çekirdeğin CommonJS kopyası (`packages/core-js/dist/cjs`) |
-| `npm test` | `test:core` |
-| `npm run test:core` | çekirdek testleri ve sözleşme vektörleri (`node:test`) |
-| `npm run test:pack` | `npm pack` ve boş bir projede `import`/`require` denemesi |
-| `npm run test:java` | `javac --release 17` ile derleyip dört Java sözleşme testini çalıştırır (Maven gerekmez) |
-| `npm run lint` | ESLint 9 |
-| `npm run vectors` | vektörleri yeniden üretir (GeographicLib 2.7 kurulu olmalı) |
-
-## Doğruluk
-
-JavaScript çekirdeğinde ölçülen en büyük farklar (Java aynı vektörleri geçer):
-
-| Ne | Referans | En büyük fark |
-|---|---|---:|
-| UTM/UPS ileri ve ters | GeoConvert 2.7 | 4,8 nm |
-| MGRS kodlama (birebir metin) / kare merkezi | GeoConvert 2.7 | 0 / 3,2 nm |
-| EPSG:326xx, 327xx, 5041, 5042 | GeoConvert, PolarStereographic | 3,3 nm |
-| EPSG:3857 | tanım formülü (Python) | 15 nm |
-| Geodezik ters (mesafe) / doğrudan (konum) | GeodSolve 2.7 | 11,2 nm / 10,0 nm |
-| GARS, GEOREF (birebir metin) / hücre merkezi | GeographicLib | 0 / 1,4e-14° |
-
-Transverse Mercator, Karney (2011) 6. derece Krüger serisidir. Ayrıntılar:
-[`docs/UTM_MGRS_VALIDATION.md`](docs/UTM_MGRS_VALIDATION.md),
-[`docs/GEODESIC_VALIDATION.md`](docs/GEODESIC_VALIDATION.md),
-[`contracts/README.md`](contracts/README.md).
-
-Doğruluk modelinin sınırları:
-
-- Uzunluk oranları JavaScript'te `BigInt`, Java'da `BigInteger` pay/payda
-  olarak tutulur. `value` yalnız gösterim içindir; zincirleme hesapta
-  `exactValue` kullanılır.
-- Geodezik mesafe WGS 84 elipsoit yüzey mesafesidir. EPSG:3857 düz çizgi
-  mesafesi, UTM grid mesafesi, sabit kerteriz yolu veya rakımlı 3B mesafe
-  değildir. Küresel modeller (ör. Google Maps `geometry.spherical`) farklı
-  sonuç verir: `(0°, 0°) → (90°, 0°)` elipsoitte yaklaşık 10 001 965,729 m,
-  6 378 137 m yarıçaplı kürede yaklaşık 10 018 754,171 m'dir.
-- `ambiguous: true` yalnız `lat1 + lat2 == 0` olan simetrik çiftlerde ve birden
-  fazla en kısa rotanın bulunduğu kesim bölgesinde işaretlenir; antipoda yakın
-  ama benzersiz rotalar artık işaretlenmez. Çağıran uygulama bu bayrağı görünür
-  kılmalıdır. Kesin kural `packages/core-js/README.md` ve
-  `docs/GEODESIC_VALIDATION.md` içindedir.
-- MGRS, GARS ve GEOREF bir hücreyi adlandırır: çözümleme hücrenin merkezini
-  verir, özgün noktayı değil.
-- Sayısal doğruluk, kaynak koordinatın veya sensörün doğruluğunu artırmaz.
-  Operasyonel kullanımda datum, yükseklik modeli ve cihaz hatası için yetkili
-  referans yazılımıyla ayrıca kabul testi yapılmalıdır.
+Çalışma zamanında hiçbir bağımlılığı yoktur.
 
 ## Kurulum
 
-Paketler GitHub Packages'ta yayımlanır. Kurmak için `read:packages` yetkili
-bir classic kişisel erişim token'ı (PAT) gerekir; repo gizli yapıldıktan sonra
-repoya erişim de gerekir. 1.0.0 şu an herkese açıktır; kütüphane gizli
-yapılınca paketler gizli olarak yeniden yayımlanacak.
+Paketler GitHub Packages'ta yayımlanır. Kurmak için `read:packages` yetkili bir GitHub token'ı
+(classic PAT) gerekir. Şu an yayımlı sürüm **1.0.0**'dır; ECEF, NMEA ve son düzeltmeler bir
+sonraki sürümle (1.1.0) gelecek. 1.0.0 şu an herkese açıktır; repo gizli yapılınca kurulum için
+repoya erişim de gerekecek.
 
-**npm.** Projenin `.npmrc` dosyasına paketin nereden geleceğini, kendi
-`~/.npmrc` dosyanıza token'ı, `ghp_X…` yerine kendi token'ınızı işaretsiz
-yazarak ekleyin (token hiçbir zaman repoya girmez):
+**JavaScript (npm).** Node.js 20 veya üstü.
 
 ```text
-# proje/.npmrc
+# projenizin .npmrc dosyası
 @omcoskun:registry=https://npm.pkg.github.com
 
-# ~/.npmrc
-//npm.pkg.github.com/:_authToken=ghp_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+# kendi ~/.npmrc dosyanız (token repoya girmez)
+//npm.pkg.github.com/:_authToken=TOKEN
 ```
 
 ```bash
 npm install @omcoskun/convert-tools
 ```
 
-**Maven.** `~/.m2/settings.xml` içinde `github` kimlikli bir sunucu tanımlayın
-(kullanıcı adı ve PAT), projeye repository'yi ve bağımlılığı ekleyin:
+**Java (Maven).** Java 17 veya üstü. `~/.m2/settings.xml` içine `github` kimlikli bir sunucu
+(kullanıcı adı ve token) ekleyin, sonra `pom.xml`'e:
 
 ```xml
-<!-- ~/.m2/settings.xml -->
-<servers>
-  <server>
-    <id>github</id>
-    <username>GITHUB_KULLANICI_ADI</username>
-    <password>TOKEN</password>
-  </server>
-</servers>
-
-<!-- pom.xml -->
 <repositories>
   <repository>
     <id>github</id>
@@ -150,53 +64,89 @@ npm install @omcoskun/convert-tools
 </dependencies>
 ```
 
-**GitHub erişimi olmadan.** Her sürümün GitHub Release'ında
-`omcoskun-convert-tools-<sürüm>.tgz` ve `convert-tools-<sürüm>.jar` dosyaları
-vardır. Tarball `npm install ./omcoskun-convert-tools-1.0.0.tgz` ile kurulur;
-jar classpath'e eklenir. İkisi de hesap ve ağ gerektirmez.
+**Token olmadan.** Her sürümün GitHub Release sayfasında `omcoskun-convert-tools-<sürüm>.tgz` ve
+`convert-tools-<sürüm>.jar` vardır: `npm install ./omcoskun-convert-tools-1.0.0.tgz` ile kurulur,
+jar classpath'e eklenir.
 
-## JavaScript kullanımı
+## Kısa örnek
 
 ```js
 import { convertLength, encodeMgrs, inverseGeodesic } from "@omcoskun/convert-tools";
 
 convertLength("1", "nautical-mile", "metre").value; // "1852"
 encodeMgrs(39.933365, 32.859742);                   // "36SVK8801520370"
-
-const { distanceMetres } = inverseGeodesic(
-  { latitude: 39.933365, longitude: 32.859742 },
-  { latitude: 41.008238, longitude: 28.978359 },
-);
-
-try {
-  convertLength("abc", "metre", "foot");
-} catch (error) {
-  if (error.code === "INVALID_NUMBER") {
-    // kullanıcıya yerelleştirilmiş mesaj göster
-  }
-}
+inverseGeodesic(
+  { latitude: 39.933365, longitude: 32.859742 },   // Ankara
+  { latitude: 41.008238, longitude: 28.978359 },   // İstanbul
+).distanceMetres;                                    // 350091.704…
 ```
-
-Alt yollar, CommonJS, desteklenen çalışma ortamları ve biçim kuralları:
-[`packages/core-js/README.md`](packages/core-js/README.md). Sürüm değişiklikleri
-(1.0.0 ve yayım öncesi geçmiş):
-[`packages/core-js/CHANGELOG.md`](packages/core-js/CHANGELOG.md).
-
-## Java kullanımı
 
 ```java
-GeoPoint ankara = new GeoPoint(39.933365, 32.859742);
-GeoPoint istanbul = new GeoPoint(41.008238, 28.978359);
-GeodesicResult result = Geodesic.inverse(ankara, istanbul);
-
-UnitConversion nm = LengthConverter.convert("1", "nautical-mile", "metre", 24);
-
-CoordinateSource source = Coordinates.fromMgrs("38SLC3918701405");
-CoordinateResult formats = Coordinates.results(source, 5);
+GeodesicResult result = Geodesic.inverse(
+        new GeoPoint(39.933365, 32.859742), new GeoPoint(41.008238, 28.978359));
+CoordinateResult formats = Coordinates.results(Coordinates.fromMgrs("38SLC3918701405"), 5);
 ```
 
-Ayrıntılar: [`packages/core-java/README.md`](packages/core-java/README.md).
+Bütün fonksiyonlar ve kurallar: [JavaScript](packages/core-js/README.md),
+[Java](packages/core-java/README.md), [değişiklikler](packages/core-js/CHANGELOG.md).
 
-## Güvenlik
+## Hangi verilerle test edildi?
 
-[`SECURITY.md`](SECURITY.md)
+**Her commit'te** (JS ve Java, CI): GeographicLib 2.7 ile üretilmiş sözleşme vektörleri
+([`contracts/`](contracts/README.md)). Metin çıktıları (MGRS, DMS, NMEA, GARS…) birebir aynı;
+sayısal farklar nanometre düzeyinde (UTM/UPS 4,8 nm, ECEF 7,5 nm, geodezik 11 nm, en büyüğü
+EPSG:3857'de 15 nm).
+
+**Bağımsız veri setleriyle** (Kasım–Aralık 2026; veri dosyaları lisans ve boyut nedeniyle depoya
+konmadı):
+
+| Veri seti | Ne test edildi | Sonuç |
+|---|---|---|
+| Karney TM test seti (`TMcoords.dat`) | UTM ileri/ters | 158.144 noktanın hepsi aynı; en büyük fark 4,8 nm |
+| Karney `GeodTest` (500.000 satır) | Geodezik mesafe ve yön | Hepsi geçti; mesafede en büyük fark 11 nm |
+| Karney `Geod3Test` (500.000 satır) | Üç eksenli elipsoitte geodezik | 0 başarısız satır |
+| EPSG GIGS test verisi | UTM, EPSG:3857, ECEF | UTM/3857'de 55 nokta geçti, UTM alanı dışındaki 18 nokta reddedildi; ECEF'te 81 kontrolün hepsi geçti |
+| IOGP 7-2 kılavuz örneği | ECEF | Geçti |
+| NGA GEOTRANS test verisi | UTM, UPS, MGRS | 81.165 karşılaştırmanın 81.089'u aynı; kalan 76 fark kaynağın kendi yuvarlama, kırpma ve zon yazımı kuralından |
+| GARS / GEOREF test örnekleri | GARS, GEOREF | 74'ün 73'ü aynı; 1 fark kaynağın kendi tanımıyla çelişen 90°K örneği |
+| NGS veri sayfaları (ABD, Alaska dahil 24.411 istasyon) | UTM, USNG, DMS, ECEF | UTM'de en fazla 0,65 mm, ECEF'te en fazla 1,1 mm fark; 2 USNG kodu kare sınırında. Hepsi NGS'nin milimetre yuvarlamasından |
+| PROJ ve proj4js test verileri | UTM, UPS, EPSG:3857, ECEF | 24 karşılaştırmanın hepsi geçti |
+| proj4js/mgrs ve Apache SIS testleri | MGRS | 69 vakada kütüphane hatası yok; farklar kaynakların kendi kurallarından (kare merkezi, kırpma) |
+| GeographicLib'in kendi regresyon testleri | DMS, MGRS, UTM/UPS metinleri | Eşlenebilen 16 testin hepsi geçti |
+| gpsd NMEA kayıtları | NMEA okuma ve yazma | 830 konum ve 4.338 alan birebir |
+| pynmea2 testleri | NMEA okuma ve yazma | 22 değer ve 23 alan birebir |
+| 6.000 rastgele DMS metni, GeographicLib'e karşı | DMS okuma | Hepsi aynı |
+
+**Milimetre altı farklar neden var?** NGS gibi kaynaklar konumu saniyenin 5. ondalığına,
+X/Y/Z ve UTM değerlerini milimetreye yuvarlayarak yayımlar. Yuvarlanmış sayılardan yapılan her
+doğru hesap bu kadar farklı çıkar; kütüphanenin GeographicLib'e göre kendi hatası nanometre
+düzeyindedir.
+
+**Bilerek farklı olanlar (hata değil):**
+- MGRS'te zon her zaman iki hanedir (`04QFJ…`); okurken `4QFJ…` da kabul edilir.
+- Tam yarıda kalan değerler GeographicLib gibi yuvarlanır; ondalık "yarım yukarı" yuvarlayan bir
+  sistemle son basamakta 1 fark olabilir.
+
+Ayrıntılı raporlar: [UTM/MGRS](docs/UTM_MGRS_VALIDATION.md), [geodezik](docs/GEODESIC_VALIDATION.md),
+[üç eksenli](docs/TRIAXIAL_VALIDATION.md).
+
+## Bilmeniz gerekenler
+
+- Mesafe, WGS 84 elipsoidi üzerindeki yüzey mesafesidir; harita (EPSG:3857) üzerindeki düz çizgi
+  veya küre üzerindeki mesafe değildir.
+- MGRS, GARS ve GEOREF bir kareyi adlandırır: okunduğunda karenin merkezi döner, özgün nokta değil.
+- ECEF yüksekliği elipsoit yüksekliğidir (WGS 84), deniz seviyesinden yükseklik değildir.
+- Hesap doğruluğu, ölçülen koordinatın veya cihazın doğruluğunu artırmaz.
+
+## Geliştirme
+
+Node.js 22.15 veya üstü gerekir.
+
+```bash
+npm ci --ignore-scripts
+npm test               # JavaScript testleri ve sözleşme vektörleri
+npm run test:java      # Java testleri (Maven gerekmez)
+npm run lint
+```
+
+Güvenlik: [`SECURITY.md`](SECURITY.md)
