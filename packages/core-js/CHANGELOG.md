@@ -2,7 +2,28 @@
 
 Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-tools` (Java) için ortaktır; iki çekirdek aynı sürüm numarasını taşır.
 
-## 1.0.0 — 2026-11-19
+## Yayımlanmamış
+
+### Eklenenler
+
+- NMEA 0183 konum metni: JavaScript `formatNmea(value, axis, minuteDigits = 4)`
+  (`3956.0019N`, `03251.5845E`), `parseNmea(text, axis)` ve `fromNmea(lat, lon)`;
+  Java `NmeaFormat.formatNmea` / `parse` / `parsePair` ve `Coordinates.fromNmea`.
+  `formatNmea` 0–9 basamak kabul eder ve `formatDdm` ile aynı `encodeParts`
+  yuvarlamasını kullanır; `parseNmea` enlemde tam iki, boylamda tam üç derece
+  hanesi, doğru yarım küre harfi ve 60'ın altında dakika ister; işareti ve
+  yanlış genişliği `INVALID_ANGLE` ile reddeder. Virgülle ayrılmış iki NMEA
+  alanı (`3956.0019,N`) da kabul edilir. Mevcut biçimlerin çıktısı değişmedi.
+- Sözleşme vektörleri: `contracts/test-vectors/nmea.csv` (5400 satır).
+  Biçim satırları GeographicLib `DMS::Encode` dakika çıktısından (`:` kaldırılarak),
+  çözümleme satırları tam tamsayı aritmetiğiyle hesaplanan
+  `derece + dakika/60` değerinden üretilir; reddetme satırları
+  `contracts/error-cases.csv` içindedir. JavaScript ve Java testleri her iki
+  çekirdeği ve 10 000 tohumlu değer × 10 basamak için yarım son-hane
+  yuvarlama özelliğini denetler.
+- Dış doğrulama: gpsd projesinin gerçek alıcı günlükleri (`test/daemon`,
+  BSD lisansı); GGA/RMC/GLL alanları `parseNmea` ile çözülüp gpsd TPV
+  konumlarıyla karşılaştırılır ve `formatNmea` alan metnini geri üretir.
 
 İlk yayım. Paketler yeni adlarıyla GitHub Packages'ta yayımlanır: JavaScript `@omcoskun/convert-tools`, Java `io.github.omcoskun:convert-tools` (Java paketi `io.github.omcoskun.converttools`). Eski adlar (`@convert-tools/core`, `io.github.mertc0604:convert-tools-core`) hiç yayımlanmadı. Aşağıdakiler iç 3.0.0 etiketinden bu yana yapılan değişikliklerdir.
 
