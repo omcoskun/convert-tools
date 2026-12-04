@@ -5,6 +5,7 @@ import io.github.omcoskun.converttools.ErrorCode;
 import io.github.omcoskun.converttools.coordinates.core.CoordinateMath;
 import io.github.omcoskun.converttools.coordinates.format.CoordinateAxis;
 import io.github.omcoskun.converttools.coordinates.format.DmsFormat;
+import io.github.omcoskun.converttools.coordinates.format.NmeaFormat;
 import io.github.omcoskun.converttools.coordinates.grid.Gars;
 import io.github.omcoskun.converttools.coordinates.grid.Georef;
 import io.github.omcoskun.converttools.coordinates.grid.Mgrs;
@@ -73,6 +74,15 @@ public final class Coordinates {
     ) {
         return CoordinateSource.point(
                 DmsFormat.parsePair(latitude, longitude)
+        );
+    }
+
+    public static CoordinateSource fromNmea(
+            String latitude,
+            String longitude
+    ) {
+        return CoordinateSource.point(
+                NmeaFormat.parsePair(latitude, longitude)
         );
     }
 
