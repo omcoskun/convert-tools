@@ -41,6 +41,7 @@ public final class CoordinateContractTest {
                 ? Path.of(args[0])
                 : Path.of("contracts", "test-vectors");
         testDmsAndDdm();
+        testNegativeZero();
         testAnkaraUtmRoundTrip();
         testRamadiMgrs();
         testPolarUpsAndMgrs();
@@ -54,6 +55,47 @@ public final class CoordinateContractTest {
         testGeographicLibBoundaryCases();
         testUtmDomain();
         System.out.println("Java coordinate contract tests passed.");
+    }
+
+    private static void testNegativeZero() {
+        require(
+                DmsFormat.formatDms(-0.0, CoordinateAxis.LATITUDE, 0)
+                        .equals("00°00'00\"S"),
+                "negative-zero DMS latitude"
+        );
+        require(
+                DmsFormat.formatDms(-0.0, CoordinateAxis.LONGITUDE, 0)
+                        .equals("000°00'00\"W"),
+                "negative-zero DMS longitude"
+        );
+        require(
+                DmsFormat.formatDdm(-0.0, CoordinateAxis.LATITUDE, 0)
+                        .equals("00°00'S"),
+                "negative-zero DDM latitude"
+        );
+        GridCoordinate grid = UtmUps.forward(-0.0, -0.0);
+        require(
+                !grid.north() && grid.northing() == 10000000,
+                "negative-zero UTM hemisphere"
+        );
+        require(
+                Mgrs.encode(-0.0, -0.0, 5).equals("31MAV6602199999"),
+                "negative-zero MGRS"
+        );
+        require(
+                Mgrs.encode(0.0, -0.0, 5).equals("31NAA6602100000"),
+                "negative-zero longitude only MGRS"
+        );
+        CoordinateResult result = Coordinates.results(
+                new CoordinatePoint(-0.0, -0.0),
+                5
+        );
+        require(result.utmUps().startsWith("31S"),
+                "negative-zero utmUps text");
+        require(result.dms().contains("S") && result.ddm().contains("W"),
+                "negative-zero display text");
+        require(result.mgrs().equals("31 M AV 66021 99999"),
+                "negative-zero mgrs text");
     }
 
     private static void testDmsAndDdm() {

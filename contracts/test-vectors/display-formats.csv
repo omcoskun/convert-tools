@@ -269,6 +269,8 @@ stay-second-longitude-0321-dms-p0,dms,longitude,0,-179.999833333333328,179:59:59
 half-second-longitude-0324-dms-p0,dms,longitude,0,-179.500136111111118,179:30:00W
 half-second-longitude-0326-dms-p0,dms,longitude,0,-179.500138888888898,179:30:01W
 half-second-longitude-0328-dms-p0,dms,longitude,0,-179.500141666666678,179:30:01W
+zero-negative-latitude-1410-dms-p0,dms,latitude,0,-0,00:00:00S
+zero-negative-longitude-1411-dms-p0,dms,longitude,0,-0,000:00:00W
 random-latitude-0000-dms-p1,dms,latitude,1,-38.090984760784,38:05:27.5S
 random-latitude-0001-dms-p1,dms,latitude,1,32.640810515732,32:38:26.9N
 random-latitude-0002-dms-p1,dms,latitude,1,36.683162609115,36:40:59.4N
@@ -539,6 +541,8 @@ stay-second-longitude-0441-dms-p1,dms,longitude,1,-179.999983333333319,179:59:59
 half-second-longitude-0444-dms-p1,dms,longitude,1,-179.500013611111115,179:30:00.0W
 half-second-longitude-0446-dms-p1,dms,longitude,1,-179.500013888888901,179:30:00.1W
 half-second-longitude-0448-dms-p1,dms,longitude,1,-179.500014166666659,179:30:00.1W
+zero-negative-latitude-1412-dms-p1,dms,latitude,1,-0,00:00:00.0S
+zero-negative-longitude-1413-dms-p1,dms,longitude,1,-0,000:00:00.0W
 random-latitude-0000-dms-p2,dms,latitude,2,-38.090984760784,38:05:27.55S
 random-latitude-0001-dms-p2,dms,latitude,2,32.640810515732,32:38:26.92N
 random-latitude-0002-dms-p2,dms,latitude,2,36.683162609115,36:40:59.39N
@@ -809,6 +813,8 @@ stay-second-longitude-0561-dms-p2,dms,longitude,2,-179.999998333333309,179:59:59
 half-second-longitude-0564-dms-p2,dms,longitude,2,-179.500001361111117,179:30:00.00W
 half-second-longitude-0566-dms-p2,dms,longitude,2,-179.500001388888876,179:30:00.00W
 half-second-longitude-0568-dms-p2,dms,longitude,2,-179.500001416666663,179:30:00.01W
+zero-negative-latitude-1414-dms-p2,dms,latitude,2,-0,00:00:00.00S
+zero-negative-longitude-1415-dms-p2,dms,longitude,2,-0,000:00:00.00W
 random-latitude-0000-dms-p3,dms,latitude,3,-38.090984760784,38:05:27.545S
 random-latitude-0001-dms-p3,dms,latitude,3,32.640810515732,32:38:26.918N
 random-latitude-0002-dms-p3,dms,latitude,3,36.683162609115,36:40:59.385N
@@ -1349,6 +1355,8 @@ stay-second-longitude-0801-dms-p4,dms,longitude,4,-179.999999983333311,179:59:59
 half-second-longitude-0804-dms-p4,dms,longitude,4,-179.5000000136111,179:30:00.0000W
 half-second-longitude-0806-dms-p4,dms,longitude,4,-179.500000013888894,179:30:00.0001W
 half-second-longitude-0808-dms-p4,dms,longitude,4,-179.500000014166659,179:30:00.0001W
+zero-negative-latitude-1416-dms-p4,dms,latitude,4,-0,00:00:00.0000S
+zero-negative-longitude-1417-dms-p4,dms,longitude,4,-0,000:00:00.0000W
 random-latitude-0000-dms-p5,dms,latitude,5,-38.090984760784,38:05:27.54514S
 random-latitude-0001-dms-p5,dms,latitude,5,32.640810515732,32:38:26.91786N
 random-latitude-0002-dms-p5,dms,latitude,5,36.683162609115,36:40:59.38539N
@@ -2969,6 +2977,8 @@ stay-minute-longitude-0323-ddm-p0,ddm,longitude,0,-179.990000000000009,179:59W
 half-minute-longitude-0325-ddm-p0,ddm,longitude,0,-179.508166666666654,179:30W
 half-minute-longitude-0327-ddm-p0,ddm,longitude,0,-179.508333333333326,179:30W
 half-minute-longitude-0329-ddm-p0,ddm,longitude,0,-179.508499999999998,179:31W
+zero-negative-latitude-1418-ddm-p0,ddm,latitude,0,-0,00:00S
+zero-negative-longitude-1419-ddm-p0,ddm,longitude,0,-0,000:00W
 random-latitude-0000-ddm-p1,ddm,latitude,1,-38.090984760784,38:05.5S
 random-latitude-0001-ddm-p1,ddm,latitude,1,32.640810515732,32:38.4N
 random-latitude-0002-ddm-p1,ddm,latitude,1,36.683162609115,36:41.0N
@@ -3239,6 +3249,8 @@ stay-minute-longitude-0443-ddm-p1,ddm,longitude,1,-179.998999999999995,179:59.9W
 half-minute-longitude-0445-ddm-p1,ddm,longitude,1,-179.50081666666668,179:30.0W
 half-minute-longitude-0447-ddm-p1,ddm,longitude,1,-179.500833333333333,179:30.0W
 half-minute-longitude-0449-ddm-p1,ddm,longitude,1,-179.500850000000014,179:30.1W
+zero-negative-latitude-1420-ddm-p1,ddm,latitude,1,-0,00:00.0S
+zero-negative-longitude-1421-ddm-p1,ddm,longitude,1,-0,000:00.0W
 random-latitude-0000-ddm-p2,ddm,latitude,2,-38.090984760784,38:05.46S
 random-latitude-0001-ddm-p2,ddm,latitude,2,32.640810515732,32:38.45N
 random-latitude-0002-ddm-p2,ddm,latitude,2,36.683162609115,36:40.99N
@@ -3509,6 +3521,8 @@ stay-minute-longitude-0563-ddm-p2,ddm,longitude,2,-179.999899999999997,179:59.99
 half-minute-longitude-0565-ddm-p2,ddm,longitude,2,-179.500081666666659,179:30.00W
 half-minute-longitude-0567-ddm-p2,ddm,longitude,2,-179.500083333333322,179:30.00W
 half-minute-longitude-0569-ddm-p2,ddm,longitude,2,-179.500085000000013,179:30.01W
+zero-negative-latitude-1422-ddm-p2,ddm,latitude,2,-0,00:00.00S
+zero-negative-longitude-1423-ddm-p2,ddm,longitude,2,-0,000:00.00W
 random-latitude-0000-ddm-p3,ddm,latitude,3,-38.090984760784,38:05.459S
 random-latitude-0001-ddm-p3,ddm,latitude,3,32.640810515732,32:38.449N
 random-latitude-0002-ddm-p3,ddm,latitude,3,36.683162609115,36:40.990N
@@ -4049,6 +4063,8 @@ stay-minute-longitude-0803-ddm-p4,ddm,longitude,4,-179.999999000000003,179:59.99
 half-minute-longitude-0805-ddm-p4,ddm,longitude,4,-179.50000081666667,179:30.0000W
 half-minute-longitude-0807-ddm-p4,ddm,longitude,4,-179.500000833333331,179:30.0000W
 half-minute-longitude-0809-ddm-p4,ddm,longitude,4,-179.500000849999992,179:30.0001W
+zero-negative-latitude-1424-ddm-p4,ddm,latitude,4,-0,00:00.0000S
+zero-negative-longitude-1425-ddm-p4,ddm,longitude,4,-0,000:00.0000W
 random-latitude-0000-ddm-p5,ddm,latitude,5,-38.090984760784,38:05.45909S
 random-latitude-0001-ddm-p5,ddm,latitude,5,32.640810515732,32:38.44863N
 random-latitude-0002-ddm-p5,ddm,latitude,5,36.683162609115,36:40.98976N

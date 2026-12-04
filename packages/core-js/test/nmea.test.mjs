@@ -45,6 +45,11 @@ test("NMEA parse rows return the exact decimal degrees", () => {
     parsed += 1;
     const expected = Number(row.expected);
     const actual = parseNmea(row.value, row.axis);
+    // Number("-0") keeps the sign; make sure the library does too.
+    if (row.expected === "-0" && !Object.is(actual, -0)) {
+      failures.push(`${row.id}: ${row.value} gives ${actual}, expected -0 with the sign bit`);
+      continue;
+    }
     if (!(Math.abs(actual - expected) <= HALF_LAST_DIGIT)) {
       failures.push(`${row.id}: ${row.value} gives ${actual}, expected ${row.expected}`);
     }
@@ -111,6 +116,14 @@ test("fromNmea returns the same point source as fromDdm", () => {
     () => fromNmea("3956.0019N", "18100.0000E"),
     (error) => error instanceof ConvertToolsError && error.code === "LONGITUDE_OUT_OF_RANGE",
   );
+});
+
+test("fromNmea keeps the sign of a S/W zero and formats it back", () => {
+  const source = fromNmea("0000S", "00000W");
+  assert.ok(Object.is(source.latitude, -0), `latitude ${source.latitude}`);
+  assert.ok(Object.is(source.longitude, -0), `longitude ${source.longitude}`);
+  assert.equal(formatNmea(source.latitude, "latitude", 4), "0000.0000S");
+  assert.equal(formatNmea(source.longitude, "longitude", 4), "00000.0000W");
 });
 
 test("formatNmea carries the same digits as formatDdm", () => {

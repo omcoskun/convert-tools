@@ -47,6 +47,18 @@ Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-t
   BSD lisansı); GGA/RMC/GLL alanları `parseNmea` ile çözülüp gpsd TPV
   konumlarıyla karşılaştırılır ve `formatNmea` alan metnini geri üretir.
 
+### Düzeltilenler
+
+- **Negatif sıfır yarım küresi.** `formatDms`, `formatDdm`, `formatNmea`,
+  `utmUpsForward` (dolayısıyla `encodeMgrs` ve `coordinateResults`) yarım
+  küreyi artık değerin işaret bitinden seçer; `-0` güney/batıdır. GeographicLib
+  2.7 aynı kuralı kullanır (`UTMUPS::Forward`: `northp = !signbit(lat)`;
+  `MGRS::CheckCoords` güney ekvator northing'ini 2^-28 m aşağı kaydırır).
+  Java'da `DmsFormat.hemisphere` ve `UtmUps.forward` aynı düzeltmeyi aldı;
+  `Coordinates.fromNmea("0000S", "00000W")` artık `-0` döndürür ve S/W yazar.
+  Sözleşme vektörlerine `-0` satırları eklendi: görüntü ve NMEA'da 0, 1, 2, 4
+  basamak, UTM'de üç nokta, MGRS'te 0, 1, 2, 4 hassasiyet.
+
 ## 1.0.0 — 2026-11-19
 
 İlk yayım. Paketler yeni adlarıyla GitHub Packages'ta yayımlanır: JavaScript `@omcoskun/convert-tools`, Java `io.github.omcoskun:convert-tools` (Java paketi `io.github.omcoskun.converttools`). Eski adlar (`@convert-tools/core`, `io.github.mertc0604:convert-tools-core`) hiç yayımlanmadı. Aşağıdakiler iç 3.0.0 etiketinden bu yana yapılan değişikliklerdir.

@@ -246,10 +246,11 @@ public final class DmsFormat {
     }
 
     static String hemisphere(double value, CoordinateAxis axis) {
+        boolean negative = Double.doubleToRawLongBits(value) < 0;
         if (axis == CoordinateAxis.LATITUDE) {
-            return value < 0 ? "S" : "N";
+            return negative ? "S" : "N";
         }
-        return value < 0 ? "W" : "E";
+        return negative ? "W" : "E";
     }
 
     /**

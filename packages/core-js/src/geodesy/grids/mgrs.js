@@ -14,6 +14,9 @@ const MICROMETRES_PER_METRE = 1e6;
 const TILE_MICROMETRES = TILE * MICROMETRES_PER_METRE; // 1e11
 const MAX_DIGITS = 11; // GeographicLib's internal resolution: 1 µm
 const ANGLE_EPSILON = 2 ** -46; // degrees; GeographicLib MGRS angeps
+// GeographicLib MGRS::CheckCoords: a coordinate on the excluded upper end
+// (max easting, or max south northing) is shifted down by 2^-(53-25) m.
+const BOUNDARY_EPSILON = 2 ** -28;
 
 const LATITUDE_BANDS = "CDEFGHJKLMNPQRSTUVWX";
 const UTM_COLUMNS = ["ABCDEFGH", "JKLMNPQR", "STUVWXYZ"];
@@ -87,8 +90,14 @@ function digitText(micrometres, tileIndex, precision) {
 export function encodeMgrs(latitude, longitude, precision = 5) {
   validatePrecision(precision);
   const grid = utmUpsForward(latitude, longitude);
-  const x = Math.floor(grid.easting * MICROMETRES_PER_METRE);
-  const y = Math.floor(grid.northing * MICROMETRES_PER_METRE);
+  const xMetres = grid.easting === 1000000
+    ? grid.easting - BOUNDARY_EPSILON
+    : grid.easting;
+  const yMetres = !grid.north && grid.northing === 10000000
+    ? grid.northing - BOUNDARY_EPSILON
+    : grid.northing;
+  const x = Math.floor(xMetres * MICROMETRES_PER_METRE);
+  const y = Math.floor(yMetres * MICROMETRES_PER_METRE);
   const column = Math.floor(x / TILE_MICROMETRES);
   const row = Math.floor(y / TILE_MICROMETRES);
   let letters;

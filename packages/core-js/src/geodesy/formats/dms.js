@@ -110,6 +110,10 @@ function encodeParts(value, perDegree, digits) {
   };
 }
 
+function isNegative(value) {
+  return value < 0 || Object.is(value, -0);
+}
+
 function validateAxisValue(value, axis) {
   if (axis !== "latitude" && axis !== "longitude") {
     throw new ConvertToolsError("INVALID_ARGUMENT", 'Axis must be "latitude" or "longitude".');
@@ -146,10 +150,10 @@ export function formatDms(value, axis, secondDigits = 5) {
   const degreeWidth = axis === "longitude" ? 3 : 2;
   const hemisphere =
     axis === "latitude"
-      ? value < 0
+      ? isNegative(value)
         ? "S"
         : "N"
-      : value < 0
+      : isNegative(value)
         ? "W"
         : "E";
   return `${String(degrees).padStart(degreeWidth, "0")}°${String(minutes).padStart(2, "0")}'${seconds}"${hemisphere}`;
@@ -175,10 +179,10 @@ export function formatNmea(value, axis, minuteDigits = 4) {
   const degreeWidth = axis === "longitude" ? 3 : 2;
   const hemisphere =
     axis === "latitude"
-      ? value < 0
+      ? isNegative(value)
         ? "S"
         : "N"
-      : value < 0
+      : isNegative(value)
         ? "W"
         : "E";
   return `${String(degrees).padStart(degreeWidth, "0")}${minutes}${hemisphere}`;
@@ -264,10 +268,10 @@ export function formatDdm(value, axis, minuteDigits = 7) {
   const degreeWidth = axis === "longitude" ? 3 : 2;
   const hemisphere =
     axis === "latitude"
-      ? value < 0
+      ? isNegative(value)
         ? "S"
         : "N"
-      : value < 0
+      : isNegative(value)
         ? "W"
         : "E";
   return `${String(degrees).padStart(degreeWidth, "0")}°${minutes}'${hemisphere}`;

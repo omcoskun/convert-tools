@@ -230,7 +230,8 @@ function isInsideUtmGrid(easting, northing) {
  * @param {number} longitude degrees
  * @param {number} [requestedZone] 1–60
  * @param {boolean} [requestedNorth] hemisphere of the false northing; defaults
- *   to latitude ≥ 0. The equator may be written in either hemisphere.
+ *   to the sign bit of the latitude (so −0 is south). The equator may be
+ *   written in either hemisphere.
  * @returns {{zone: number, north: boolean, easting: number, northing: number}}
  */
 export function utmForward(latitude, longitude, requestedZone, requestedNorth) {
@@ -241,7 +242,7 @@ export function utmForward(latitude, longitude, requestedZone, requestedNorth) {
   const zone =
     requestedZone == null ? standardUtmZone(latitude, longitude) : requestedZone;
   if (zone === 0) throw new ConvertToolsError("OUTSIDE_UTM_DOMAIN", "UTM is defined between 80°S and 84°N.");
-  const north = requestedNorth == null ? latitude >= 0 : requestedNorth;
+  const north = requestedNorth == null ? !isNegative(latitude) : requestedNorth;
   if (
     (north && latitude < -UTM_LATITUDE_SLACK) ||
     (!north && latitude > UTM_LATITUDE_SLACK)
@@ -301,12 +302,13 @@ const POLAR_SCALE = (2 * WGS84.upsScale * WGS84.a) / POLAR_C;
  * UPS forward projection (polar stereographic, k0 = 0.994).
  * @param {number} latitude degrees, within 30° of the selected pole
  * @param {number} longitude degrees
- * @param {boolean} [requestedNorth] defaults to the point's hemisphere
+ * @param {boolean} [requestedNorth] defaults to the sign bit of the latitude
+ *   (so −0 is south)
  * @returns {{zone: 0, north: boolean, easting: number, northing: number}}
  */
 export function upsForward(latitude, longitude, requestedNorth) {
   validatePoint(latitude, longitude);
-  const north = requestedNorth == null ? latitude >= 0 : requestedNorth;
+  const north = requestedNorth == null ? !isNegative(latitude) : requestedNorth;
   if ((north && latitude < UPS_LIMIT_LATITUDE) || (!north && latitude > -UPS_LIMIT_LATITUDE)) {
     throw new ConvertToolsError("OUTSIDE_UPS_DOMAIN", "UPS coordinates must be within 30° of the selected pole.");
   }

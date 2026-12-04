@@ -214,6 +214,12 @@ function utmUpsForward() {
     ...utmEdgePoints(),
     ...randomUtmPoints(3000, "random"),
     ...randomPolarPoints(600, "random-polar"),
+    // Fixed -0 rows, added after every draw so no seeded point moves. The
+    // "zz-" prefix keeps them after every existing id, so utmUpsInverse's
+    // every-other-row selection of the old rows does not change.
+    { id: "zz-zero-negative-latitude", lat: "-0", lon: "0" },
+    { id: "zz-zero-negative-longitude", lat: "0", lon: "-0" },
+    { id: "zz-zero-negative-both", lat: "-0", lon: "-0" },
   ];
   const output = geoConvert(["-s", "-u", "-p", "9"], standard.map((p) => `${p.lat} ${p.lon}`));
   standard.forEach((point, index) => {
@@ -268,6 +274,9 @@ function utmUpsInverse(forwardRows) {
     "expected_latitude", "expected_longitude", "tolerance_metres",
   ];
   const inputs = forwardRows
+    // The fixed -0 forward rows are not part of the inverse request: they are
+    // added only to the four files the negative-zero contract names.
+    .filter((row) => !row[0].includes("zz-zero-negative"))
     .filter((_, index) => index % 2 === 0)
     .map((row) => ({
       id: `from-${row[0]}`,
@@ -371,12 +380,20 @@ function nearTruncationEdge(value, cell) {
 function mgrsForward() {
   const header = ["id", "latitude", "longitude", "precision", "expected_mgrs"];
   const points = [...mgrsPoints(), ...mgrsSquareEdgePoints()];
+  const zeroPoints = [
+    { id: "zero-negative-latitude", lat: "-0", lon: "0" },
+    { id: "zero-negative-longitude", lat: "0", lon: "-0" },
+    { id: "zero-negative-both", lat: "-0", lon: "-0" },
+  ];
   const lines = points.map((p) => `${p.lat} ${p.lon}`);
   const grid = geoConvert(["-s", "-u", "-p", "9"], lines);
   const rows = [];
   const codes = new Set();
   for (let precision = 0; precision <= 5; precision += 1) {
     const output = geoConvert(["-m", "-p", String(precision - 5)], lines);
+    const zeroOutput = NEGATIVE_ZERO_DIGITS.includes(precision)
+      ? geoConvert(["-m", "-p", String(precision - 5)], zeroPoints.map((p) => `${p.lat} ${p.lon}`))
+      : [];
     const cell = 10 ** (5 - precision);
     points.forEach((point, index) => {
       if (isError(output[index])) throw new Error(`GeoConvert MGRS refused ${point.id}`);
@@ -390,6 +407,13 @@ function mgrsForward() {
       rows.push([`${point.id}-p${precision}`, point.lat, point.lon, precision, output[index]]);
       codes.add(output[index]);
     });
+    if (NEGATIVE_ZERO_DIGITS.includes(precision)) {
+      zeroPoints.forEach((point, index) => {
+        if (isError(zeroOutput[index])) throw new Error(`GeoConvert MGRS refused ${point.id}`);
+        rows.push([`${point.id}-p${precision}`, point.lat, point.lon, precision, zeroOutput[index]]);
+        codes.add(zeroOutput[index]);
+      });
+    }
   }
   manifest.files.push({
     ...writeCsv("mgrs-forward.csv", header, rows),
@@ -868,9 +892,26 @@ function georefVectors() {
 // generator of their own, so adding this file left the others byte-identical.
 // Edge cases: values a fraction of the last digit short of a carry into the
 // next minute and degree (to 90° and 180° too), values beside a half unit of
-// the last digit, the poles, the antimeridian and tiny negative angles. -0 is
-// left out: DMS::Encode writes it with S or W, this library with N or E.
+// the last digit, the poles, the antimeridian and tiny negative angles. The
+// fixed -0 rows are added after the draws (see negativeZeroAngles), so no
+// seeded random draw moves; DMS::Encode keeps -0 and writes S or W.
 const DISPLAY_DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const NEGATIVE_ZERO_DIGITS = [0, 1, 2, 4];
+
+// Fixed -0 rows for latitude and longitude at the digit counts the task
+// requires. They are kept out of displayFormatAngles() so that adding them
+// cannot shift any random draw.
+function negativeZeroAngles() {
+  const angles = [];
+  for (const format of ["dms", "ddm"]) {
+    for (const digits of NEGATIVE_ZERO_DIGITS) {
+      for (const axis of ["latitude", "longitude"]) {
+        angles.push({ kind: "zero-negative", axis, value: "-0", format, digits });
+      }
+    }
+  }
+  return angles;
+}
 
 // Random, fixed and tiny angles go with every format and digit count; an
 // edge case only with the format and digit count it is the edge of.
@@ -910,7 +951,7 @@ function displayFormatAngles() {
 
 function displayFormatVectors() {
   const header = ["id", "format", "axis", "digits", "value", "expected"];
-  const angles = displayFormatAngles();
+  const angles = [...displayFormatAngles(), ...negativeZeroAngles()];
   const rows = [];
   for (const [format, component] of [["dms", "second"], ["ddm", "minute"]]) {
     for (const digits of DISPLAY_DIGITS) {
@@ -962,7 +1003,7 @@ function nmeaExactDegrees(text) {
 
 function nmeaVectors() {
   const header = ["id", "kind", "axis", "digits", "value", "expected"];
-  const angles = displayFormatAngles();
+  const angles = [...displayFormatAngles(), ...negativeZeroAngles()];
   const rows = [];
   for (const digits of DISPLAY_DIGITS) {
     const chosen = angles
@@ -975,7 +1016,9 @@ function nmeaVectors() {
       const text = encoded[index].replace(":", "");
       const id = `${angle.kind}-${angle.axis}-${String(angle.index).padStart(4, "0")}-nmea-p${digits}`;
       rows.push([id, "format", angle.axis, digits, angle.value, text]);
-      rows.push([`${id}-parse`, "parse", angle.axis, digits, text, nmeaExactDegrees(text)]);
+      // -0 is exact: S/W zero parses back to -0, so keep the sign in the CSV.
+      const parseExpected = angle.value === "-0" ? "-0" : nmeaExactDegrees(text);
+      rows.push([`${id}-parse`, "parse", angle.axis, digits, text, parseExpected]);
     });
   }
   manifest.files.push({

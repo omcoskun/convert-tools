@@ -116,6 +116,25 @@ test("DMS girdi çözümlemesi ve biçimlemesi yön harflerini korur", () => {
   );
 });
 
+test("negatif sıfır güney/batı yarım küresini korur", () => {
+  assert.equal(formatDms(-0, "latitude", 0), `00°00'00"S`);
+  assert.equal(formatDms(-0, "longitude", 0), `000°00'00"W`);
+  assert.equal(formatDdm(-0, "latitude", 0), `00°00'S`);
+  const grid = utmUpsForward(-0, -0);
+  assert.equal(grid.north, false);
+  assert.equal(grid.northing, 10000000);
+  assert.equal(encodeMgrs(-0, -0, 5), "31MAV6602199999");
+  assert.equal(encodeMgrs(0, -0, 5), "31NAA6602100000");
+  const result = coordinateResults({ latitude: -0, longitude: -0 }, 5);
+  assert.match(result.utmUps, /^31S/);
+  assert.match(result.dms, /S/);
+  assert.match(result.ddm, /W/);
+  assert.equal(result.mgrs, "31 M AV 66021 99999");
+  const source = fromDecimalDegrees(-0, -0);
+  assert.ok(Object.is(source.latitude, -0));
+  assert.ok(Object.is(source.longitude, -0));
+});
+
 test("GARS referans örneği üretilir ve hücre merkezine çözülür", () => {
   const result = coordinateResults(fromDecimalDegrees(10.775276, 106.706797), 5);
   assert.equal(result.gars, "574JK19");

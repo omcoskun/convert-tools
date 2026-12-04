@@ -4,6 +4,7 @@ export const DEGREE = Math.PI / 180;
 export const RADIAN = 180 / Math.PI;
 
 export function parseCoordinateNumber(value, name) {
+  if (typeof value === "number" && Object.is(value, -0)) return -0;
   const source = String(value).trim().replace(",", ".");
   if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(source)) {
     throw new ConvertToolsError("INVALID_NUMBER", `${name} is not a valid number.`);

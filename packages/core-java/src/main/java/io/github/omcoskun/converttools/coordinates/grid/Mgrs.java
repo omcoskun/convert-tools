@@ -27,6 +27,9 @@ public final class Mgrs {
     private static final long TILE_MICROMETRES = 100000L * 1000000L; // 1e11
     private static final int MAX_DIGITS = 11; // 1 µm internal resolution
     private static final double ANGLE_EPSILON = Math.scalb(1.0, -46);
+    // GeographicLib MGRS::CheckCoords: a coordinate on the excluded upper end
+    // (max easting, or max south northing) is shifted down by 2^-(53-25) m.
+    private static final double BOUNDARY_EPSILON = Math.scalb(1.0, -28);
 
     private static final String LATITUDE_BANDS = "CDEFGHJKLMNPQRSTUVWX";
     private static final String[] UTM_COLUMNS = {
@@ -118,8 +121,14 @@ public final class Mgrs {
     ) {
         validatePrecision(precision);
         GridCoordinate grid = UtmUps.forward(latitude, longitude);
-        long x = (long) Math.floor(grid.easting() * MICROMETRES_PER_METRE);
-        long y = (long) Math.floor(grid.northing() * MICROMETRES_PER_METRE);
+        double easting = grid.easting() == 1000000
+                ? grid.easting() - BOUNDARY_EPSILON
+                : grid.easting();
+        double northing = !grid.north() && grid.northing() == 10000000
+                ? grid.northing() - BOUNDARY_EPSILON
+                : grid.northing();
+        long x = (long) Math.floor(easting * MICROMETRES_PER_METRE);
+        long y = (long) Math.floor(northing * MICROMETRES_PER_METRE);
         int column = (int) Math.floorDiv(x, TILE_MICROMETRES);
         int row = (int) Math.floorDiv(y, TILE_MICROMETRES);
         String letters;

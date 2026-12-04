@@ -72,6 +72,13 @@ public final class NmeaContractTest {
                 parses++;
                 double actual = NmeaFormat.parse(cells[4], axis);
                 double expected = Double.parseDouble(cells[5]);
+                // Double.parseDouble("-0") keeps the sign; so must parse().
+                if (cells[5].equals("-0")
+                        && Double.doubleToRawLongBits(actual)
+                        != Double.doubleToRawLongBits(-0.0)) {
+                    throw new AssertionError(id + ": " + cells[4]
+                            + " lost the sign of -0");
+                }
                 if (!(Math.abs(actual - expected) <= TOLERANCE)) {
                     throw new AssertionError(id + ": " + cells[4] + " gives "
                             + actual + ", expected " + cells[5]);
@@ -143,6 +150,19 @@ public final class NmeaContractTest {
         expectClose(source.point().latitude(), 39.933365, "facade latitude");
         expectClose(source.point().longitude(), 32.859741666666665,
                 "facade longitude");
+        CoordinateSource zero = Coordinates.fromNmea("0000S", "00000W");
+        if (Double.doubleToRawLongBits(zero.point().latitude())
+                != Double.doubleToRawLongBits(-0.0)
+                || Double.doubleToRawLongBits(zero.point().longitude())
+                != Double.doubleToRawLongBits(-0.0)) {
+            throw new AssertionError("facade lost the sign of a S/W zero");
+        }
+        if (!NmeaFormat.formatNmea(zero.point().latitude(),
+                CoordinateAxis.LATITUDE, 4).equals("0000.0000S")
+                || !NmeaFormat.formatNmea(zero.point().longitude(),
+                CoordinateAxis.LONGITUDE, 4).equals("00000.0000W")) {
+            throw new AssertionError("facade zero formats with the wrong hemisphere");
+        }
         try {
             Coordinates.fromNmea("3956.0019N", "18100.0000E");
             throw new AssertionError("facade accepted an out-of-range longitude");

@@ -27,9 +27,9 @@ kütüphanesi), Python 3.14.7, Apple clang 21.
 
 | Dosya | Satır | Kaynak | Tolerans |
 |---|---:|---|---|
-| `utm-ups-forward.csv` | 5644 | `GeoConvert -s -u -p 9` (standart zon); `GeoConvert -z ZON -u -p 9` (zorlanmış zon) | 1 µm |
-| `utm-ups-inverse.csv` | 2885 | `GeoConvert -g -p 9`, girdi `ZONh DOĞU KUZEY` | 1 µm (yer mesafesi) |
-| `mgrs-forward.csv` | 15360 | `GeoConvert -m -p (HASSASİYET-5)` | birebir metin |
+| `utm-ups-forward.csv` | 5809 | `GeoConvert -s -u -p 9` (standart zon); `GeoConvert -z ZON -u -p 9` (zorlanmış zon) | 1 µm |
+| `utm-ups-inverse.csv` | 2966 | `GeoConvert -g -p 9`, girdi `ZONh DOĞU KUZEY` | 1 µm (yer mesafesi) |
+| `mgrs-forward.csv` | 15372 | `GeoConvert -m -p (HASSASİYET-5)` | birebir metin |
 | `mgrs-reverse.csv` | 5428 | `GeoConvert -u -p 9` ve `-g -p 9`, MGRS girdisi (hücre merkezi); `valid=0` GeoConvert'in reddettiği kodlar | 1 µm; geçersizde hata zorunlu |
 | `coordinate-projections.csv` | 1358 | EPSG:3857 `web_mercator.py`; EPSG:326xx/327xx `GeoConvert -z ZONh`; EPSG:5041/5042 GeographicLib `PolarStereographic::UPS()` | 1 µm; gidiş-dönüş 1 µm |
 | `ecef.csv` | 2444 | `CartConvert -p 9` (ileri) ve `CartConvert -r -p 9` (ters); 1 172 ileri, 1 272 ters | ileri 1e-8 m/bileşen; ters 1e-11° enlem/boylam, 1e-8 m yükseklik; uzaklığı 1e9 m’yi aşan satırlarda yükseklik için 1e-15·\|h\| |
@@ -42,7 +42,8 @@ kütüphanesi), Python 3.14.7, Apple clang 21.
 | `triaxial-direct.csv` | 80 | `Geod3Solve -t a b c -p 15`; aynı beş elipsoit | `1e-10 · b` konum; son azimut `b·Δα` aynı |
 | `gars.csv` | 3072 | GeographicLib `GARS::Forward/Reverse` | birebir metin; merkez 1e-12° |
 | `georef.csv` | 3590 | GeographicLib `Georef::Forward/Reverse` | birebir metin; merkez 1e-12° |
-| `display-formats.csv` | 5400 | GeographicLib `DMS::Encode(açı, SECOND/MINUTE, basamak, LATITUDE/LONGITUDE, ':')`; DMS ve DDM, basamak 0–9; rastgele açılar ve taşma/yarım birim kenarları | birebir metin (bileşenler `:` ile) |
+| `display-formats.csv` | 5416 | GeographicLib `DMS::Encode(açı, SECOND/MINUTE, basamak, LATITUDE/LONGITUDE, ':')`; DMS ve DDM, basamak 0–9; rastgele açılar ve taşma/yarım birim kenarları | birebir metin (bileşenler `:` ile) |
+| `nmea.csv` | 5416 | GeographicLib `DMS::Encode(açı, MINUTE, basamak, LATITUDE/LONGITUDE, ':')`, `:` kaldırılarak; çözümleme beklentisi tam tamsayı aritmetiğiyle `derece + dakika/60` | birebir metin; çözümlemede yarım son hane |
 | `unit-conversions.csv` | 4 | Tanımlar: 1 uluslararası deniz mili = 1852 m, 1 uluslararası ayak = 0,3048 m (kesin) | birebir kesir |
 
 `geodtest-sample.csv`, Karney'nin 500.000 satırlık resmî `GeodTest.dat`
@@ -78,7 +79,9 @@ Zon sınırları (her 6° sınırı, sınırın 1e-9° doğusu ve batısı), Nor
 sınırları (±1e-9°), her iki kutup, ±180° antimeridyen, ekvator (0 ve ±1e-9°), UPS
 halkası, MGRS bant sınırları, 100 km kare kenarlarının 1 mm iki yanı, rastgele
 noktalar, EPSG:326xx ve 327xx'te ekvator (güney CRS'te 10 000 km false
-northing), GARS/GEOREF hücre sınırları (0,001'–59' çizgileri ve 1e-13° /
+northing), işaret biti negatif sıfır olan `-0` enlem/boylam (yalnız, karşıt
+eksen 0 iken ve ikisi birlikte; görüntü ve NMEA'da 0, 1, 2, 4 basamak, MGRS'te
+0, 1, 2, 4 hassasiyet), GARS/GEOREF hücre sınırları (0,001'–59' çizgileri ve 1e-13° /
 1e-12° iki yanı, dört çeyrek). Jeodezikte: kutuplar, tam ve yakın antipodlar, ekvatoral ve meridyenel
 hatlar, antimeridyen geçişi, 1 mm–1 km kısa hatlar, 1500 küresel rastgele çift,
 500 kısa ve 500 antipoda yakın rastgele çift; ECEF'te iki kutup birkaç

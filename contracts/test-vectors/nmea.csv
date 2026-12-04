@@ -539,6 +539,10 @@ half-minute-longitude-0327-nmea-p0,format,longitude,0,-179.508333333333326,17930
 half-minute-longitude-0327-nmea-p0-parse,parse,longitude,0,17930W,-179.5
 half-minute-longitude-0329-nmea-p0,format,longitude,0,-179.508499999999998,17931W
 half-minute-longitude-0329-nmea-p0-parse,parse,longitude,0,17931W,-179.51666666666666666667
+zero-negative-latitude-1418-nmea-p0,format,latitude,0,-0,0000S
+zero-negative-latitude-1418-nmea-p0-parse,parse,latitude,0,0000S,-0
+zero-negative-longitude-1419-nmea-p0,format,longitude,0,-0,00000W
+zero-negative-longitude-1419-nmea-p0-parse,parse,longitude,0,00000W,-0
 random-latitude-0000-nmea-p1,format,latitude,1,-38.090984760784,3805.5S
 random-latitude-0000-nmea-p1-parse,parse,latitude,1,3805.5S,-38.09166666666666666667
 random-latitude-0001-nmea-p1,format,latitude,1,32.640810515732,3238.4N
@@ -1079,6 +1083,10 @@ half-minute-longitude-0447-nmea-p1,format,longitude,1,-179.500833333333333,17930
 half-minute-longitude-0447-nmea-p1-parse,parse,longitude,1,17930.0W,-179.5
 half-minute-longitude-0449-nmea-p1,format,longitude,1,-179.500850000000014,17930.1W
 half-minute-longitude-0449-nmea-p1-parse,parse,longitude,1,17930.1W,-179.50166666666666666667
+zero-negative-latitude-1420-nmea-p1,format,latitude,1,-0,0000.0S
+zero-negative-latitude-1420-nmea-p1-parse,parse,latitude,1,0000.0S,-0
+zero-negative-longitude-1421-nmea-p1,format,longitude,1,-0,00000.0W
+zero-negative-longitude-1421-nmea-p1-parse,parse,longitude,1,00000.0W,-0
 random-latitude-0000-nmea-p2,format,latitude,2,-38.090984760784,3805.46S
 random-latitude-0000-nmea-p2-parse,parse,latitude,2,3805.46S,-38.091
 random-latitude-0001-nmea-p2,format,latitude,2,32.640810515732,3238.45N
@@ -1619,6 +1627,10 @@ half-minute-longitude-0567-nmea-p2,format,longitude,2,-179.500083333333322,17930
 half-minute-longitude-0567-nmea-p2-parse,parse,longitude,2,17930.00W,-179.5
 half-minute-longitude-0569-nmea-p2,format,longitude,2,-179.500085000000013,17930.01W
 half-minute-longitude-0569-nmea-p2-parse,parse,longitude,2,17930.01W,-179.50016666666666666667
+zero-negative-latitude-1422-nmea-p2,format,latitude,2,-0,0000.00S
+zero-negative-latitude-1422-nmea-p2-parse,parse,latitude,2,0000.00S,-0
+zero-negative-longitude-1423-nmea-p2,format,longitude,2,-0,00000.00W
+zero-negative-longitude-1423-nmea-p2-parse,parse,longitude,2,00000.00W,-0
 random-latitude-0000-nmea-p3,format,latitude,3,-38.090984760784,3805.459S
 random-latitude-0000-nmea-p3-parse,parse,latitude,3,3805.459S,-38.09098333333333333333
 random-latitude-0001-nmea-p3,format,latitude,3,32.640810515732,3238.449N
@@ -2699,6 +2711,10 @@ half-minute-longitude-0807-nmea-p4,format,longitude,4,-179.500000833333331,17930
 half-minute-longitude-0807-nmea-p4-parse,parse,longitude,4,17930.0000W,-179.5
 half-minute-longitude-0809-nmea-p4,format,longitude,4,-179.500000849999992,17930.0001W
 half-minute-longitude-0809-nmea-p4-parse,parse,longitude,4,17930.0001W,-179.50000166666666666667
+zero-negative-latitude-1424-nmea-p4,format,latitude,4,-0,0000.0000S
+zero-negative-latitude-1424-nmea-p4-parse,parse,latitude,4,0000.0000S,-0
+zero-negative-longitude-1425-nmea-p4,format,longitude,4,-0,00000.0000W
+zero-negative-longitude-1425-nmea-p4-parse,parse,longitude,4,00000.0000W,-0
 random-latitude-0000-nmea-p5,format,latitude,5,-38.090984760784,3805.45909S
 random-latitude-0000-nmea-p5-parse,parse,latitude,5,3805.45909S,-38.09098483333333333333
 random-latitude-0001-nmea-p5,format,latitude,5,32.640810515732,3238.44863N

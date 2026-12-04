@@ -253,7 +253,7 @@ public final class UtmUps {
             double longitude,
             int zone
     ) {
-        return utmForward(latitude, longitude, zone, latitude >= 0);
+        return utmForward(latitude, longitude, zone, !isNegative(latitude));
     }
 
     /**
@@ -343,7 +343,7 @@ public final class UtmUps {
     }
 
     public static GridCoordinate upsForward(double latitude, double longitude) {
-        return upsForward(latitude, longitude, latitude >= 0);
+        return upsForward(latitude, longitude, !isNegative(latitude));
     }
 
     /** UPS forward projection; the point must be within 30° of the pole. */
