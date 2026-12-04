@@ -12,6 +12,7 @@ import {
   convertUnits,
   directGeodesic,
   directTriaxialGeodesic,
+  ecefToGeodetic,
   encodeGeoref,
   encodeMgrs,
   fromDecimalDegrees,
@@ -20,6 +21,7 @@ import {
   fromGeoref,
   fromMgrs,
   fromUtmUps,
+  geodeticToEcef,
   inverseGeodesic,
   inverseTriaxialGeodesic,
   transformCrs,
@@ -52,6 +54,8 @@ const OPERATIONS = {
   crs: ({ a, b, c, d }) => transformCrs(a, b, c, d),
   length: ({ a, b, c }) => convertLength(a, b, c),
   units: ({ a, b, c, d }) => convertUnits(a, b, c, d),
+  "ecef-forward": ({ a, b, c }) => geodeticToEcef(a, b, c),
+  "ecef-reverse": ({ a, b, c }) => ecefToGeodetic(a, b, c),
   "geodesic-inverse": ({ a, b, c, d }) =>
     inverseGeodesic(
       { latitude: Number(a), longitude: Number(b) },
