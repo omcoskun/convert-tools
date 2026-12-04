@@ -59,6 +59,7 @@ public final class ErrorContractTest {
     private static final Map<String, Consumer<String[]>> OPERATIONS = Map.ofEntries(
             Map.entry("decimal-degrees", v -> Coordinates.fromDecimalDegrees(v[0], v[1])),
             Map.entry("dms", v -> Coordinates.fromDms(v[0], v[1])),
+            Map.entry("nmea", v -> Coordinates.fromNmea(v[0], v[1])),
             Map.entry("utm-ups", v -> Coordinates.fromUtmUps(v[0], v[1], v[2], v[3])),
             Map.entry("mgrs", v -> Coordinates.fromMgrs(v[0])),
             Map.entry("mgrs-encode", v -> Mgrs.encode(

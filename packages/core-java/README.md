@@ -87,10 +87,16 @@ System.out.println(result.utmUps());
 System.out.println(result.resolution().get(CoordinateFormat.MGRS));
 ```
 
-Girdi için `fromDecimalDegrees`, `fromDms`, `fromDdm`, `fromMgrs`,
+Girdi için `fromDecimalDegrees`, `fromDms`, `fromDdm`, `fromNmea`, `fromMgrs`,
 `fromUtmUps`, `fromGars` ve `fromGeoref` kullanılabilir. MGRS, GARS ve GEOREF
 bir nokta yerine hücre tanımlar; çözümleme hücre merkezini ve hücre
 çözünürlüğünü birlikte döndürür.
+
+NMEA 0183 konum alanları `NmeaFormat.formatNmea` / `parse` ile de doğrudan
+kullanılabilir: `NmeaFormat.formatNmea(39.933365, CoordinateAxis.LATITUDE)` →
+`"3956.0019N"`, `NmeaFormat.parse("3956.0019N", CoordinateAxis.LATITUDE)` →
+`39.933365`. `Coordinates.fromNmea` iki alanı birlikte çözer; enlemde iki,
+boylamda üç derece hanesi ve doğru yarım küre harfi zorunludur.
 
 Üç bileşenli güney DMS yazımında `S` öncesinde `"` veya `″` saniye işareti
 zorunludur. Belirsiz `39d56m00.114s` girdisi sessiz yön değişimi yerine

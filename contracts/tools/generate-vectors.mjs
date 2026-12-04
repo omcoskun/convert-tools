@@ -931,6 +931,59 @@ function displayFormatVectors() {
   });
 }
 
+// ---------------------------------------------------------------- NMEA text
+
+// NMEA 0183 position text is the minute component of DMS::Encode with the
+// ':' separator removed: 39:56.0019N -> 3956.0019N, 032:51.5845E ->
+// 03251.5845E. The DDM angle set is reused at every digit count, so the same
+// rounding and carry edge cases are covered. Parse rows use the same text;
+// their expected value is degrees + minutes/60 computed with exact integer
+// arithmetic, not with a double.
+function nmeaExactDegrees(text) {
+  const match = /^(\d+)(\d{2})(?:\.(\d+))?([NSEW])$/.exec(text);
+  if (!match) throw new Error(`Unexpected NMEA text ${text}`);
+  const [, degreeText, minuteText, fractionText = "", hemisphere] = match;
+  const scale = 10n ** BigInt(fractionText.length);
+  const minutes = BigInt(minuteText) * scale + BigInt(fractionText || "0");
+  const numerator = BigInt(degreeText) * 60n * scale + minutes;
+  const denominator = 60n * scale;
+  const decimals = 20;
+  const shift = 10n ** BigInt(decimals);
+  let scaled = (numerator * shift) / denominator;
+  const remainder = (numerator * shift) % denominator;
+  if (remainder * 2n > denominator || (remainder * 2n === denominator && scaled % 2n === 1n)) {
+    scaled += 1n;
+  }
+  const whole = scaled / shift;
+  const fraction = (scaled % shift).toString().padStart(decimals, "0").replace(/0+$/, "");
+  const negative = hemisphere === "S" || hemisphere === "W";
+  return `${negative && (whole !== 0n || fraction) ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
+}
+
+function nmeaVectors() {
+  const header = ["id", "kind", "axis", "digits", "value", "expected"];
+  const angles = displayFormatAngles();
+  const rows = [];
+  for (const digits of DISPLAY_DIGITS) {
+    const chosen = angles
+      .map((angle, index) => ({ ...angle, index }))
+      .filter((angle) => (angle.format ?? "ddm") === "ddm" && (angle.digits ?? digits) === digits);
+    const lines = chosen.map((angle) => `minute ${angle.axis} ${digits} ${angle.value}`);
+    const encoded = helper(["dms-encode"], lines);
+    chosen.forEach((angle, index) => {
+      if (isError(encoded[index])) throw new Error(`DMS::Encode ${lines[index]}: ${encoded[index]}`);
+      const text = encoded[index].replace(":", "");
+      const id = `${angle.kind}-${angle.axis}-${String(angle.index).padStart(4, "0")}-nmea-p${digits}`;
+      rows.push([id, "format", angle.axis, digits, angle.value, text]);
+      rows.push([`${id}-parse`, "parse", angle.axis, digits, text, nmeaExactDegrees(text)]);
+    });
+  }
+  manifest.files.push({
+    ...writeCsv("nmea.csv", header, rows),
+    source: "GeographicLib DMS::Encode(angle, MINUTE, digits, LATITUDE or LONGITUDE, ':') via geographiclib-helper, ':' removed for NMEA layout; parse expected = degrees + minutes/60 by exact integer arithmetic",
+  });
+}
+
 // ------------------------------------------------------ triaxial geodesics
 
 // Geod3Solve prints positions, headings and lengths only: m12, M12 and M21
@@ -1538,6 +1591,7 @@ triaxialCutLocusVectors();
 geod3testSample();
 displayFormatVectors();
 ecefVectors();
+nmeaVectors();
 
 manifest.skipped = skipped;
 manifest.files.sort((a, b) => a.name.localeCompare(b.name));

@@ -90,6 +90,12 @@
       "source": "GeoConvert -u -p 9 and GeoConvert -g -p 9 with MGRS input (cell centre); valid=0 where GeoConvert reports ERROR"
     },
     {
+      "name": "nmea.csv",
+      "rows": 5400,
+      "sha256": "9be7ac6c252d2a2c8adb3bb1e79763e1f93c758690814cfb211aad33774f4729",
+      "source": "GeographicLib DMS::Encode(angle, MINUTE, digits, LATITUDE or LONGITUDE, ':') via geographiclib-helper, ':' removed for NMEA layout; parse expected = degrees + minutes/60 by exact integer arithmetic"
+    },
+    {
       "name": "triaxial-caustic.csv",
       "rows": 16,
       "sha256": "09edec41342b393ea105fef4b537ca734d39315592f8773a56e47e6de72b4471",

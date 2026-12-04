@@ -28,6 +28,24 @@ Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-t
 - Yeni hata sözleşmesi satırları: enlem/boylam/yükseklik aralığı ve sonlu
   olmayan sayı reddi (`LATITUDE_OUT_OF_RANGE`, `LONGITUDE_OUT_OF_RANGE`,
   `INVALID_NUMBER`); yeni hata kodu eklenmedi.
+- NMEA 0183 konum metni: JavaScript `formatNmea(value, axis, minuteDigits = 4)`
+  (`3956.0019N`, `03251.5845E`), `parseNmea(text, axis)` ve `fromNmea(lat, lon)`;
+  Java `NmeaFormat.formatNmea` / `parse` / `parsePair` ve `Coordinates.fromNmea`.
+  `formatNmea` 0–9 basamak kabul eder ve `formatDdm` ile aynı `encodeParts`
+  yuvarlamasını kullanır; `parseNmea` enlemde tam iki, boylamda tam üç derece
+  hanesi, doğru yarım küre harfi ve 60'ın altında dakika ister; işareti ve
+  yanlış genişliği `INVALID_ANGLE` ile reddeder. Virgülle ayrılmış iki NMEA
+  alanı (`3956.0019,N`) de kabul edilir. Mevcut biçimlerin çıktısı değişmedi.
+- Sözleşme vektörleri: `contracts/test-vectors/nmea.csv` (5400 satır).
+  Biçim satırları GeographicLib `DMS::Encode` dakika çıktısından (`:` kaldırılarak),
+  çözümleme satırları tam tamsayı aritmetiğiyle hesaplanan
+  `derece + dakika/60` değerinden üretilir; reddetme satırları
+  `contracts/error-cases.csv` içindedir. JavaScript ve Java testleri her iki
+  çekirdeği ve 10 000 tohumlu değer × 10 basamak için yarım son-hane
+  yuvarlama özelliğini denetler.
+- Dış doğrulama: gpsd projesinin gerçek alıcı günlükleri (`test/daemon`,
+  BSD lisansı); GGA/RMC/GLL alanları `parseNmea` ile çözülüp gpsd TPV
+  konumlarıyla karşılaştırılır ve `formatNmea` alan metnini geri üretir.
 
 ## 1.0.0 — 2026-11-19
 

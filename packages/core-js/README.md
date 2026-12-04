@@ -1,9 +1,10 @@
 # @omcoskun/convert-tools
 
 Çalışma zamanı bağımlılığı olmayan kesin uzunluk dönüşümü, koordinat
-biçimleri (DD, DMS, DDM, UTM/UPS, MGRS, GARS, GEOREF), EPSG dönüşümleri ve
-WGS 84 geodezi çekirdeği. Java eşi `packages/core-java` aynı algoritmaları
-kullanır; iki çekirdek de `contracts/` altındaki aynı dosyaları geçer.
+biçimleri (DD, DMS, DDM, NMEA 0183, UTM/UPS, MGRS, GARS, GEOREF), EPSG
+dönüşümleri ve WGS 84 geodezi çekirdeği. Java eşi `packages/core-java` aynı
+algoritmaları kullanır; iki çekirdek de `contracts/` altındaki aynı dosyaları
+geçer.
 
 ## Kurulum
 
@@ -52,6 +53,23 @@ nm.value;                 // "1852" — yalnız gösterim için, HALF_UP yuvarla
 encodeMgrs(39.933365, 32.859742);   // "36SVK8801520370"
 decodeMgrs("36SVK8801520370");      // karenin merkezi + zone, easting, northing, cellMetres
 ```
+
+NMEA 0183 konum alanları (`ddmm.mmmm` + N/S, `dddmm.mmmm` + E/W):
+
+```js
+import { formatNmea, parseNmea, fromNmea } from "@omcoskun/convert-tools/geodesy";
+
+formatNmea(39.933365, "latitude");          // "3956.0019N"
+formatNmea(32.859742, "longitude", 4);      // "03251.5845E"
+parseNmea("3956.0019N", "latitude");        // 39.933365
+parseNmea("3956.0019,N", "latitude");       // virgülle ayrılmış iki NMEA alanı da kabul edilir
+fromNmea("3956.0019N", "03251.5845E");      // { latitude, longitude, sourceKind: "point" }
+```
+
+`formatNmea` basamak sayısı 0–9 arasındadır ve `formatDdm` ile aynı
+`encodeParts` yuvarlamasını kullanır; `parseNmea` enlemde tam iki, boylamda
+tam üç derece hanesi ister, işareti ve yanlış yarım küre harfini
+`INVALID_ANGLE` ile reddeder.
 
 Genel alt yollar:
 
@@ -214,6 +232,9 @@ azimut etiketi arasındaki seçimi uygulanır (bkz. doğrulama belgesi).
   eder.
 - Üç bileşenli güney DMS girdisinde `S` öncesinde `"` veya `″` saniye işareti
   kullanılır; belirsiz `39d56m00.114s` reddedilir.
+- NMEA 0183 alanları `ddmm.mmmm` + N/S ve `dddmm.mmmm` + E/W yazılır;
+  enlemde tam iki, boylamda tam üç derece hanesi zorunludur. `formatNmea`
+  basamak sayısı 0–9'dur ve `formatDdm` ile aynı yuvarlamayı kullanır.
 - Girdiler derece, geodezik mesafeler metredir. GeoJSON `[longitude,
   latitude]` dizileri `{ latitude, longitude }` nesnelerine çevrilmelidir.
 

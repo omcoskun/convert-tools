@@ -224,7 +224,7 @@ public final class DmsFormat {
         }
     }
 
-    private static void validateValue(double value, CoordinateAxis axis) {
+    static void validateValue(double value, CoordinateAxis axis) {
         Objects.requireNonNull(axis, "axis");
         double maximum = axis == CoordinateAxis.LATITUDE ? 90 : 180;
         if (!Double.isFinite(value) || Math.abs(value) > maximum) {
@@ -237,7 +237,7 @@ public final class DmsFormat {
         }
     }
 
-    private static void validateDigits(int digits) {
+    static void validateDigits(int digits) {
         if (digits < 0 || digits > 9) {
             throw new ConvertToolsException(ErrorCode.INVALID_PRECISION,
                     "Angle precision must be between 0 and 9."
@@ -245,7 +245,7 @@ public final class DmsFormat {
         }
     }
 
-    private static String hemisphere(double value, CoordinateAxis axis) {
+    static String hemisphere(double value, CoordinateAxis axis) {
         if (axis == CoordinateAxis.LATITUDE) {
             return value < 0 ? "S" : "N";
         }
@@ -256,7 +256,7 @@ public final class DmsFormat {
      * Whole degrees, whole minutes or seconds below a degree (already carried)
      * and the decimal fraction text (".11400", or "" with no digits).
      */
-    private record Parts(long degrees, int units, String fraction) {
+    record Parts(long degrees, int units, String fraction) {
     }
 
     /**
@@ -266,7 +266,7 @@ public final class DmsFormat {
      * binary value with an exact tie to even (as printf); a carry to 60 goes
      * into the next component. perDegree is 60 (minutes) or 3600 (seconds).
      */
-    private static Parts encodeParts(double value, int perDegree, int digits) {
+    static Parts encodeParts(double value, int perDegree, int digits) {
         double magnitude = Math.abs(value);
         double whole = Math.floor(magnitude);
         String text = new BigDecimal((magnitude - whole) * perDegree)
