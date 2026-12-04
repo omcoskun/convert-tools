@@ -2,6 +2,29 @@
 
 Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-tools` (Java) için ortaktır; iki çekirdek aynı sürüm numarasını taşır.
 
+## Yayımlanmamış
+
+### Eklenenler
+
+- **WGS 84 geodetik ↔ ECEF.** JavaScript'te `geodeticToEcef(latitude,
+  longitude, height = 0)` ve `ecefToGeodetic(x, y, z)`, Java'da
+  `Geocentric.geodeticToEcef` ve `Geocentric.ecefToGeodetic`; Java sonuç
+  tipleri `GeocentricCoordinate` ve `GeodeticCoordinate`. İleri dönüşüm EPSG
+  Guidance Note 7-2 §2.2.1 kapalı formudur; ters dönüşüm GeographicLib 2.7
+  `Geocentric::IntReverse` portudur (Vermeille 2011; merkez ve kutup
+  dalları korunur, merkez kuzey kutbu ve h = −b döner).
+- `contracts/test-vectors/ecef.csv`: CartConvert 2.7 ile üretilen 1 172 ileri
+  ve 1 264 ters satır (kutuplar, ekvator, ±180°, 40 000 km'ye yükseklikler,
+  −6 356 752 m derin noktalar, 7 000–40 000 km yarıçaplı uzak noktalar ve
+  10 km altındaki merkez çevresi). Sınırlar ileri 1e-8 m/bileşen, ters
+  1e-11° enlem/boylam ve 1e-8 m yükseklik; ölçülen en büyük fark 7,5 nm.
+- JavaScript ve Java testlerinde 10 000 tohumlu nokta ile
+  `ecefToGeodetic(geodeticToEcef(p))` gidiş-dönüş testi; GIGS 5201 ve
+  Guidance Note 7-2 §2.2.1 dış kontrolleri.
+- Yeni hata sözleşmesi satırları: enlem/boylam/yükseklik aralığı ve sonlu
+  olmayan sayı reddi (`LATITUDE_OUT_OF_RANGE`, `LONGITUDE_OUT_OF_RANGE`,
+  `INVALID_NUMBER`); yeni hata kodu eklenmedi.
+
 ## 1.0.0 — 2026-11-19
 
 İlk yayım. Paketler yeni adlarıyla GitHub Packages'ta yayımlanır: JavaScript `@omcoskun/convert-tools`, Java `io.github.omcoskun:convert-tools` (Java paketi `io.github.omcoskun.converttools`). Eski adlar (`@convert-tools/core`, `io.github.mertc0604:convert-tools-core`) hiç yayımlanmadı. Aşağıdakiler iç 3.0.0 etiketinden bu yana yapılan değişikliklerdir.

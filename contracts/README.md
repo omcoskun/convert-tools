@@ -32,6 +32,7 @@ kütüphanesi), Python 3.14.7, Apple clang 21.
 | `mgrs-forward.csv` | 15360 | `GeoConvert -m -p (HASSASİYET-5)` | birebir metin |
 | `mgrs-reverse.csv` | 5428 | `GeoConvert -u -p 9` ve `-g -p 9`, MGRS girdisi (hücre merkezi); `valid=0` GeoConvert'in reddettiği kodlar | 1 µm; geçersizde hata zorunlu |
 | `coordinate-projections.csv` | 1358 | EPSG:3857 `web_mercator.py`; EPSG:326xx/327xx `GeoConvert -z ZONh`; EPSG:5041/5042 GeographicLib `PolarStereographic::UPS()` | 1 µm; gidiş-dönüş 1 µm |
+| `ecef.csv` | 2436 | `CartConvert -p 9` (ileri) ve `CartConvert -r -p 9` (ters); 1 172 ileri, 1 264 ters | ileri 1e-8 m/bileşen; ters 1e-11° enlem/boylam, 1e-8 m yükseklik |
 | `geodesic-wgs84.csv` | 2533 | `GeodSolve -i -f -p 9` | 1e-7 m; azimut `\|m12\|·Δα` 1e-7 m; a12, m12, M12, M21, S12 aşağıda |
 | `geodesic-direct.csv` | 1005 | `GeodSolve -f -p 9` | 1e-7 m; son azimut 1e-6°; a12, m12, M12, M21, S12 aşağıda |
 | `geodesic-ellipsoids.csv` | 2000 | `GeodSolve -i -f -p 9 -e a f`; küre, f = 1/150, 1/50, −1/150, −1/50 | WGS 84 ters dosyasıyla aynı |
@@ -80,7 +81,11 @@ noktalar, EPSG:326xx ve 327xx'te ekvator (güney CRS'te 10 000 km false
 northing), GARS/GEOREF hücre sınırları (0,001'–59' çizgileri ve 1e-13° /
 1e-12° iki yanı, dört çeyrek). Jeodezikte: kutuplar, tam ve yakın antipodlar, ekvatoral ve meridyenel
 hatlar, antimeridyen geçişi, 1 mm–1 km kısa hatlar, 1500 küresel rastgele çift,
-500 kısa ve 500 antipoda yakın rastgele çift; ayrıca `GeodTest.dat`'ın her
+500 kısa ve 500 antipoda yakın rastgele çift; ECEF'te iki kutup birkaç
+boylamla, ekvator, 0/±90/±180° boylamları, −6 356 752 m ve benzeri derin
+noktalar, 40 000 km'ye yükseklikler, 7 000–40 000 km yarıçaplı 200 uzak nokta
+ve 10 km altındaki merkez çevresi (x = y = 0 ekseni ve z = 0 ekvator düzlemi
+dahil); ayrıca `GeodTest.dat`'ın her
 bloğundan örneklenen 1.000 satır (`geodtest-sample.csv`).
 
 İki çok elipsoitli dosya `id,ellipsoid,a,f` sütunlarıyla başlar, sonra WGS 84
@@ -109,6 +114,12 @@ doludur.
   sınırda iki eksenli çözücüyle ve kürede kapalı formlarla denetlenir. Tam
   antipodlar dosyada yoktur: Geod3Solve `-i` orada geçersiz hat verebilir.
 
+- **ECEF: ileri 1e-8 m, ters 1e-11° / 1e-8 m.** CartConvert `-p 9` X, Y, Z
+  ve yüksekliği 9 ondalıkla, enlem/boylamı 14 ondalıkla yazar. 1e-8 m sınırı
+  40 000 km yarıçapta bir çift duyarlık ulp'sinin (7,45e-9 m) hemen üstündedir;
+  yine de formül veya dal hatasını yakalar. Ölçülen en büyük fark iki dilde
+  7,45e-9 m, en büyük enlem/boylam farkı 2,84e-14°'dir. 1e-11° sınırı
+  yuvarlanmış CartConvert çıktısındaki 1e-14° çözünürlüğün üstündedir.
 - **UTM/UPS/MGRS: 1 µm.** GeographicLib 6. derece Krüger serisini kullanır
   (Karney 2011; merkez meridyenden 3900 km içinde 5 nm doğruluk). Çekirdekler aynı
   seriyi uygular; 1 µm sınırı tüm yuvarlama farklarını kapsar ama herhangi bir
