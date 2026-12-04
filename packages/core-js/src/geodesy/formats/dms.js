@@ -12,6 +12,7 @@ export function parseAngle(value, axis) {
     axis === "latitude" &&
     /s\s*$/i.test(rawSource) &&
     numberTokens.length >= 3 &&
+    /[mM]/.test(rawSource) &&
     !/["″]\s*s\s*$/i.test(rawSource)
   ) {
     throw new ConvertToolsError("INVALID_ANGLE",

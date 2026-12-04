@@ -42,6 +42,7 @@ public final class CoordinateContractTest {
                 : Path.of("contracts", "test-vectors");
         testDmsAndDdm();
         testDmsDecodeRules();
+        testTrailingSouthRule();
         testNegativeZero();
         testAnkaraUtmRoundTrip();
         testRamadiMgrs();
@@ -99,6 +100,44 @@ public final class CoordinateContractTest {
         for (String text : refused) {
             expectInvalidAngle(text);
         }
+    }
+
+    private static void testTrailingSouthRule() {
+        String[] accepted = {
+                "05:01:52S",
+                "05:01:52.5S",
+                "05:01:52s",
+                "39d56'00s",
+                "39d56'00.114s",
+                "41 44 23.6 S",
+                "5d1'52\"S",
+        };
+        double[] expected = {
+                -(5 + 1 / 60.0 + 52 / 3600.0),
+                -(5 + 1 / 60.0 + 52.5 / 3600.0),
+                -(5 + 1 / 60.0 + 52 / 3600.0),
+                -(39 + 56 / 60.0),
+                -(39 + 56 / 60.0 + 0.114 / 3600.0),
+                -(41 + 44 / 60.0 + 23.6 / 3600.0),
+                -(5 + 1 / 60.0 + 52 / 3600.0),
+        };
+        for (int index = 0; index < accepted.length; index++) {
+            closeTo(
+                    DmsFormat.parse(accepted[index], CoordinateAxis.LATITUDE),
+                    expected[index],
+                    1e-12,
+                    accepted[index]
+            );
+        }
+        expectInvalidAngle("39d56m00s");
+        expectInvalidAngle("39d56m00.114s");
+        expectFailure(
+                () -> DmsFormat.parse(
+                        "39d56m00.114sN",
+                        CoordinateAxis.LATITUDE
+                ),
+                "Multiple hemisphere markers were accepted"
+        );
     }
 
     private static void testNegativeZero() {

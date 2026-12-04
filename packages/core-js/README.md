@@ -230,8 +230,10 @@ azimut etiketi arasındaki seçimi uygulanır (bkz. doğrulama belgesi).
   yapılmaz.
 - UPS ters dönüşümü 60° enlem çemberi içindeki grid koordinatlarını kabul
   eder.
-- Üç bileşenli güney DMS girdisinde `S` öncesinde `"` veya `″` saniye işareti
-  kullanılır; belirsiz `39d56m00.114s` reddedilir.
+- Üç bileşenli güney DMS yazımında dakika birimi `m`/`M` ile yazılıyorsa
+  `S` öncesinde `"` veya `″` saniye işareti gerekir; belirsiz
+  `39d56m00.114s` reddedilir. `05:01:52S` ve `39d56'00s` gibi m'siz
+  yazımlarda son `S`/`s` güney yarım küresidir.
 - NMEA 0183 alanları `ddmm.mmmm` + N/S ve `dddmm.mmmm` + E/W yazılır;
   enlemde tam iki, boylamda tam üç derece hanesi zorunludur. `formatNmea`
   basamak sayısı 0–9'dur ve `formatDdm` ile aynı yuvarlamayı kullanır.

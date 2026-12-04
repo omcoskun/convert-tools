@@ -30,6 +30,7 @@ public final class DmsFormat {
             "[\"″]\\s*S\\s*$",
             Pattern.CASE_INSENSITIVE
     );
+    private static final Pattern MINUTE_LETTER = Pattern.compile("[mM]");
     private static final Pattern UNSUPPORTED = Pattern.compile(
             "[^0-9+\\-.\\s]"
     );
@@ -50,6 +51,7 @@ public final class DmsFormat {
         if (axis == CoordinateAxis.LATITUDE
                 && numberCount >= 3
                 && TRAILING_SOUTH.matcher(rawSource).find()
+                && MINUTE_LETTER.matcher(rawSource).find()
                 && !QUOTED_TRAILING_SOUTH.matcher(rawSource).find()) {
             throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
                     "A trailing S after three components is ambiguous. "

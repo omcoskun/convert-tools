@@ -151,6 +151,28 @@ test("DMS text follows GeographicLib's decimal and range rules", () => {
   }
 });
 
+test("trailing S is south unless the minute letter m makes it ambiguous", () => {
+  const accepted = [
+    ["05:01:52S", -(5 + 1 / 60 + 52 / 3600)],
+    ["05:01:52.5S", -(5 + 1 / 60 + 52.5 / 3600)],
+    ["05:01:52s", -(5 + 1 / 60 + 52 / 3600)],
+    ["39d56'00s", -(39 + 56 / 60)],
+    ["39d56'00.114s", -(39 + 56 / 60 + 0.114 / 3600)],
+    ["41 44 23.6 S", -(41 + 44 / 60 + 23.6 / 3600)],
+    ["5d1'52\"S", -(5 + 1 / 60 + 52 / 3600)],
+  ];
+  for (const [text, expected] of accepted) {
+    closeTo(fromDms(text, "0°E").latitude, expected, 1e-12, text);
+  }
+  for (const text of ["39d56m00s", "39d56m00.114s"]) {
+    assert.throws(
+      () => fromDms(text, "0°E"),
+      (error) => error instanceof ConvertToolsError && error.code === "INVALID_ANGLE",
+      text,
+    );
+  }
+});
+
 test("negatif sıfır güney/batı yarım küresini korur", () => {
   assert.equal(formatDms(-0, "latitude", 0), `00°00'00"S`);
   assert.equal(formatDms(-0, "longitude", 0), `000°00'00"W`);

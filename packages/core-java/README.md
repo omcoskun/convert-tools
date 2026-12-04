@@ -98,9 +98,10 @@ kullanılabilir: `NmeaFormat.formatNmea(39.933365, CoordinateAxis.LATITUDE)` →
 `39.933365`. `Coordinates.fromNmea` iki alanı birlikte çözer; enlemde iki,
 boylamda üç derece hanesi ve doğru yarım küre harfi zorunludur.
 
-Üç bileşenli güney DMS yazımında `S` öncesinde `"` veya `″` saniye işareti
-zorunludur. Belirsiz `39d56m00.114s` girdisi sessiz yön değişimi yerine
-reddedilir.
+Üç bileşenli güney DMS yazımında dakika birimi `m`/`M` ile yazılıyorsa `S`
+öncesinde `"` veya `″` saniye işareti zorunludur. Belirsiz `39d56m00.114s`
+girdisi sessiz yön değişimi yerine reddedilir. `05:01:52S` ve `39d56'00s`
+gibi m'siz yazımlarda son `S`/`s` güney yarım küresidir.
 
 Koordinat sonucunu harita mesafesi motoruna açıkça aktarmak için adaptör
 kullanılır:

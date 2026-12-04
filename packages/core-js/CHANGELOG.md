@@ -67,6 +67,12 @@ Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-t
   `5d60.`, `5d60.0` ve `5d30'60.0"` kabul edilir; `5d60`, `5d30'60"`,
   `5.5d30` ve `5d30.5'10` reddedilir. NMEA çözümlemesi değişmedi.
 
+- **Trailing S kuralı daraltıldı.** `parseAngle` / `DmsFormat.parse` içindeki
+  "üç bileşenden sonra `S` belirsiz" kuralı artık yalnızca dakika birimi
+  `m`/`M` ile yazıldığında uygulanır. `05:01:52S`, `05:01:52.5S` ve
+  `39d56'00.114s` gibi GeographicLib çıktıları güney olarak kabul edilir;
+  `39d56m00.114s` ve `39d56m00.114sN` reddedilmeye devam eder.
+
 ## 1.0.0 — 2026-11-19
 
 İlk yayım. Paketler yeni adlarıyla GitHub Packages'ta yayımlanır: JavaScript `@omcoskun/convert-tools`, Java `io.github.omcoskun:convert-tools` (Java paketi `io.github.omcoskun.converttools`). Eski adlar (`@convert-tools/core`, `io.github.mertc0604:convert-tools-core`) hiç yayımlanmadı. Aşağıdakiler iç 3.0.0 etiketinden bu yana yapılan değişikliklerdir.
