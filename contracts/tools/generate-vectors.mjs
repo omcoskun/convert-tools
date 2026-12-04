@@ -98,6 +98,7 @@ function parseZone(token) {
 const GEOCONVERT = which("GeoConvert");
 const GEODSOLVE = which("GeodSolve");
 const GEOD3SOLVE = which("Geod3Solve");
+const CARTCONVERT = which("CartConvert");
 const PREFIX =
   process.env.GEOGRAPHICLIB_PREFIX ?? path.resolve(path.dirname(realpathSync(GEOCONVERT)), "..");
 const PYTHON = process.env.PYTHON ?? "python3";
@@ -119,6 +120,7 @@ const versions = {
   GeoConvert: execFileSync(GEOCONVERT, ["--version"]).toString().trim(),
   GeodSolve: execFileSync(GEODSOLVE, ["--version"]).toString().trim(),
   Geod3Solve: execFileSync(GEOD3SOLVE, ["--version"]).toString().trim(),
+  CartConvert: execFileSync(CARTCONVERT, ["--version"]).toString().trim(),
   python: execFileSync(PYTHON, ["--version"]).toString().trim(),
   cxx: execFileSync(CXX, ["--version"]).toString().split("\n")[0].trim(),
 };
@@ -1316,6 +1318,203 @@ function geod3testSample() {
   });
 }
 
+// ------------------------------------------------------- geodetic / ECEF
+
+// CartConvert -p 9 prints 9 decimals for X, Y, Z and h, and 14 decimals for
+// latitude and longitude (prec + 5); -r swaps the two groups.
+const ECEF_FORWARD_TOLERANCE = "1e-8"; // metres per component
+const ECEF_REVERSE_LATLON_TOLERANCE = "1e-11"; // degrees
+const ECEF_REVERSE_HEIGHT_TOLERANCE = "1e-8"; // metres
+
+function ecefForwardInputs() {
+  const points = [];
+  const add = (id, lat, lon, height) => points.push({
+    id,
+    latitude: dec(lat, 12),
+    longitude: dec(lon, 12),
+    height: dec(height, 9),
+  });
+  for (let index = 0; index < 1000; index += 1) {
+    add(`forward-random-${String(index).padStart(4, "0")}`,
+      sphereLatitude(), uniform(-180, 180), uniform(-10000, 100000));
+  }
+  // A second sample up to geostationary and GPS-like altitudes.
+  for (let index = 0; index < 100; index += 1) {
+    add(`forward-high-${String(index).padStart(3, "0")}`,
+      sphereLatitude(), uniform(-180, 180), uniform(100000, 40000000));
+  }
+  for (const latitude of [-90, 90]) {
+    for (const longitude of [-180, -135, -90, -45, 0, 45, 90, 135, 179.999999999]) {
+      add(`forward-pole-${latitude}-${longitude}`, latitude, longitude, 0);
+    }
+  }
+  for (const longitude of [-180, -90, 0, 90, 180]) {
+    add(`forward-equator-${longitude}`, 0, longitude, 0);
+    add(`forward-equator-${longitude}-high`, 0, longitude, 100000);
+  }
+  for (const latitude of [-45, 45]) {
+    for (const longitude of [-180, -90, 0, 90, 180]) {
+      add(`forward-meridian-${latitude}-${longitude}`, latitude, longitude, 0);
+    }
+  }
+  for (const height of [
+    -6376752.314245179, -6370000, -6356752.314245179, -6356752, -6300000,
+    -6000000, -5000000, -1000000, 0, 1000, 100000, 1000000, 10000000,
+    20000000, 35786000, 40000000,
+  ]) {
+    add(`forward-height-${dec(height, 9)}`, 39.933365, 32.859742, height);
+    add(`forward-height-pole-${dec(height, 9)}`, 90, 0, height);
+  }
+  add("forward-centre-from-equator", 0, 0, -6378137);
+  add("forward-centre-from-pole", 90, 0, -6356752.314245179);
+  return points;
+}
+
+function ecefReverseInputs() {
+  const points = [];
+  const add = (id, x, y, z, allowSkip = false) => points.push({
+    id,
+    x: typeof x === "string" ? x : dec(x, 9),
+    y: typeof y === "string" ? y : dec(y, 9),
+    z: typeof z === "string" ? z : dec(z, 9),
+    allowSkip,
+  });
+
+  // 1,000 points near the surface, made by letting CartConvert turn random
+  // geodetic points into X/Y/Z. The reverse run then starts from those
+  // Cartesian values, not from the generating latitudes.
+  const surface = Array.from({ length: 1000 }, (_, index) => ({
+    id: `reverse-surface-${String(index).padStart(4, "0")}`,
+    latitude: dec(sphereLatitude(), 12),
+    longitude: dec(uniform(-180, 180), 12),
+    height: dec(uniform(-10000, 100000), 9),
+  }));
+  const forward = runTool(
+    CARTCONVERT,
+    ["-p", "9"],
+    surface.map((point) => `${point.latitude} ${point.longitude} ${point.height}`),
+  );
+  surface.forEach((point, index) => {
+    const [x, y, z] = forward[index].split(/\s+/);
+    add(point.id, x, y, z);
+  });
+
+  // 200 far points: random direction, radius 7,000-40,000 km.
+  for (let index = 0; index < 200; index += 1) {
+    const cosPhi = uniform(-1, 1);
+    const sinPhi = Math.sqrt(1 - cosPhi * cosPhi);
+    const longitude = uniform(-180, 180);
+    const [sinLambda, cosLambda] = [Math.sin(longitude * Math.PI / 180), Math.cos(longitude * Math.PI / 180)];
+    const radius = uniform(7000000, 40000000);
+    add(`reverse-far-${String(index).padStart(3, "0")}`,
+      radius * sinPhi * cosLambda,
+      radius * sinPhi * sinLambda,
+      radius * cosPhi);
+  }
+
+  // Points near the centre: radius below 10 km, including the axis and the
+  // equatorial plane. Longitudes are stable at these radii; the exact axis
+  // rows are excluded from the longitude comparison by the tests.
+  add("reverse-centre", 0, 0, 0);
+  for (const radius of [1, 10, 100, 1000, 5000, 9999]) {
+    add(`reverse-axis-x-${radius}`, radius, 0, 0);
+    add(`reverse-axis-negx-${radius}`, -radius, 0, 0);
+    add(`reverse-axis-y-${radius}`, 0, radius, 0);
+    add(`reverse-axis-negy-${radius}`, 0, -radius, 0);
+    add(`reverse-axis-z-${radius}`, 0, 0, radius);
+    add(`reverse-axis-negz-${radius}`, 0, 0, -radius);
+    add(`reverse-equator-diagonal-${radius}`, radius, radius, 0);
+    add(`reverse-equator-negdiagonal-${radius}`, -radius, radius, 0);
+    add(`reverse-meridian-diagonal-${radius}`, radius, 0, radius);
+    add(`reverse-meridian-negdiagonal-${radius}`, radius, 0, -radius);
+  }
+  add("reverse-near-axis-x", 1000, 1, 0);
+  add("reverse-near-axis-y", 1, 1000, 0);
+  add("reverse-near-equator-z", 3000, 4000, 1);
+
+  // Tiny and huge Cartesian inputs. CartConvert may reject values its parser
+  // cannot read (5e-324) or return a non-finite number; keep only the rows
+  // whose three outputs are finite.
+  const extremes = [
+    ["reverse-tiny-axis-north", "1e-200", "1e-200", "6356752.3"],
+    ["reverse-tiny-axis-south", "1e-200", "1e-200", "-6356752.3"],
+    ["reverse-tiny-equator", "1e-200", "1e-200", "0"],
+    ["reverse-tiny-negdiagonal", "1e-300", "-1e-300", "1000"],
+    ["reverse-subnormal-x", "5e-324", "0", "1"],
+    ["reverse-huge-x", "1e300", "0", "0"],
+    ["reverse-huge-negz", "0", "0", "-1e300"],
+    ["reverse-huge-diagonal", "1e300", "1e300", "1e300"],
+    ["reverse-huge-equator", "1e200", "1e200", "0"],
+  ];
+  for (const [id, x, y, z] of extremes) add(id, x, y, z, true);
+  return points;
+}
+
+function ecefVectors() {
+  const header = [
+    "id", "direction", "latitude", "longitude", "height", "x", "y", "z",
+    "expected_x", "expected_y", "expected_z",
+    "expected_latitude", "expected_longitude", "expected_height",
+    "tolerance_x_metres", "tolerance_y_metres", "tolerance_z_metres",
+    "tolerance_latitude_degrees", "tolerance_longitude_degrees",
+    "tolerance_height_metres",
+  ];
+  const rows = [];
+  const forward = ecefForwardInputs();
+  const forwardOutput = runTool(
+    CARTCONVERT,
+    ["-p", "9"],
+    forward.map((point) => `${point.latitude} ${point.longitude} ${point.height}`),
+  );
+  forward.forEach((point, index) => {
+    if (isError(forwardOutput[index])) throw new Error(`CartConvert refused ${point.id}: ${forwardOutput[index]}`);
+    const [x, y, z] = forwardOutput[index].split(/\s+/);
+    rows.push([
+      point.id, "forward", point.latitude, point.longitude, point.height,
+      "", "", "", x, y, z, "", "", "",
+      ECEF_FORWARD_TOLERANCE, ECEF_FORWARD_TOLERANCE, ECEF_FORWARD_TOLERANCE,
+      "", "", "",
+    ]);
+  });
+  const reverse = ecefReverseInputs();
+  const reverseOutput = runTool(
+    CARTCONVERT,
+    ["-r", "-p", "9"],
+    reverse.map((point) => `${point.x} ${point.y} ${point.z}`),
+  );
+  reverse.forEach((point, index) => {
+    const fields = reverseOutput[index].split(/\s+/);
+    if (isError(reverseOutput[index]) || fields.length !== 3
+        || fields.some((value) => !Number.isFinite(Number(value)))) {
+      if (point.allowSkip) {
+        skip("ecef.csv", "CartConvert rejects or returns non-finite output", point.id);
+        return;
+      }
+      throw new Error(`CartConvert refused ${point.id}: ${reverseOutput[index]}`);
+    }
+    const [latitude, longitude, height] = fields;
+    // For far points an absolute 1e-8 m height limit is below the ulp of the
+    // number itself; use 1e-15 |h| there (contracts/README.md).
+    const distance = Math.hypot(
+      Number(point.x), Number(point.y), Number(point.z),
+    );
+    const heightTolerance = distance > 1e9
+      ? (1e-15 * Math.abs(Number(height))).toExponential(15)
+      : ECEF_REVERSE_HEIGHT_TOLERANCE;
+    rows.push([
+      point.id, "reverse", "", "", "", point.x, point.y, point.z,
+      "", "", "", latitude, longitude, height,
+      "", "", "",
+      ECEF_REVERSE_LATLON_TOLERANCE, ECEF_REVERSE_LATLON_TOLERANCE,
+      heightTolerance,
+    ]);
+  });
+  manifest.files.push({
+    ...writeCsv("ecef.csv", header, rows),
+    source: "CartConvert -p 9 (forward: lat lon h -> x y z) and CartConvert -r -p 9 (reverse: x y z -> lat lon h)",
+  });
+}
+
 // ------------------------------------------------------------------ run
 
 const forwardRows = utmUpsForward();
@@ -1338,6 +1537,7 @@ triaxialCausticVectors();
 triaxialCutLocusVectors();
 geod3testSample();
 displayFormatVectors();
+ecefVectors();
 
 manifest.skipped = skipped;
 manifest.files.sort((a, b) => a.name.localeCompare(b.name));

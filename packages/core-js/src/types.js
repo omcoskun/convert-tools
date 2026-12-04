@@ -180,6 +180,22 @@
  */
 
 /**
+ * Earth-Centred Earth-Fixed Cartesian coordinate on WGS 84.
+ * @typedef {object} EcefCoordinate
+ * @property {number} x metres
+ * @property {number} y metres
+ * @property {number} z metres
+ */
+
+/**
+ * Geodetic coordinate on WGS 84.
+ * @typedef {object} GeodeticCoordinate
+ * @property {number} latitude degrees, -90 … 90
+ * @property {number} longitude degrees, -180 … 180
+ * @property {number} height ellipsoidal height in metres
+ */
+
+/**
  * Decoded MGRS square.
  * @typedef {NumericGeoPoint & {
  *   zone: number,

@@ -4,6 +4,7 @@ import io.github.omcoskun.converttools.coordinates.Coordinates;
 import io.github.omcoskun.converttools.coordinates.grid.Georef;
 import io.github.omcoskun.converttools.coordinates.grid.Mgrs;
 import io.github.omcoskun.converttools.coordinates.projection.CrsTransformer;
+import io.github.omcoskun.converttools.coordinates.projection.Geocentric;
 import io.github.omcoskun.converttools.geodesy.GeoPoint;
 import io.github.omcoskun.converttools.geodesy.Geodesic;
 import io.github.omcoskun.converttools.geodesy.TriaxialGeodesic;
@@ -69,6 +70,8 @@ public final class ErrorContractTest {
             Map.entry("crs", v -> CrsTransformer.transform(v[0], v[1], v[2], v[3])),
             Map.entry("length", v -> LengthConverter.convert(v[0], v[1], v[2], 24)),
             Map.entry("units", v -> UnitConverter.convert(v[0], v[1], v[2], v[3], 24)),
+            Map.entry("ecef-forward", v -> Geocentric.geodeticToEcef(v[0], v[1], v[2])),
+            Map.entry("ecef-reverse", v -> Geocentric.ecefToGeodetic(v[0], v[1], v[2])),
             Map.entry("geodesic-inverse", v -> Geodesic.inverse(
                     new GeoPoint(Double.parseDouble(v[0]), Double.parseDouble(v[1])),
                     new GeoPoint(Double.parseDouble(v[2]), Double.parseDouble(v[3])))),

@@ -136,6 +136,29 @@ boylam, Y enlemdir. UTM alanı ızgarayla tanımlıdır: ileri dönüşüm zon
 ters dönüşüm 80°G–84°K dışındaki ızgara noktasını reddeder. MGRS çözmede
 enlem denetimi yapılmaz.
 
+## Geodetik / ECEF
+
+WGS 84 geodetik koordinatları ile Earth-Centred Earth-Fixed (ECEF) kartezyen
+koordinatları arasında dönüşüm:
+
+```java
+GeocentricCoordinate ecef = Geocentric.geodeticToEcef(
+    39.933365, 32.859742, 0
+);
+GeodeticCoordinate restored = Geocentric.ecefToGeodetic(
+    ecef.x(), ecef.y(), ecef.z()
+);
+```
+
+`Geocentric.geodeticToEcef` yükseklik verilmezse 0 kullanır; `String`
+aşırı yüklemeleri `Coordinates` ile aynı ondalık metin kurallarını uygular.
+Sonuç tipleri `GeocentricCoordinate` (x, y, z metre) ve
+`GeodeticCoordinate` (enlem, boylam derece; yükseklik metre) değişmez
+record'larıdır. Enlem ±90°, boylam ±180° dışında
+`LATITUDE_OUT_OF_RANGE` / `LONGITUDE_OUT_OF_RANGE`, sonlu olmayan sayı
+`INVALID_NUMBER` verir. Ters dönüşüm |yükseklik| en küçük çözümü döndürür;
+merkez kuzey kutbu ve h = −b olur (GeographicLib ile aynı).
+
 ## İki harita noktası arasındaki mesafe
 
 ```java
@@ -268,7 +291,7 @@ sh packages/core-java/scripts/test.sh
 ```
 
 Betik kaynakları `javac --release 17 -Xlint:all -Werror` ile derler ve
-`ContractTest`, `CoordinateContractTest`, `ReferenceVectorTest`,
+`ContractTest`, `CoordinateContractTest`, `EcefTest`, `ReferenceVectorTest`,
 `ErrorContractTest`, `GeodesicLengthsTest`, `TriaxialGeodesicTest` ve
 `HoldoutTest` sınıflarını
 `contracts/` dosyalarına karşı çalıştırır. `HoldoutTest`,

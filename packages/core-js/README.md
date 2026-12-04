@@ -109,12 +109,36 @@ ESM ve CommonJS kopyaları aynı uygulamada birlikte yüklenirse iki ayrı
 | MGRS kodlama (birebir metin) / kare merkezi | GeoConvert 2.7 | 0 / 3,2 nm |
 | EPSG:326xx, 327xx, 5041, 5042 | GeoConvert, PolarStereographic | 3,3 nm |
 | EPSG:3857 | tanım formülü (Python) | 15 nm |
+| WGS 84 geodetik ↔ ECEF | CartConvert 2.7 | 7,5 nm (ileri/ters) |
 | Geodezik ters (mesafe) / doğrudan (konum) | GeodSolve 2.7, GeodTest 500.000 satır | 1,1e-8 m / 1,0e-8 m |
 | GARS, GEOREF (birebir metin) / hücre merkezi | GeographicLib | 0 / 1,4e-14° |
 
 Transverse Mercator, Karney (2011) 6. derece Krüger serisidir. Ayrıntılar:
 `docs/UTM_MGRS_VALIDATION.md`, `docs/GEODESIC_VALIDATION.md`,
 `contracts/README.md`.
+
+## Geodetik / ECEF
+
+WGS 84 elipsoidi üzerinde geodetik enlem, boylam ve elipsoit yüksekliği ile
+Earth-Centred Earth-Fixed (ECEF) kartezyen koordinatları arasında dönüşüm:
+
+```js
+import { geodeticToEcef, ecefToGeodetic } from "@omcoskun/convert-tools/geodesy";
+
+geodeticToEcef(39.933365, 32.859742, 0);
+// { x: 4113872.9253864344, y: 2657285.317742906, z: 4072315.036583756 }
+
+ecefToGeodetic(4113872.9253864344, 2657285.317742906, 4072315.036583756);
+// { latitude: 39.933365, longitude: 32.859742000000004, height: 0 }
+```
+
+İleri dönüşüm EPSG Guidance Note 7-2 §2.2.1'in kapalı formudur; 90° ve 180°
+katlarında sinüs/kosinüs tam sıfırdır. Ters dönüşüm GeographicLib 2.7
+`Geocentric::IntReverse` portudur (Vermeille 2011, Karney'nin merkez ve kutup
+düzeltmeleriyle); sonuç |yükseklik| en küçük çözümdür. Girdiler derece ve
+metredir; enlem ±90°, boylam ±180° dışında reddedilir, sonlu olmayan sayı
+`INVALID_NUMBER` verir. ECEF'in tersinde X=Y=Z=0 merkezi kuzey kutbu ve
+h = −b olarak döner (GeographicLib ile aynı).
 
 ## Geodezik çözücü
 

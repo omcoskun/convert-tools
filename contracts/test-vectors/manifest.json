@@ -4,6 +4,7 @@
     "GeoConvert": "/opt/homebrew/bin/GeoConvert: GeographicLib version 2.7",
     "GeodSolve": "/opt/homebrew/bin/GeodSolve: GeographicLib version 2.7",
     "Geod3Solve": "/opt/homebrew/bin/Geod3Solve: GeographicLib version 2.7",
+    "CartConvert": "/opt/homebrew/bin/CartConvert: GeographicLib version 2.7",
     "python": "Python 3.14.7",
     "cxx": "Apple clang version 21.0.0 (clang-2100.4.1.1)"
   },
@@ -19,6 +20,12 @@
       "rows": 5400,
       "sha256": "47e4bf156b41af69205f21ce32e68397be2a5c56825532560c70c3726bb9d99f",
       "source": "GeographicLib DMS::Encode(angle, SECOND (dms) or MINUTE (ddm), digits, LATITUDE or LONGITUDE, ':') via geographiclib-helper"
+    },
+    {
+      "name": "ecef.csv",
+      "rows": 2444,
+      "sha256": "c9702becc67cffcd5f8d2f44e6c6dd11fd8e13801bb31ce46bceb8a34edf074f",
+      "source": "CartConvert -p 9 (forward: lat lon h -> x y z) and CartConvert -r -p 9 (reverse: x y z -> lat lon h)"
     },
     {
       "name": "gars.csv",
@@ -160,6 +167,14 @@
           "edge-45.083333333-180",
           "edge-89.75-180",
           "edge-90-180"
+        ]
+      }
+    },
+    "ecef.csv": {
+      "CartConvert rejects or returns non-finite output": {
+        "count": 1,
+        "ids": [
+          "reverse-subnormal-x"
         ]
       }
     }
