@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  ConvertToolsError,
   coordinateResults,
   decodeGars,
   decodeGeoref,
@@ -114,6 +115,40 @@ test("DMS girdi çözümlemesi ve biçimlemesi yön harflerini korur", () => {
     1e-12,
     "explicit south latitude",
   );
+});
+
+test("DMS text follows GeographicLib's decimal and range rules", () => {
+  const accepted = [
+    ["5d60.", 6],
+    ["5d60.0", 6],
+    ["5d30'60.0\"", 5 + 31 / 60],
+    ["60.", 60],
+    ["5d59.9999999", 5 + 59.9999999 / 60],
+    ["5d59", 5 + 59 / 60],
+  ];
+  for (const [text, expected] of accepted) {
+    closeTo(fromDms(text, "0°E").latitude, expected, 1e-12, text);
+  }
+  const refused = [
+    "5d60",
+    "5d60'00\"",
+    "5:60",
+    "5d61",
+    "5d70.0",
+    "5d30'60\"",
+    "5d60.5",
+    "5d30'60.5\"",
+    "5d60.000000001",
+    "5.5d30",
+    "5d30.5'10",
+  ];
+  for (const text of refused) {
+    assert.throws(
+      () => fromDms(text, "0°E"),
+      (error) => error instanceof ConvertToolsError && error.code === "INVALID_ANGLE",
+      text,
+    );
+  }
 });
 
 test("negatif sıfır güney/batı yarım küresini korur", () => {

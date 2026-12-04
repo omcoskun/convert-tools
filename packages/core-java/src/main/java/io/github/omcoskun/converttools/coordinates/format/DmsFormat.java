@@ -107,10 +107,18 @@ public final class DmsFormat {
         double degrees = parsePart(parts[0]);
         double minutes = parts.length > 1 ? parsePart(parts[1]) : 0;
         double seconds = parts.length > 2 ? parsePart(parts[2]) : 0;
-        if (minutes < 0 || minutes >= 60 || seconds < 0 || seconds >= 60) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
-                    "Minutes and seconds must be in [0, 60)."
-            );
+        for (int index = 0; index < parts.length - 1; index++) {
+            if (parts[index].indexOf('.') >= 0) {
+                throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
+                        "A decimal point is allowed only in the last component."
+                );
+            }
+        }
+        if (parts.length > 1) {
+            validateSubdegree(parts[1], minutes, "Minutes");
+        }
+        if (parts.length > 2) {
+            validateSubdegree(parts[2], seconds, "Seconds");
         }
         for (int index = 1; index < parts.length; index++) {
             if (SIGN.matcher(parts[index]).find()) {
@@ -207,6 +215,23 @@ public final class DmsFormat {
                 parts.fraction(),
                 hemisphere(value, axis)
         );
+    }
+
+    private static void validateSubdegree(
+            String text,
+            double value,
+            String name
+    ) {
+        boolean decimal = text.indexOf('.') >= 0;
+        boolean valid = decimal
+                ? value >= 0 && value <= 60
+                : value == Math.rint(value) && value >= 0 && value < 60;
+        if (!valid) {
+            throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
+                    name + " must be below 60, or at most 60 when written "
+                            + "with a decimal point."
+            );
+        }
     }
 
     private static double parsePart(String value) {

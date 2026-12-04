@@ -53,8 +53,33 @@ export function parseAngle(value, axis) {
   const degrees = numbers[0];
   const minutes = numbers.length > 1 ? numbers[1] : 0;
   const seconds = numbers.length > 2 ? numbers[2] : 0;
-  if (minutes < 0 || minutes >= 60 || seconds < 0 || seconds >= 60) {
-    throw new ConvertToolsError("INVALID_ANGLE", "Minutes and seconds must be in [0, 60).");
+  const lastIndex = parts.length - 1;
+  for (let index = 0; index < lastIndex; index += 1) {
+    if (parts[index].includes(".")) {
+      throw new ConvertToolsError("INVALID_ANGLE",
+        "A decimal point is allowed only in the last component.",
+      );
+    }
+  }
+  if (parts.length > 1) {
+    const minuteText = parts[1];
+    const minuteIsDecimal = minuteText.includes(".");
+    if (minuteIsDecimal ? !(minutes >= 0 && minutes <= 60)
+      : !(Number.isInteger(minutes) && minutes >= 0 && minutes < 60)) {
+      throw new ConvertToolsError("INVALID_ANGLE",
+        "Minutes must be below 60, or at most 60 when written with a decimal point.",
+      );
+    }
+  }
+  if (parts.length > 2) {
+    const secondText = parts[2];
+    const secondIsDecimal = secondText.includes(".");
+    if (secondIsDecimal ? !(seconds >= 0 && seconds <= 60)
+      : !(Number.isInteger(seconds) && seconds >= 0 && seconds < 60)) {
+      throw new ConvertToolsError("INVALID_ANGLE",
+        "Seconds must be below 60, or at most 60 when written with a decimal point.",
+      );
+    }
   }
   if (parts.slice(1).some((part) => /^[+-]/.test(part))) {
     throw new ConvertToolsError("INVALID_ANGLE", "Only degrees may have a sign.");

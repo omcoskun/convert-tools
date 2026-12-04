@@ -41,6 +41,7 @@ public final class CoordinateContractTest {
                 ? Path.of(args[0])
                 : Path.of("contracts", "test-vectors");
         testDmsAndDdm();
+        testDmsDecodeRules();
         testNegativeZero();
         testAnkaraUtmRoundTrip();
         testRamadiMgrs();
@@ -55,6 +56,49 @@ public final class CoordinateContractTest {
         testGeographicLibBoundaryCases();
         testUtmDomain();
         System.out.println("Java coordinate contract tests passed.");
+    }
+
+    private static void testDmsDecodeRules() {
+        String[] accepted = {
+                "5d60.",
+                "5d60.0",
+                "5d30'60.0\"",
+                "60.",
+                "5d59.9999999",
+                "5d59",
+        };
+        double[] expected = {
+                6,
+                6,
+                5 + 31 / 60.0,
+                60,
+                5 + 59.9999999 / 60,
+                5 + 59 / 60.0,
+        };
+        for (int index = 0; index < accepted.length; index++) {
+            closeTo(
+                    DmsFormat.parse(accepted[index], CoordinateAxis.LATITUDE),
+                    expected[index],
+                    1e-12,
+                    accepted[index]
+            );
+        }
+        String[] refused = {
+                "5d60",
+                "5d60'00\"",
+                "5:60",
+                "5d61",
+                "5d70.0",
+                "5d30'60\"",
+                "5d60.5",
+                "5d30'60.5\"",
+                "5d60.000000001",
+                "5.5d30",
+                "5d30.5'10",
+        };
+        for (String text : refused) {
+            expectInvalidAngle(text);
+        }
     }
 
     private static void testNegativeZero() {
@@ -953,6 +997,19 @@ public final class CoordinateContractTest {
                     message + ": " + actual + " != " + expected
             );
         }
+    }
+
+    private static void expectInvalidAngle(String text) {
+        try {
+            DmsFormat.parse(text, CoordinateAxis.LATITUDE);
+        } catch (ConvertToolsException error) {
+            if (error.code() != ErrorCode.INVALID_ANGLE) {
+                throw new AssertionError(text + ": " + error.code()
+                        + " != INVALID_ANGLE");
+            }
+            return;
+        }
+        throw new AssertionError(text + " was accepted");
     }
 
     private static void expectFailure(

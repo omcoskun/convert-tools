@@ -59,6 +59,14 @@ Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-t
   Sözleşme vektörlerine `-0` satırları eklendi: görüntü ve NMEA'da 0, 1, 2, 4
   basamak, UTM'de üç nokta, MGRS'te 0, 1, 2, 4 hassasiyet.
 
+- **DMS metin çözümleme.** `parseAngle` / `DmsFormat.parse` artık
+  GeographicLib 2.7 `DMS::InternalDecode` kuralını uygular: ondalık nokta
+  yalnız son bileşende bulunabilir; ondalık noktası olmayan dakika ve saniye
+  0–59 arasında tam sayı olmalıdır, ondalık noktası olan değer ise 0–60
+  aralığındadır (tam 60 kabul edilir ve bir üst bileşene taşınır). Böylece
+  `5d60.`, `5d60.0` ve `5d30'60.0"` kabul edilir; `5d60`, `5d30'60"`,
+  `5.5d30` ve `5d30.5'10` reddedilir. NMEA çözümlemesi değişmedi.
+
 ## 1.0.0 — 2026-11-19
 
 İlk yayım. Paketler yeni adlarıyla GitHub Packages'ta yayımlanır: JavaScript `@omcoskun/convert-tools`, Java `io.github.omcoskun:convert-tools` (Java paketi `io.github.omcoskun.converttools`). Eski adlar (`@convert-tools/core`, `io.github.mertc0604:convert-tools-core`) hiç yayımlanmadı. Aşağıdakiler iç 3.0.0 etiketinden bu yana yapılan değişikliklerdir.
