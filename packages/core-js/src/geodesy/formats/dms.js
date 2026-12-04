@@ -156,6 +156,101 @@ export function formatDms(value, axis, secondDigits = 5) {
 }
 
 /**
+ * NMEA 0183 latitude/longitude text, e.g. `3956.0019N` or `03251.5845E`:
+ * degrees padded to 2 (latitude) or 3 (longitude) digits, whole minutes to
+ * 2 digits, then the hemisphere letter. Rounding and the carry into the next
+ * degree are those of {@link formatDdm} at the same digit count.
+ * @param {number} value degrees
+ * @param {"latitude" | "longitude"} axis
+ * @param {number} [minuteDigits=4] 0 … 9
+ * @returns {string}
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_ARGUMENT,
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE, INVALID_PRECISION
+ */
+export function formatNmea(value, axis, minuteDigits = 4) {
+  validateAxisValue(value, axis);
+  validateDigits(minuteDigits);
+  const { degrees, units, fraction } = encodeParts(value, 60, minuteDigits);
+  const minutes = `${String(units).padStart(2, "0")}${fraction}`;
+  const degreeWidth = axis === "longitude" ? 3 : 2;
+  const hemisphere =
+    axis === "latitude"
+      ? value < 0
+        ? "S"
+        : "N"
+      : value < 0
+        ? "W"
+        : "E";
+  return `${String(degrees).padStart(degreeWidth, "0")}${minutes}${hemisphere}`;
+}
+
+/**
+ * Parses one NMEA 0183 `ddmm.mmmm` + hemisphere field, e.g. `3956.0019N`,
+ * `3956.0019,N`, `3956N` or ` 03251.5845 E `. Latitude needs exactly two
+ * degree digits, longitude exactly three; minutes are 00 … 59.999….
+ * @param {string} text
+ * @param {"latitude" | "longitude"} axis
+ * @returns {number} degrees, negative for S or W
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_ANGLE,
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
+ */
+export function parseNmea(text, axis) {
+  if (axis !== "latitude" && axis !== "longitude") {
+    throw new ConvertToolsError("INVALID_ARGUMENT", 'Axis must be "latitude" or "longitude".');
+  }
+  const source = String(text).trim();
+  if (!source) throw new ConvertToolsError("INVALID_ANGLE", "NMEA angle is empty.");
+  const fields = source.split(",");
+  if (fields.length > 2) {
+    throw new ConvertToolsError("INVALID_ANGLE", "NMEA angle has more than two comma-separated fields.");
+  }
+  let numberText;
+  let hemisphereText;
+  if (fields.length === 2) {
+    numberText = fields[0].trim();
+    hemisphereText = fields[1].trim();
+  } else {
+    const match = /^(\d+(?:\.\d+)?)\s*([A-Za-z])$/.exec(source);
+    if (!match) {
+      throw new ConvertToolsError("INVALID_ANGLE", "NMEA angle has no hemisphere letter or has a sign.");
+    }
+    numberText = match[1];
+    hemisphereText = match[2];
+  }
+  const hemisphere = hemisphereText.toUpperCase();
+  const validHemisphere = axis === "latitude" ? /^[NS]$/ : /^[EW]$/;
+  if (!validHemisphere.test(hemisphere)) {
+    throw new ConvertToolsError("INVALID_ANGLE", "NMEA hemisphere does not match the coordinate axis.");
+  }
+  if (!/^\d+(?:\.\d+)?$/.test(numberText)) {
+    throw new ConvertToolsError("INVALID_ANGLE", "NMEA angle contains unsupported characters or a sign.");
+  }
+  const point = numberText.indexOf(".");
+  const wholeDigits = point < 0 ? numberText.length : point;
+  const expectedDigits = axis === "latitude" ? 4 : 5;
+  if (wholeDigits !== expectedDigits) {
+    throw new ConvertToolsError("INVALID_ANGLE",
+      `NMEA ${axis} needs ${expectedDigits} digits before the minute decimal point.`,
+    );
+  }
+  const degrees = Number(numberText.slice(0, expectedDigits - 2));
+  const minutes = Number(numberText.slice(expectedDigits - 2));
+  if (!(minutes < 60)) {
+    throw new ConvertToolsError("INVALID_ANGLE", "NMEA minutes must be in [0, 60).");
+  }
+  const sign = hemisphere === "S" || hemisphere === "W" ? -1 : 1;
+  const result = sign * (degrees + minutes / 60);
+  const maximum = axis === "latitude" ? 90 : 180;
+  if (Math.abs(result) > maximum) {
+    throw new ConvertToolsError(
+      axis === "latitude" ? "LATITUDE_OUT_OF_RANGE" : "LONGITUDE_OUT_OF_RANGE",
+      `${axis} is outside its valid range.`,
+    );
+  }
+  return result;
+}
+
+/**
  * @param {number} value degrees
  * @param {"latitude" | "longitude"} axis
  * @param {number} [minuteDigits=7] 0 … 9

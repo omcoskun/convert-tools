@@ -2,7 +2,9 @@ import { transformCrs } from "./projections/crs.js";
 import {
   formatDdm,
   formatDms,
+  formatNmea,
   parseCoordinatePair,
+  parseNmea,
 } from "./formats/dms.js";
 import {
   decodeGars,
@@ -66,6 +68,21 @@ export function fromDms(latitude, longitude) {
  */
 export function fromDdm(latitude, longitude) {
   return pointSource(parseCoordinatePair(latitude, longitude));
+}
+
+/**
+ * Parses NMEA 0183 position fields, e.g. fromNmea(`3956.0019N`, `03251.5845E`).
+ * @param {string} latitude `ddmm.mmmm` + N/S
+ * @param {string} longitude `dddmm.mmmm` + E/W
+ * @returns {import("../types.js").CoordinateSource}
+ * @throws {import("../errors.js").ConvertToolsError} INVALID_ANGLE,
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
+ */
+export function fromNmea(latitude, longitude) {
+  return pointSource({
+    latitude: parseNmea(latitude, "latitude"),
+    longitude: parseNmea(longitude, "longitude"),
+  });
 }
 
 /**
@@ -247,6 +264,8 @@ export {
   encodeMgrs,
   formatDdm,
   formatDms,
+  formatNmea,
+  parseNmea,
   transformCrs,
   utmUpsForward,
   utmUpsInverse,
