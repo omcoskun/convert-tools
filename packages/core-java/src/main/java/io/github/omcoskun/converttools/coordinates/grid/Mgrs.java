@@ -57,6 +57,12 @@ public final class Mgrs {
     private static final int MIN_UPS_SOUTH_INDEX = 8;
     private static final int MIN_UPS_NORTH_INDEX = 13;
     private static final int UPS_EASTING_INDEX = 20;
+    // GeographicLib MGRS::CheckCoords limits in 100 km tiles, indexed by
+    // (utmp ? 2 : 0) + (northp ? 1 : 0): UPS S, UPS N, UTM S, UTM N.
+    private static final int[] MGRS_MIN_EASTING = {8, 13, 1, 1};
+    private static final int[] MGRS_MAX_EASTING = {32, 27, 9, 9};
+    private static final int[] MGRS_MIN_NORTHING = {8, 13, 10, -90};
+    private static final int[] MGRS_MAX_NORTHING = {32, 27, 195, 95};
 
     private static final Pattern UTM_FORMAT = Pattern.compile(
             "^(\\d{1,2})([C-HJ-NP-X])([A-HJ-NP-Z]{2})(\\d*)$"
@@ -110,6 +116,57 @@ public final class Mgrs {
     }
 
     /**
+     * Port of GeographicLib MGRS::CheckCoords. A coordinate on the excluded
+     * upper end of its own grid (UTM N/S, UPS N/S) is shifted down by 2^-28
+     * m; the UTM equator keeps the S hemisphere with the same shift. Any
+     * other out-of-range coordinate is refused. Returns the possibly
+     * corrected hemisphere and coordinates.
+     */
+    private static GridCoordinate checkCoords(GridCoordinate grid) {
+        boolean utm = grid.zone() != 0;
+        boolean north = grid.north();
+        double easting = grid.easting();
+        double northing = grid.northing();
+        int ind = (utm ? 2 : 0) + (north ? 1 : 0);
+        int ix = (int) Math.floor(easting / TILE);
+        int iy = (int) Math.floor(northing / TILE);
+        if (!(ix >= MGRS_MIN_EASTING[ind] && ix < MGRS_MAX_EASTING[ind])) {
+            if (ix == MGRS_MAX_EASTING[ind]
+                    && easting == MGRS_MAX_EASTING[ind] * TILE) {
+                easting -= BOUNDARY_EPSILON;
+            } else {
+                throw new ConvertToolsException(ErrorCode.OUTSIDE_MGRS_DOMAIN,
+                        "Easting is outside the MGRS range for its hemisphere."
+                );
+            }
+        }
+        if (!(iy >= MGRS_MIN_NORTHING[ind] && iy < MGRS_MAX_NORTHING[ind])) {
+            if (iy == MGRS_MAX_NORTHING[ind]
+                    && northing == MGRS_MAX_NORTHING[ind] * TILE) {
+                northing -= BOUNDARY_EPSILON;
+            } else {
+                throw new ConvertToolsException(ErrorCode.OUTSIDE_MGRS_DOMAIN,
+                        "Northing is outside the MGRS range for its hemisphere."
+                );
+            }
+        }
+        if (utm) {
+            if (north && iy < 0) {
+                north = false;
+                northing += MAX_UTM_SOUTH_ROW * TILE;
+            } else if (!north && iy >= MAX_UTM_SOUTH_ROW) {
+                if (northing == MAX_UTM_SOUTH_ROW * TILE) {
+                    northing -= BOUNDARY_EPSILON;
+                } else {
+                    north = true;
+                    northing -= MAX_UTM_SOUTH_ROW * TILE;
+                }
+            }
+        }
+        return new GridCoordinate(grid.zone(), north, easting, northing);
+    }
+
+    /**
      * Encodes a WGS 84 point as MGRS. Digits are truncated, never rounded, so
      * the code names the square that contains the point; the zone always has
      * two digits.
@@ -121,12 +178,10 @@ public final class Mgrs {
     ) {
         validatePrecision(precision);
         GridCoordinate grid = UtmUps.forward(latitude, longitude);
-        double easting = grid.easting() == 1000000
-                ? grid.easting() - BOUNDARY_EPSILON
-                : grid.easting();
-        double northing = !grid.north() && grid.northing() == 10000000
-                ? grid.northing() - BOUNDARY_EPSILON
-                : grid.northing();
+        GridCoordinate checked = checkCoords(grid);
+        boolean north = checked.north();
+        double easting = checked.easting();
+        double northing = checked.northing();
         long x = (long) Math.floor(easting * MICROMETRES_PER_METRE);
         long y = (long) Math.floor(northing * MICROMETRES_PER_METRE);
         int column = (int) Math.floorDiv(x, TILE_MICROMETRES);
@@ -134,11 +189,11 @@ public final class Mgrs {
         String letters;
         if (grid.zone() != 0) {
             int band = Math.abs(latitude) < ANGLE_EPSILON
-                    ? (grid.north() ? 0 : -1)
+                    ? (north ? 0 : -1)
                     : UtmUps.latitudeBandIndex(latitude);
             int columnIndex = column - MIN_UTM_COLUMN;
             int trueRow = utmRow(band, columnIndex, row % UTM_ROW_PERIOD);
-            if (trueRow != row - (grid.north() ? 0 : MAX_UTM_SOUTH_ROW)) {
+            if (trueRow != row - (north ? 0 : MAX_UTM_SOUTH_ROW)) {
                 throw new ConvertToolsException(ErrorCode.OUTSIDE_MGRS_DOMAIN,
                         "Latitude is inconsistent with the UTM coordinates."
                 );
@@ -152,15 +207,15 @@ public final class Mgrs {
                     % UTM_ROW_PERIOD);
         } else {
             boolean east = column >= UPS_EASTING_INDEX;
-            int bandIndex = (grid.north() ? 2 : 0) + (east ? 1 : 0);
+            int bandIndex = (north ? 2 : 0) + (east ? 1 : 0);
             int columnOffset = east
                     ? UPS_EASTING_INDEX
-                    : grid.north() ? MIN_UPS_NORTH_INDEX : MIN_UPS_SOUTH_INDEX;
-            int rowOffset = grid.north()
+                    : north ? MIN_UPS_NORTH_INDEX : MIN_UPS_SOUTH_INDEX;
+            int rowOffset = north
                     ? MIN_UPS_NORTH_INDEX
                     : MIN_UPS_SOUTH_INDEX;
             String columns = UPS_COLUMNS[bandIndex];
-            String rows = UPS_ROWS[grid.north() ? 1 : 0];
+            String rows = UPS_ROWS[north ? 1 : 0];
             int columnIndex = column - columnOffset;
             int rowIndex = row - rowOffset;
             if (columnIndex < 0 || columnIndex >= columns.length()

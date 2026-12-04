@@ -29,7 +29,7 @@ kütüphanesi), Python 3.14.7, Apple clang 21.
 |---|---:|---|---|
 | `utm-ups-forward.csv` | 5809 | `GeoConvert -s -u -p 9` (standart zon); `GeoConvert -z ZON -u -p 9` (zorlanmış zon) | 1 µm |
 | `utm-ups-inverse.csv` | 2966 | `GeoConvert -g -p 9`, girdi `ZONh DOĞU KUZEY` | 1 µm (yer mesafesi) |
-| `mgrs-forward.csv` | 15372 | `GeoConvert -m -p (HASSASİYET-5)` | birebir metin |
+| `mgrs-forward.csv` | 15378 | `GeoConvert -m -p (HASSASİYET-5)` | birebir metin |
 | `mgrs-reverse.csv` | 5428 | `GeoConvert -u -p 9` ve `-g -p 9`, MGRS girdisi (hücre merkezi); `valid=0` GeoConvert'in reddettiği kodlar | 1 µm; geçersizde hata zorunlu |
 | `coordinate-projections.csv` | 1358 | EPSG:3857 `web_mercator.py`; EPSG:326xx/327xx `GeoConvert -z ZONh`; EPSG:5041/5042 GeographicLib `PolarStereographic::UPS()` | 1 µm; gidiş-dönüş 1 µm |
 | `ecef.csv` | 2444 | `CartConvert -p 9` (ileri) ve `CartConvert -r -p 9` (ters); 1 172 ileri, 1 272 ters | ileri 1e-8 m/bileşen; ters 1e-11° enlem/boylam, 1e-8 m yükseklik; uzaklığı 1e9 m’yi aşan satırlarda yükseklik için 1e-15·\|h\| |

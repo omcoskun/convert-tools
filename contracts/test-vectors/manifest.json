@@ -79,8 +79,8 @@
     },
     {
       "name": "mgrs-forward.csv",
-      "rows": 15372,
-      "sha256": "b51b31895909d8ccf6da6f3721d1dd8f4c09df97206d68a181512627f97da49c",
+      "rows": 15378,
+      "sha256": "bd51f2186dc5b85b17b098854594f375b75984b3f5ff36df98c1f4ac225f74fb",
       "source": "GeoConvert -m -p (PRECISION-5)"
     },
     {

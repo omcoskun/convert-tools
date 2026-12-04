@@ -415,6 +415,24 @@ function mgrsForward() {
       });
     }
   }
+  // Fixed UPS points whose easting is exactly 1,000,000 m: an ordinary
+  // 100 km line inside the UPS grid, so MGRS::CheckCoords must not shift it.
+  // The full decimal text is kept because rounding it would move the easting.
+  const fixedUpsEast = [
+    { id: "ups-easting-1000000-a", lat: "-80.09760039806011", lon: "-114.84999999999957" },
+    { id: "ups-easting-1000000-b", lat: "-80.38793930697392", lon: "-110.77999999999952" },
+    { id: "ups-easting-1000000-c", lat: "-80.53981341251041", lon: "-108.18999999999949" },
+  ];
+  for (const precision of [2, 5]) {
+    const output = geoConvert(
+      ["-m", "-p", String(precision - 5)],
+      fixedUpsEast.map((point) => `${point.lat} ${point.lon}`),
+    );
+    fixedUpsEast.forEach((point, index) => {
+      if (isError(output[index])) throw new Error(`GeoConvert MGRS refused ${point.id}`);
+      rows.push([`${point.id}-p${precision}`, point.lat, point.lon, precision, output[index]]);
+    });
+  }
   manifest.files.push({
     ...writeCsv("mgrs-forward.csv", header, rows),
     source: "GeoConvert -m -p (PRECISION-5)",

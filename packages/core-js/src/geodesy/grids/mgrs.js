@@ -32,6 +32,57 @@ const UTM_EVEN_ROW_SHIFT = 5;
 const MIN_UPS_SOUTH_INDEX = 8;
 const MIN_UPS_NORTH_INDEX = 13;
 const UPS_EASTING_INDEX = 20;
+// GeographicLib MGRS::CheckCoords limits in 100 km tiles, indexed by
+// (utmp ? 2 : 0) + (northp ? 1 : 0): UPS S, UPS N, UTM S, UTM N.
+const MGRS_MIN_EASTING = [8, 13, 1, 1];
+const MGRS_MAX_EASTING = [32, 27, 9, 9];
+const MGRS_MIN_NORTHING = [8, 13, 10, -90];
+const MGRS_MAX_NORTHING = [32, 27, 195, 95];
+
+/**
+ * Port of GeographicLib MGRS::CheckCoords. A coordinate on the excluded
+ * upper end of its own grid (UTM N/S, UPS N/S) is shifted down by 2^-28 m;
+ * the UTM equator keeps the S hemisphere with the same shift. Any other
+ * out-of-range coordinate is refused. Returns the possibly corrected
+ * hemisphere and coordinates.
+ */
+function checkCoords(grid) {
+  const utm = grid.zone !== 0;
+  let north = grid.north;
+  let easting = grid.easting;
+  let northing = grid.northing;
+  const ind = (utm ? 2 : 0) + (north ? 1 : 0);
+  const ix = Math.floor(easting / TILE);
+  const iy = Math.floor(northing / TILE);
+  if (!(ix >= MGRS_MIN_EASTING[ind] && ix < MGRS_MAX_EASTING[ind])) {
+    if (ix === MGRS_MAX_EASTING[ind] && easting === MGRS_MAX_EASTING[ind] * TILE) {
+      easting -= BOUNDARY_EPSILON;
+    } else {
+      throw new ConvertToolsError("OUTSIDE_MGRS_DOMAIN", "Easting is outside the MGRS range for its hemisphere.");
+    }
+  }
+  if (!(iy >= MGRS_MIN_NORTHING[ind] && iy < MGRS_MAX_NORTHING[ind])) {
+    if (iy === MGRS_MAX_NORTHING[ind] && northing === MGRS_MAX_NORTHING[ind] * TILE) {
+      northing -= BOUNDARY_EPSILON;
+    } else {
+      throw new ConvertToolsError("OUTSIDE_MGRS_DOMAIN", "Northing is outside the MGRS range for its hemisphere.");
+    }
+  }
+  if (utm) {
+    if (north && iy < 0) {
+      north = false;
+      northing += 10000000;
+    } else if (!north && iy >= MAX_UTM_SOUTH_ROW) {
+      if (northing === MAX_UTM_SOUTH_ROW * TILE) {
+        northing -= BOUNDARY_EPSILON;
+      } else {
+        north = true;
+        northing -= 10000000;
+      }
+    }
+  }
+  return { north, easting, northing };
+}
 
 /**
  * True row index in [-90, 95) for a band (-10…9), column (0…7) and periodic
@@ -90,27 +141,22 @@ function digitText(micrometres, tileIndex, precision) {
 export function encodeMgrs(latitude, longitude, precision = 5) {
   validatePrecision(precision);
   const grid = utmUpsForward(latitude, longitude);
-  const xMetres = grid.easting === 1000000
-    ? grid.easting - BOUNDARY_EPSILON
-    : grid.easting;
-  const yMetres = !grid.north && grid.northing === 10000000
-    ? grid.northing - BOUNDARY_EPSILON
-    : grid.northing;
-  const x = Math.floor(xMetres * MICROMETRES_PER_METRE);
-  const y = Math.floor(yMetres * MICROMETRES_PER_METRE);
+  const { north, easting, northing } = checkCoords(grid);
+  const x = Math.floor(easting * MICROMETRES_PER_METRE);
+  const y = Math.floor(northing * MICROMETRES_PER_METRE);
   const column = Math.floor(x / TILE_MICROMETRES);
   const row = Math.floor(y / TILE_MICROMETRES);
   let letters;
   if (grid.zone !== 0) {
     const band =
       Math.abs(latitude) < ANGLE_EPSILON
-        ? grid.north
+        ? north
           ? 0
           : -1
         : latitudeBandIndex(latitude);
     const columnIndex = column - MIN_UTM_COLUMN;
     const trueRow = utmRow(band, columnIndex, row % UTM_ROW_PERIOD);
-    if (trueRow !== row - (grid.north ? 0 : MAX_UTM_SOUTH_ROW)) {
+    if (trueRow !== row - (north ? 0 : MAX_UTM_SOUTH_ROW)) {
       throw new ConvertToolsError("OUTSIDE_MGRS_DOMAIN", "Latitude is inconsistent with the UTM coordinates.");
     }
     const zoneIndex = grid.zone - 1;
@@ -121,15 +167,15 @@ export function encodeMgrs(latitude, longitude, precision = 5) {
       UTM_ROWS[(row + (zoneIndex & 1 ? UTM_EVEN_ROW_SHIFT : 0)) % UTM_ROW_PERIOD];
   } else {
     const east = column >= UPS_EASTING_INDEX;
-    const bandIndex = (grid.north ? 2 : 0) + (east ? 1 : 0);
+    const bandIndex = (north ? 2 : 0) + (east ? 1 : 0);
     const columnOffset = east
       ? UPS_EASTING_INDEX
-      : grid.north
+      : north
         ? MIN_UPS_NORTH_INDEX
         : MIN_UPS_SOUTH_INDEX;
-    const rowOffset = grid.north ? MIN_UPS_NORTH_INDEX : MIN_UPS_SOUTH_INDEX;
+    const rowOffset = north ? MIN_UPS_NORTH_INDEX : MIN_UPS_SOUTH_INDEX;
     const columnLetter = UPS_COLUMNS[bandIndex][column - columnOffset];
-    const rowLetter = UPS_ROWS[grid.north ? 1 : 0][row - rowOffset];
+    const rowLetter = UPS_ROWS[north ? 1 : 0][row - rowOffset];
     if (!columnLetter || !rowLetter) {
       throw new ConvertToolsError("OUTSIDE_MGRS_DOMAIN", "UPS coordinate is outside the MGRS lettering grid.");
     }
