@@ -19,6 +19,7 @@ import {
   fromGars,
   fromGeoref,
   fromMgrs,
+  fromNmea,
   fromUtmUps,
   inverseGeodesic,
   inverseTriaxialGeodesic,
@@ -43,6 +44,7 @@ const triaxialPoint = (cell) => {
 const OPERATIONS = {
   "decimal-degrees": ({ a, b }) => fromDecimalDegrees(a, b),
   dms: ({ a, b }) => fromDms(a, b),
+  nmea: ({ a, b }) => fromNmea(a, b),
   "utm-ups": ({ a, b, c, d }) => fromUtmUps(a, b, c, d),
   mgrs: ({ a }) => fromMgrs(a),
   "mgrs-encode": ({ a, b, c }) => encodeMgrs(Number(a), Number(b), Number(c)),

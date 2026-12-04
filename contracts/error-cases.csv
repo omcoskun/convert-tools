@@ -12,6 +12,20 @@ dms-sign-and-north,dms,-39°N,32°E,,,INVALID_ANGLE
 dms-empty,dms,,32°E,,,INVALID_ANGLE
 dms-latitude-above-90,dms,90°0'1'' N,32°E,,,LATITUDE_OUT_OF_RANGE
 dms-longitude-above-180,dms,39°N,181°E,,,LONGITUDE_OUT_OF_RANGE
+nmea-latitude-missing-hemisphere,nmea,3956.0019,03251.5845E,,,INVALID_ANGLE
+nmea-latitude-wrong-hemisphere,nmea,3956.0019E,03251.5845E,,,INVALID_ANGLE
+nmea-longitude-wrong-hemisphere,nmea,3956.0019N,03251.5845N,,,INVALID_ANGLE
+nmea-latitude-sign,nmea,+3956.0019N,03251.5845E,,,INVALID_ANGLE
+nmea-latitude-negative-sign,nmea,-3956.0019N,03251.5845E,,,INVALID_ANGLE
+nmea-latitude-short-degree,nmea,956.0019N,03251.5845E,,,INVALID_ANGLE
+nmea-latitude-long-degree,nmea,03956.0019N,03251.5845E,,,INVALID_ANGLE
+nmea-longitude-short-degree,nmea,3956.0019N,3251.5845E,,,INVALID_ANGLE
+nmea-latitude-trailing-point,nmea,3956.N,03251.5845E,,,INVALID_ANGLE
+nmea-latitude-minutes-60,nmea,3960.0000N,03251.5845E,,,INVALID_ANGLE
+nmea-latitude-empty,nmea,,03251.5845E,,,INVALID_ANGLE
+nmea-latitude-above-90,nmea,9100.0000N,03251.5845E,,,LATITUDE_OUT_OF_RANGE
+nmea-latitude-90-with-minutes,nmea,9000.0001N,03251.5845E,,,LATITUDE_OUT_OF_RANGE
+nmea-longitude-above-180,nmea,3956.0019N,18100.0000E,,,LONGITUDE_OUT_OF_RANGE
 utm-zone-61,utm-ups,61,N,500000,4000000,INVALID_ZONE
 utm-zone-text,utm-ups,3a,N,500000,4000000,INVALID_ZONE
 utm-hemisphere-q,utm-ups,36,Q,500000,4000000,INVALID_HEMISPHERE
