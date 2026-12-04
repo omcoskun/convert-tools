@@ -135,6 +135,14 @@ test("reverse(forward(p)) returns p on 10,000 seeded points", (t) => {
   assert.deepEqual(failures, [], failures.slice(0, 15).join("\n"));
 });
 
+test("a subnormal x does not underflow the axis distance", () => {
+  // CartConvert cannot parse 5e-324, so this branch is checked directly.
+  const result = ecefToGeodetic(5e-324, 0, 1);
+  assert.equal(result.latitude, 90);
+  assert.equal(result.longitude, 0);
+  assert.ok(Math.abs(result.height - (1 - 6356752.314245179)) <= 1e-9);
+});
+
 test("the poles, equator and centre use exact zeros", () => {
   const north = geodeticToEcef(90, 0, 0);
   assert.equal(north.x, 0);

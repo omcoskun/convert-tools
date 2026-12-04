@@ -40,17 +40,20 @@ function ecefNumber(value, name) {
 
 // C libm's hypot (used by GeographicLib) rounds x*x + y*y directly at the
 // magnitudes of this API; V8's Math.hypot can differ by an ulp, which shows up
-// in the height of far points. The scaled branch only keeps finite inputs from
-// overflowing before the square root.
+// in the height of far points. The middle branch keeps that behaviour where
+// both squares are representable; outside it, scaling by the larger magnitude
+// is safe over the whole double range (tiny squares would underflow, huge ones
+// would overflow).
 function hypot(x, y) {
   const ax = Math.abs(x);
   const ay = Math.abs(y);
-  if (ax > 1e150 || ay > 1e150) {
-    const scale = Math.max(ax, ay);
-    const ratio = Math.min(ax, ay) / scale;
-    return scale * Math.sqrt(1 + ratio * ratio);
+  const scale = Math.max(ax, ay);
+  if (scale === 0) return 0;
+  if (scale >= 1e-150 && scale <= 1e150) {
+    return Math.sqrt(x * x + y * y);
   }
-  return Math.sqrt(x * x + y * y);
+  const ratio = Math.min(ax, ay) / scale;
+  return scale * Math.sqrt(1 + ratio * ratio);
 }
 
 /**

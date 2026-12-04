@@ -206,17 +206,22 @@ public final class Geocentric {
     }
 
     // C libm's hypot (used by GeographicLib) rounds x*x + y*y directly at the
-    // magnitudes of this API. The scaled branch only keeps finite inputs from
-    // overflowing before the square root.
+    // magnitudes of this API. The middle branch keeps that behaviour where
+    // both squares are representable; outside it, scaling by the larger
+    // magnitude is safe over the whole double range (tiny squares would
+    // underflow, huge ones would overflow).
     private static double hypot(double x, double y) {
         double ax = Math.abs(x);
         double ay = Math.abs(y);
-        if (ax > 1e150 || ay > 1e150) {
-            double scale = Math.max(ax, ay);
-            double ratio = Math.min(ax, ay) / scale;
-            return scale * Math.sqrt(1 + ratio * ratio);
+        double scale = Math.max(ax, ay);
+        if (scale == 0) {
+            return 0;
         }
-        return Math.sqrt(x * x + y * y);
+        if (scale >= 1e-150 && scale <= 1e150) {
+            return Math.sqrt(x * x + y * y);
+        }
+        double ratio = Math.min(ax, ay) / scale;
+        return scale * Math.sqrt(1 + ratio * ratio);
     }
 
     private static void validateGeodetic(

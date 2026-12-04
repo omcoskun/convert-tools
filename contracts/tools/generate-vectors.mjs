@@ -1372,11 +1372,12 @@ function ecefForwardInputs() {
 
 function ecefReverseInputs() {
   const points = [];
-  const add = (id, x, y, z) => points.push({
+  const add = (id, x, y, z, allowSkip = false) => points.push({
     id,
     x: typeof x === "string" ? x : dec(x, 9),
     y: typeof y === "string" ? y : dec(y, 9),
     z: typeof z === "string" ? z : dec(z, 9),
+    allowSkip,
   });
 
   // 1,000 points near the surface, made by letting CartConvert turn random
@@ -1430,6 +1431,22 @@ function ecefReverseInputs() {
   add("reverse-near-axis-x", 1000, 1, 0);
   add("reverse-near-axis-y", 1, 1000, 0);
   add("reverse-near-equator-z", 3000, 4000, 1);
+
+  // Tiny and huge Cartesian inputs. CartConvert may reject values its parser
+  // cannot read (5e-324) or return a non-finite number; keep only the rows
+  // whose three outputs are finite.
+  const extremes = [
+    ["reverse-tiny-axis-north", "1e-200", "1e-200", "6356752.3"],
+    ["reverse-tiny-axis-south", "1e-200", "1e-200", "-6356752.3"],
+    ["reverse-tiny-equator", "1e-200", "1e-200", "0"],
+    ["reverse-tiny-negdiagonal", "1e-300", "-1e-300", "1000"],
+    ["reverse-subnormal-x", "5e-324", "0", "1"],
+    ["reverse-huge-x", "1e300", "0", "0"],
+    ["reverse-huge-negz", "0", "0", "-1e300"],
+    ["reverse-huge-diagonal", "1e300", "1e300", "1e300"],
+    ["reverse-huge-equator", "1e200", "1e200", "0"],
+  ];
+  for (const [id, x, y, z] of extremes) add(id, x, y, z, true);
   return points;
 }
 
@@ -1466,14 +1483,30 @@ function ecefVectors() {
     reverse.map((point) => `${point.x} ${point.y} ${point.z}`),
   );
   reverse.forEach((point, index) => {
-    if (isError(reverseOutput[index])) throw new Error(`CartConvert refused ${point.id}: ${reverseOutput[index]}`);
-    const [latitude, longitude, height] = reverseOutput[index].split(/\s+/);
+    const fields = reverseOutput[index].split(/\s+/);
+    if (isError(reverseOutput[index]) || fields.length !== 3
+        || fields.some((value) => !Number.isFinite(Number(value)))) {
+      if (point.allowSkip) {
+        skip("ecef.csv", "CartConvert rejects or returns non-finite output", point.id);
+        return;
+      }
+      throw new Error(`CartConvert refused ${point.id}: ${reverseOutput[index]}`);
+    }
+    const [latitude, longitude, height] = fields;
+    // For far points an absolute 1e-8 m height limit is below the ulp of the
+    // number itself; use 1e-15 |h| there (contracts/README.md).
+    const distance = Math.hypot(
+      Number(point.x), Number(point.y), Number(point.z),
+    );
+    const heightTolerance = distance > 1e9
+      ? (1e-15 * Math.abs(Number(height))).toExponential(15)
+      : ECEF_REVERSE_HEIGHT_TOLERANCE;
     rows.push([
       point.id, "reverse", "", "", "", point.x, point.y, point.z,
       "", "", "", latitude, longitude, height,
       "", "", "",
       ECEF_REVERSE_LATLON_TOLERANCE, ECEF_REVERSE_LATLON_TOLERANCE,
-      ECEF_REVERSE_HEIGHT_TOLERANCE,
+      heightTolerance,
     ]);
   });
   manifest.files.push({

@@ -25,6 +25,7 @@ public final class EcefTest {
                 : Path.of("contracts", "test-vectors");
         testVectors(directory.resolve("ecef.csv"));
         testRoundTrip();
+        testSubnormalX();
         testExactZeros();
         System.out.println("Java ECEF contract tests passed.");
     }
@@ -163,6 +164,15 @@ public final class EcefTest {
             throw new AssertionError("round trip: " + failures.size() + " points failed\n  "
                     + String.join("\n  ", failures.subList(0, Math.min(15, failures.size()))));
         }
+    }
+
+    private static void testSubnormalX() {
+        // CartConvert cannot parse 5e-324, so this branch is checked directly.
+        GeodeticCoordinate result = Geocentric.ecefToGeodetic(5e-324, 0, 1);
+        require(result.latitude() == 90, "subnormal x latitude");
+        require(result.longitude() == 0, "subnormal x longitude");
+        require(Math.abs(result.height() - (1 - 6356752.314245179)) <= 1e-9,
+                "subnormal x height");
     }
 
     private static void testExactZeros() {

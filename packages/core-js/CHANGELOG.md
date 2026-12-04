@@ -18,6 +18,10 @@ Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-t
   −6 356 752 m derin noktalar, 7 000–40 000 km yarıçaplı uzak noktalar ve
   10 km altındaki merkez çevresi). Sınırlar ileri 1e-8 m/bileşen, ters
   1e-11° enlem/boylam ve 1e-8 m yükseklik; ölçülen en büyük fark 7,5 nm.
+  Yardımcı `hypot` tüm double aralığında güvenlidir: çok küçük ve çok büyük
+  girdilerde ölçeklenir, böylece 1e-200 gibi eksen bileşenleri sıfıra
+  çökmez; uzaklığı 1e9 m’yi aşan vektör satırlarında yükseklik sınırı
+  1e-15·|h| bağıl sınırdır.
 - JavaScript ve Java testlerinde 10 000 tohumlu nokta ile
   `ecefToGeodetic(geodeticToEcef(p))` gidiş-dönüş testi; GIGS 5201 ve
   Guidance Note 7-2 §2.2.1 dış kontrolleri.

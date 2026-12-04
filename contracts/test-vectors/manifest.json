@@ -23,8 +23,8 @@
     },
     {
       "name": "ecef.csv",
-      "rows": 2436,
-      "sha256": "7952728a439ae9a291ad91dc68483cb496a61c2b83fcb46fa8fda4bab42e5c20",
+      "rows": 2444,
+      "sha256": "c9702becc67cffcd5f8d2f44e6c6dd11fd8e13801bb31ce46bceb8a34edf074f",
       "source": "CartConvert -p 9 (forward: lat lon h -> x y z) and CartConvert -r -p 9 (reverse: x y z -> lat lon h)"
     },
     {
@@ -167,6 +167,14 @@
           "edge-45.083333333-180",
           "edge-89.75-180",
           "edge-90-180"
+        ]
+      }
+    },
+    "ecef.csv": {
+      "CartConvert rejects or returns non-finite output": {
+        "count": 1,
+        "ids": [
+          "reverse-subnormal-x"
         ]
       }
     }
