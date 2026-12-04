@@ -6,7 +6,7 @@
 
   <groupId>io.github.omcoskun</groupId>
   <artifactId>convert-tools</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
   <name>Convert Tools</name>
   <description>Dependency-free exact length, coordinate conversion and WGS84 geodesy core</description>
 

@@ -2,7 +2,7 @@
 
 Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-tools` (Java) için ortaktır; iki çekirdek aynı sürüm numarasını taşır.
 
-## Yayımlanmamış
+## 1.1.0 — 2026-12-04
 
 ### Eklenenler
 

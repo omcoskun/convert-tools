@@ -1,6 +1,6 @@
 {
   "name": "convert-tools",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Kesin uzunluk ve koordinat dönüşüm kütüphanesi (JS + Java)",
   "private": true,
   "type": "module",
