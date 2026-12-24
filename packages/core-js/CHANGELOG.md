@@ -2,6 +2,38 @@
 
 Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-tools` (Java) için ortaktır; iki çekirdek aynı sürüm numarasını taşır.
 
+## Yayımlanmamış
+
+### Eklenenler
+
+- **UTM/UPS'ten doğrudan MGRS.** JavaScript'te `encodeMgrsFromUtmUps(zone,
+  north, easting, northing, precision = 5)`, Java'da
+  `Mgrs.encode(GridCoordinate, int)`: enlem/boylama uğramadan, verilen doğu
+  ve kuzey değerinin kendi haneleriyle kodlar. Zon verildiği gibi korunur ve
+  UTM ters dönüşümünün 80°G–84°K sınırı yerine MGRS'in kendi sınırları
+  uygulanır (GeographicLib 2.7 `MGRS::Forward(zone, northp, x, y, …)`).
+- `fromUtmUps` / `Coordinates.fromUtmUps` girilen ızgara değerlerini kaynakta
+  taşır: JavaScript'te `sourceGrid` alanı, Java'da
+  `CoordinateSource.sourceGrid()` (kaydın yeni beşinci bileşeni; dört
+  bileşenli kurucu korunur, yeni fabrika `CoordinateSource.gridPoint`).
+- `contracts/test-vectors/mgrs-from-grid.csv`: GeoConvert 2.7'ye ızgara metni
+  verilerek üretilen 3 600 satır (1 200 tam metre; 10 m–100 km hücrelerin tam
+  katı olan 1 200 değer, hassasiyet 4–0; 1 200 milimetrelik değer). İki
+  çekirdek de birebir metin eşitliğiyle geçer.
+
+### Düzeltilenler
+
+- **Tam metrelik UTM/UPS girdisinde MGRS son hanesi.**
+  `coordinateResults(fromUtmUps(…))` /
+  `Coordinates.results(Coordinates.fromUtmUps(…))` MGRS'i artık girilen doğu
+  ve kuzey değerinden yazar. Önceden değer enlem/boylama çevrilip yeniden
+  izdüşürülüyor, birkaç nanometre eksik dönen tam metre kırpılınca son hane
+  1 m düşüyordu (UPS kuzey 1898801 D, 2612839 K → `Y YP 98801 12838`;
+  doğrusu `…12839`). Tam metrelik girdilerin yaklaşık yarısında görülüyordu. Girilen
+  değerler yalnız noktanın standart zonundaysa ve izdüşümle 1 µm içinde
+  tutuyorsa kullanılır; aksi halde önceki davranış sürer. `utmUps` metni de
+  girilen değeri yazar. `encodeMgrs(enlem, boylam)` değişmedi.
+
 ## 1.1.0 — 2026-12-04
 
 ### Eklenenler

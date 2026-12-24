@@ -33,6 +33,9 @@ public final class Coordinates {
     private static final int GRID_METRE_DIGITS = 3;
     private static final double GARS_CELL_DEGREES = 1.0 / 12;
     private static final int GEOREF_PRECISION = 4;
+    // A grid point taken through latitude and longitude comes back within a
+    // few nanometres; 1 µm is the resolution GeographicLib's MGRS works at.
+    private static final double SOURCE_GRID_TOLERANCE_METRES = 1e-6;
     private static final Pattern ZONE = Pattern.compile("^\\d{1,2}$");
 
     private Coordinates() {
@@ -119,13 +122,13 @@ public final class Coordinates {
                     "Hemisphere must be N or S."
             );
         }
-        return CoordinateSource.point(
-                UtmUps.inverse(
-                        zone,
-                        "N".equals(hemisphere),
-                        CoordinateMath.parseNumber(eastingValue, "Easting"),
-                        CoordinateMath.parseNumber(northingValue, "Northing")
-                )
+        boolean north = "N".equals(hemisphere);
+        double easting = CoordinateMath.parseNumber(eastingValue, "Easting");
+        double northing =
+                CoordinateMath.parseNumber(northingValue, "Northing");
+        return CoordinateSource.gridPoint(
+                UtmUps.inverse(zone, north, easting, northing),
+                new GridCoordinate(zone, north, easting, northing)
         );
     }
 
@@ -173,9 +176,9 @@ public final class Coordinates {
     ) {
         validateMgrsPrecision(mgrsPrecision);
         CoordinatePoint point = source.point();
-        GridCoordinate grid = UtmUps.forward(
-                point.latitude(),
-                point.longitude()
+        GridCoordinate grid = gridOf(
+                source,
+                UtmUps.forward(point.latitude(), point.longitude())
         );
         String gridPrefix = grid.zone() == 0
                 ? "UPS " + (grid.north() ? "N" : "S")
@@ -252,7 +255,9 @@ public final class Coordinates {
                                 CoordinateAxis.LONGITUDE,
                                 DDM_MINUTE_DIGITS
                         ),
-                Mgrs.format(Mgrs.encode(point, mgrsPrecision)),
+                Mgrs.format(
+                        Mgrs.encode(grid, point.latitude(), mgrsPrecision)
+                ),
                 gridPrefix
                         + "  "
                         + CoordinateMath.fixed(
@@ -272,6 +277,28 @@ public final class Coordinates {
                 source.cellMetres(),
                 source.cellDegrees()
         );
+    }
+
+    /**
+     * The UTM/UPS coordinates a point was entered with, when they are this
+     * point's coordinates in its standard zone; otherwise the projected ones.
+     * Entered coordinates are used as they are, so whole metres stay whole
+     * instead of coming back a few nanometres short and losing an MGRS digit.
+     */
+    private static GridCoordinate gridOf(
+            CoordinateSource source,
+            GridCoordinate projected
+    ) {
+        GridCoordinate entered = source.sourceGrid();
+        return entered != null
+                && entered.zone() == projected.zone()
+                && entered.north() == projected.north()
+                && Math.abs(entered.easting() - projected.easting())
+                        <= SOURCE_GRID_TOLERANCE_METRES
+                && Math.abs(entered.northing() - projected.northing())
+                        <= SOURCE_GRID_TOLERANCE_METRES
+                ? entered
+                : projected;
     }
 
     private static void validateMgrsPrecision(int precision) {

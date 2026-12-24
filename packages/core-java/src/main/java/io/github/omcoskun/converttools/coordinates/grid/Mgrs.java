@@ -177,7 +177,41 @@ public final class Mgrs {
             int precision
     ) {
         validatePrecision(precision);
-        GridCoordinate grid = UtmUps.forward(latitude, longitude);
+        return encode(UtmUps.forward(latitude, longitude), latitude, precision);
+    }
+
+    /**
+     * Encodes UTM or UPS coordinates as MGRS without a detour through
+     * latitude and longitude, so the digits are those of the easting and
+     * northing given: 491359 m is written 91359, where the detour can come
+     * back a few nanometres short and truncate to 91358. The zone is kept as
+     * given, and MGRS's own limits apply instead of the 80°S…84°N limit of
+     * the UTM inverse (as in GeographicLib's MGRS::Forward with grid
+     * coordinates).
+     */
+    public static String encode(GridCoordinate grid, int precision) {
+        validatePrecision(precision);
+        CoordinatePoint point = UtmUps.inverse(
+                grid.zone(),
+                grid.north(),
+                grid.easting(),
+                grid.northing(),
+                false
+        );
+        return encode(grid, point.latitude(), precision);
+    }
+
+    /**
+     * Port of GeographicLib MGRS::Forward(zone, northp, x, y, lat, prec): the
+     * letters and digits of grid coordinates whose latitude is already known.
+     * The latitude only selects the band letter.
+     */
+    public static String encode(
+            GridCoordinate grid,
+            double latitude,
+            int precision
+    ) {
+        validatePrecision(precision);
         GridCoordinate checked = checkCoords(grid);
         boolean north = checked.north();
         double easting = checked.easting();

@@ -4,11 +4,17 @@ import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
 import java.util.Objects;
 
+/**
+ * Point produced by a {@code from*} parser, with what the input could
+ * resolve. {@code sourceGrid} holds the UTM/UPS coordinates a point was
+ * entered with, or null.
+ */
 public record CoordinateSource(
         CoordinatePoint point,
         Kind kind,
         Double cellMetres,
-        Double cellDegrees
+        Double cellDegrees,
+        GridCoordinate sourceGrid
 ) {
     public enum Kind {
         POINT,
@@ -16,9 +22,23 @@ public record CoordinateSource(
         AREA
     }
 
+    public CoordinateSource(
+            CoordinatePoint point,
+            Kind kind,
+            Double cellMetres,
+            Double cellDegrees
+    ) {
+        this(point, kind, cellMetres, cellDegrees, null);
+    }
+
     public CoordinateSource {
         Objects.requireNonNull(point, "point");
         Objects.requireNonNull(kind, "kind");
+        if (sourceGrid != null && kind != Kind.POINT) {
+            throw new ConvertToolsException(ErrorCode.INVALID_ARGUMENT,
+                    "Only point sources can carry grid coordinates."
+            );
+        }
         if (cellMetres != null
                 && (!Double.isFinite(cellMetres) || cellMetres <= 0)) {
             throw new ConvertToolsException(ErrorCode.INVALID_ARGUMENT,
@@ -53,6 +73,20 @@ public record CoordinateSource(
 
     public static CoordinateSource point(CoordinatePoint point) {
         return new CoordinateSource(point, Kind.POINT, null, null);
+    }
+
+    /** A point entered as UTM or UPS coordinates. */
+    public static CoordinateSource gridPoint(
+            CoordinatePoint point,
+            GridCoordinate sourceGrid
+    ) {
+        return new CoordinateSource(
+                point,
+                Kind.POINT,
+                null,
+                null,
+                Objects.requireNonNull(sourceGrid, "sourceGrid")
+        );
     }
 
     public static CoordinateSource gridCell(

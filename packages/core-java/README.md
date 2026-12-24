@@ -92,6 +92,12 @@ Girdi için `fromDecimalDegrees`, `fromDms`, `fromDdm`, `fromNmea`, `fromMgrs`,
 bir nokta yerine hücre tanımlar; çözümleme hücre merkezini ve hücre
 çözünürlüğünü birlikte döndürür.
 
+`fromUtmUps` girilen doğu ve kuzey değerini kaynakta taşır (`sourceGrid()`);
+`results` MGRS ve UTM/UPS metnini bu değerden yazar, böylece tam metre
+girdinin haneleri korunur. Izgara değerinden doğrudan MGRS için:
+`Mgrs.encode(new GridCoordinate(35, true, 491359, 3990835), 5)` →
+`35SMV9135990835` (zon 0 = UPS).
+
 NMEA 0183 konum alanları `NmeaFormat.formatNmea` / `parse` ile de doğrudan
 kullanılabilir: `NmeaFormat.formatNmea(39.933365, CoordinateAxis.LATITUDE)` →
 `"3956.0019N"`, `NmeaFormat.parse("3956.0019N", CoordinateAxis.LATITUDE)` →

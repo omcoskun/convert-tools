@@ -54,6 +54,16 @@ encodeMgrs(39.933365, 32.859742);   // "36SVK8801520370"
 decodeMgrs("36SVK8801520370");      // karenin merkezi + zone, easting, northing, cellMetres
 ```
 
+UTM/UPS değerinden MGRS, enlem/boylama uğramadan yazılır; girilen metrenin
+haneleri korunur (zon 0 = UPS):
+
+```js
+import { coordinateResults, encodeMgrsFromUtmUps, fromUtmUps } from "@omcoskun/convert-tools/geodesy";
+
+encodeMgrsFromUtmUps(35, true, 491359, 3990835);                // "35SMV9135990835"
+coordinateResults(fromUtmUps(35, "N", 491359, 3990835)).mgrs;   // "35 S MV 91359 90835"
+```
+
 NMEA 0183 konum alanları (`ddmm.mmmm` + N/S, `dddmm.mmmm` + E/W):
 
 ```js

@@ -9,6 +9,7 @@ import {
   encodeGars,
   encodeGeoref,
   encodeMgrs,
+  encodeMgrsFromUtmUps,
   formatDdm,
   formatDms,
   fromDecimalDegrees,
@@ -86,6 +87,45 @@ test("MGRS çözümleme hücrenin merkez noktasını kullanır", () => {
   assert.equal(point.sourceCellMetres, 1);
   closeTo(point.latitude, 39.9333619, 0.00002, "latitude");
   closeTo(point.longitude, 32.8597363, 0.00002, "longitude");
+});
+
+test("whole-metre UTM and UPS input keeps its own digits in MGRS", () => {
+  // GeoConvert 2.7: "35n 491359 3990835" -> 35SMV9135990835,
+  // "n 1898801 2612839" -> YYP9880112839.
+  const utm = fromUtmUps(35, "N", 491359, 3990835);
+  assert.deepEqual(utm.sourceGrid, { zone: 35, north: true, easting: 491359, northing: 3990835 });
+  assert.equal(coordinateResults(utm, 5).mgrs.replace(/\s/g, ""), "35SMV9135990835");
+  assert.match(coordinateResults(utm, 5).utmUps, /^35N {2}491359\.000 E {2}3990835\.000 N$/);
+  const ups = fromUtmUps(0, "N", 1898801, 2612839);
+  assert.equal(coordinateResults(ups, 5).mgrs.replace(/\s/g, ""), "YYP9880112839");
+  assert.equal(encodeMgrsFromUtmUps(35, true, 491359, 3990835), "35SMV9135990835");
+  assert.equal(encodeMgrsFromUtmUps(0, true, 1898801, 2612839, 5), "YYP9880112839");
+});
+
+test("MGRS from grid coordinates keeps the given zone and the equator's hemisphere", () => {
+  // GeoConvert 2.7: "35n 850000 1000" -> 35NRA5000001000 (standard zone 36),
+  // "8s 549348 10000000" -> 08MNE4934899999, "35n 500000 9350000" -> 35XNP0000050000.
+  assert.equal(encodeMgrsFromUtmUps(35, true, 850000, 1000), "35NRA5000001000");
+  assert.equal(encodeMgrsFromUtmUps(8, false, 549348, 10000000), "08MNE4934899999");
+  assert.equal(encodeMgrsFromUtmUps(35, true, 500000, 9350000), "35XNP0000050000");
+  assert.throws(() => encodeMgrsFromUtmUps(35, true, 491359, 3990835, 6), { code: "INVALID_PRECISION" });
+  assert.throws(() => encodeMgrsFromUtmUps(35, true, 50000, 3990835), { code: "OUTSIDE_MGRS_DOMAIN" });
+});
+
+test("coordinateResults ignores source grid coordinates that are not this point's", () => {
+  const utm = fromUtmUps(35, "N", 491359, 3990835);
+  const moved = { ...utm, latitude: utm.latitude + 0.001 };
+  assert.equal(
+    coordinateResults(moved, 5).mgrs,
+    coordinateResults(fromDecimalDegrees(moved.latitude, moved.longitude), 5).mgrs,
+  );
+  // A non-standard zone is written in the standard zone, as before.
+  const wide = fromUtmUps(35, "N", 850000, 1000);
+  assert.equal(
+    coordinateResults(wide, 5).mgrs,
+    coordinateResults(fromDecimalDegrees(wide.latitude, wide.longitude), 5).mgrs,
+  );
+  assert.match(coordinateResults(wide, 5).mgrs.replace(/\s/g, ""), /^36N/);
 });
 
 test("Kutup noktaları UPS ve polar MGRS ile desteklenir", () => {

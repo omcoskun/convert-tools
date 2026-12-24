@@ -14,7 +14,13 @@ import {
   decodeGeoref,
   encodeGeoref,
 } from "./grids/georef.js";
-import { decodeMgrs, encodeMgrs, formatMgrs } from "./grids/mgrs.js";
+import {
+  decodeMgrs,
+  encodeGridAsMgrs,
+  encodeMgrs,
+  encodeMgrsFromUtmUps,
+  formatMgrs,
+} from "./grids/mgrs.js";
 import {
   fixed,
   parseCoordinateNumber,
@@ -32,9 +38,29 @@ const DDM_MINUTE_DIGITS = 7;
 const GRID_METRE_DIGITS = 3;
 const GARS_CELL_DEGREES = 1 / 12;
 const GEOREF_PRECISION = 4;
+// A grid point taken through latitude and longitude comes back within a few
+// nanometres; 1 µm is the resolution GeographicLib's MGRS works at.
+const SOURCE_GRID_TOLERANCE_METRES = 1e-6;
 
 function pointSource(point) {
   return { ...point, sourceKind: "point" };
+}
+
+/**
+ * The UTM/UPS coordinates a point was entered with, when they are this
+ * point's coordinates in its standard zone; otherwise the projected ones.
+ * Entered coordinates are used as they are, so whole metres stay whole
+ * instead of coming back a few nanometres short and losing an MGRS digit.
+ */
+function gridOf(point, projected) {
+  const entered = point.sourceGrid;
+  return entered != null &&
+    entered.zone === projected.zone &&
+    entered.north === projected.north &&
+    Math.abs(entered.easting - projected.easting) <= SOURCE_GRID_TOLERANCE_METRES &&
+    Math.abs(entered.northing - projected.northing) <= SOURCE_GRID_TOLERANCE_METRES
+    ? { ...projected, easting: entered.easting, northing: entered.northing }
+    : projected;
 }
 
 /**
@@ -107,7 +133,9 @@ export function fromMgrs(value) {
  * @param {string} hemisphereValue "N" or "S"
  * @param {string | number} eastingValue metres
  * @param {string | number} northingValue metres
- * @returns {import("../types.js").CoordinateSource}
+ * @returns {import("../types.js").CoordinateSource} with the coordinates
+ *   given in `sourceGrid`, which {@link coordinateResults} writes back as
+ *   they are
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ZONE,
  *   INVALID_HEMISPHERE, INVALID_NUMBER, GRID_COORDINATE_OUT_OF_RANGE
  */
@@ -124,13 +152,13 @@ export function fromUtmUps(zoneValue, hemisphereValue, eastingValue, northingVal
   if (hemisphere !== "N" && hemisphere !== "S") {
     throw new ConvertToolsError("INVALID_HEMISPHERE", "Hemisphere must be N or S.");
   }
-  const point = utmUpsInverse(
-    zone,
-    hemisphere === "N",
-    parseCoordinateNumber(eastingValue, "Easting"),
-    parseCoordinateNumber(northingValue, "Northing"),
-  );
-  return pointSource(point);
+  const north = hemisphere === "N";
+  const easting = parseCoordinateNumber(eastingValue, "Easting");
+  const northing = parseCoordinateNumber(northingValue, "Northing");
+  return {
+    ...pointSource(utmUpsInverse(zone, north, easting, northing)),
+    sourceGrid: { zone, north, easting, northing },
+  };
 }
 
 /**
@@ -167,9 +195,12 @@ export function fromGeoref(value) {
 
 /**
  * Formats one point in every supported notation, with the resolution of
- * each format.
+ * each format. A point from {@link fromUtmUps} keeps the easting and northing
+ * it was entered with in `utmUps` and `mgrs`, as long as they are in the
+ * point's standard zone.
  * @param {import("../types.js").GeoPoint & { sourceKind?: string,
- *   sourceCellMetres?: number, sourceCellDegrees?: number }} point
+ *   sourceCellMetres?: number, sourceCellDegrees?: number,
+ *   sourceGrid?: import("../types.js").GridCoordinate }} point
  * @param {number} [mgrsPrecision=5] 0 … 5
  * @returns {object} `dd`, `dms`, `ddm`, `mgrs`, `utmUps`, `gars`,
  *   `georef` strings and a `resolution` entry per format
@@ -184,7 +215,7 @@ export function coordinateResults(point, mgrsPrecision = 5) {
     throw new ConvertToolsError("INVALID_PRECISION", "MGRS precision must be between 0 and 5.");
   }
 
-  const grid = utmUpsForward(latitude, longitude);
+  const grid = gridOf(point, utmUpsForward(latitude, longitude));
   const gridPrefix =
     grid.zone === 0
       ? `UPS ${grid.north ? "N" : "S"}`
@@ -202,7 +233,7 @@ export function coordinateResults(point, mgrsPrecision = 5) {
     dd: `${fixed(latitude, DD_DIGITS)}, ${fixed(longitude, DD_DIGITS)}`,
     dms: `${formatDms(latitude, "latitude", DMS_SECOND_DIGITS)}  ${formatDms(longitude, "longitude", DMS_SECOND_DIGITS)}`,
     ddm: `${formatDdm(latitude, "latitude", DDM_MINUTE_DIGITS)}  ${formatDdm(longitude, "longitude", DDM_MINUTE_DIGITS)}`,
-    mgrs: formatMgrs(encodeMgrs(latitude, longitude, precision)),
+    mgrs: formatMgrs(encodeGridAsMgrs(grid, latitude, precision)),
     utmUps: `${gridPrefix}  ${fixed(grid.easting, GRID_METRE_DIGITS)} E  ${fixed(grid.northing, GRID_METRE_DIGITS)} N`,
     gars: encodeGars(longitude, latitude),
     georef: encodeGeoref(longitude, latitude, GEOREF_PRECISION),
@@ -262,6 +293,7 @@ export {
   encodeGars,
   encodeGeoref,
   encodeMgrs,
+  encodeMgrsFromUtmUps,
   formatDdm,
   formatDms,
   formatNmea,

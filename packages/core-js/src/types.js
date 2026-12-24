@@ -214,10 +214,12 @@
 
 /**
  * Point produced by a `from*` parser, with what the input could resolve.
+ * `sourceGrid` holds the UTM/UPS coordinates a point was entered with.
  * @typedef {NumericGeoPoint & {
  *   sourceKind: "point" | "cell" | "area",
  *   sourceCellMetres?: number,
  *   sourceCellDegrees?: number,
+ *   sourceGrid?: GridCoordinate,
  * }} CoordinateSource
  */
 

@@ -140,7 +140,41 @@ function digitText(micrometres, tileIndex, precision) {
  */
 export function encodeMgrs(latitude, longitude, precision = 5) {
   validatePrecision(precision);
-  const grid = utmUpsForward(latitude, longitude);
+  return encodeGridAsMgrs(utmUpsForward(latitude, longitude), latitude, precision);
+}
+
+/**
+ * Encodes UTM or UPS coordinates as MGRS without a detour through latitude
+ * and longitude, so the digits are those of the easting and northing given:
+ * 491359 m is written 91359, where the detour can come back a few nanometres
+ * short and truncate to 91358. The zone is kept as given, and MGRS's own
+ * limits apply instead of the 80°S…84°N limit of the UTM inverse (as in
+ * GeographicLib's MGRS::Forward with grid coordinates).
+ * @param {number} zone 0 for UPS, otherwise 1–60
+ * @param {boolean} north hemisphere of the false northing
+ * @param {number} easting metres
+ * @param {number} northing metres
+ * @param {number} [precision=5] digits per axis: 0 (100 km) … 5 (1 m)
+ * @returns {string} e.g. "35SMV9135990835"
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_PRECISION,
+ *   GRID_COORDINATE_OUT_OF_RANGE, OUTSIDE_MGRS_DOMAIN
+ */
+export function encodeMgrsFromUtmUps(zone, north, easting, northing, precision = 5) {
+  validatePrecision(precision);
+  const { latitude } = utmUpsInverse(zone, north, easting, northing, { latitudeLimit: false });
+  return encodeGridAsMgrs({ zone, north, easting, northing }, latitude, precision);
+}
+
+/**
+ * Port of GeographicLib MGRS::Forward(zone, northp, x, y, lat, prec): the
+ * letters and digits of grid coordinates whose latitude is already known. The
+ * latitude only selects the band letter.
+ * @param {{zone: number, north: boolean, easting: number, northing: number}} grid
+ * @param {number} latitude degrees
+ * @param {number} precision 0 … 5, already validated
+ * @returns {string}
+ */
+export function encodeGridAsMgrs(grid, latitude, precision) {
   const { north, easting, northing } = checkCoords(grid);
   const x = Math.floor(easting * MICROMETRES_PER_METRE);
   const y = Math.floor(northing * MICROMETRES_PER_METRE);

@@ -488,6 +488,66 @@ function mgrsReverse(validCodes) {
   });
 }
 
+// UTM/UPS text given straight to GeoConvert keeps its own easting, northing
+// and zone for MGRS (GeoCoords stores the grid coordinates and MGRS::Forward
+// is called with them). Whole metres, and whole multiples of a coarser cell,
+// lie exactly on a truncation edge, where a detour through latitude and
+// longitude loses the last digit or the square letter. The inputs are derived
+// from the forward rows, so no seeded point moves.
+function mgrsFromGrid(forwardRows) {
+  const header = ["id", "zone", "hemisphere", "easting", "northing", "precision", "expected_mgrs"];
+  const inputs = forwardRows
+    .filter((row) => row[0].startsWith("std-random-"))
+    .map((row, index) => {
+      const name = row[0].slice("std-".length);
+      const grid = { zone: Number(row[4]), hemisphere: row[5] };
+      const easting = Number(row[6]);
+      const northing = Number(row[7]);
+      if (index % 3 === 0) {
+        return {
+          ...grid, id: `metre-${name}`, precision: 5,
+          easting: dec(Math.round(easting), 0), northing: dec(Math.round(northing), 0),
+        };
+      }
+      if (index % 3 === 1) {
+        const precision = Math.floor(index / 3) % 5;
+        const cell = 10 ** (5 - precision);
+        return {
+          ...grid, id: `cell-${name}`, precision,
+          easting: dec(Math.round(easting / cell) * cell, 0),
+          northing: dec(Math.round(northing / cell) * cell, 0),
+        };
+      }
+      return {
+        ...grid, id: `millimetre-${name}`, precision: 5,
+        easting: dec(easting, 3), northing: dec(northing, 3),
+      };
+    });
+  const rows = [];
+  for (let precision = 0; precision <= 5; precision += 1) {
+    const group = inputs.filter((input) => input.precision === precision);
+    const output = geoConvert(
+      ["-m", "-p", String(precision - 5)],
+      group.map((p) => `${p.zone === 0 ? "" : p.zone}${p.hemisphere.toLowerCase()} ${p.easting} ${p.northing}`),
+    );
+    group.forEach((input, index) => {
+      if (isError(output[index])) {
+        skip("mgrs-from-grid.csv", "GeoConvert outside the MGRS range");
+        return;
+      }
+      rows.push([
+        `${input.id}-p${precision}`, input.zone, input.hemisphere,
+        input.easting, input.northing, precision, output[index],
+      ]);
+    });
+  }
+  rows.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  manifest.files.push({
+    ...writeCsv("mgrs-from-grid.csv", header, rows),
+    source: "GeoConvert -m -p (PRECISION-5) with input 'ZONEh EASTING NORTHING'",
+  });
+}
+
 // ------------------------------------------------------------------- CRS
 
 function crsVectors() {
@@ -1635,6 +1695,7 @@ const forwardRows = utmUpsForward();
 utmUpsInverse(forwardRows);
 const codes = mgrsForward();
 mgrsReverse(codes);
+mgrsFromGrid(forwardRows);
 crsVectors();
 geodesicInverse();
 geodesicDirect();

@@ -6,6 +6,7 @@ export {
   encodeGars,
   encodeGeoref,
   encodeMgrs,
+  encodeMgrsFromUtmUps,
   formatDdm,
   formatDms,
   formatNmea,
