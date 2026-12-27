@@ -5,7 +5,7 @@ import { upperAscii } from "../../text.js";
 const DEGREES = 0;
 const MINUTES = 1;
 const SECONDS = 2;
-// The marks GeographicLib knows, with those that word processors insert.
+// The visible marks GeographicLib knows, with those that word processors insert.
 const DEGREE_MARKS = "°º⁰˚∘*dD";
 const MINUTE_MARKS = "'′‵´‘’‛ʹˊˋ`mM";
 const SECOND_MARKS = "\"″‶˝“”‟ʺ";

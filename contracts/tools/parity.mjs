@@ -289,6 +289,7 @@ function compileAndRun(classes, calls) {
 const DEGREES = new Set(["dms", "nmea", "dd", "utm", "band", "mgrs", "gars", "georef", "direct"]);
 const ROUNDED_COLUMNS = new Set([2, 3, 4, 6]); // dd, dms, ddm, utmUps
 let lastDigits = 0;
+let formattedDigits = 0;
 
 function sameNumber(operation, column, first, second, row) {
   const a = Number(first.slice(1));
@@ -318,12 +319,19 @@ function sameButLastDigit(first, second) {
   });
 }
 
-function sameCell(operation, column, first, second, row) {
+/** The text of a coordinate must be its own value rounded to 8 decimals. */
+function isRounded(text, value) {
+  const exact = Number(value.slice(1));
+  return Math.abs(Number(text.slice(1)) - exact) <= 5.001e-9 + Math.abs(exact) * 2.3e-16;
+}
+
+function sameCell(operation, column, first, second, row, other) {
   if (first === second) return true;
   if (second === undefined) return false;
   if (first.startsWith("~") && second.startsWith("~")) {
-    // 8 decimals of a value near 2e7 are its last bits.
-    return Math.abs(Number(first.slice(1)) - Number(second.slice(1))) <= 1.5e-8;
+    // formattedX/Y; the values themselves, x and y, are compared above.
+    formattedDigits += 1;
+    return isRounded(first, row[column - 4]) && isRounded(second, other[column - 4]);
   }
   if (first.startsWith("=") && second.startsWith("=")) return sameNumber(operation, column, first, second, row);
   if (row.length === 10 && ROUNDED_COLUMNS.has(column) && sameButLastDigit(first, second)) {
@@ -347,7 +355,7 @@ calls.forEach((call, index) => {
   const counts = js[0].startsWith("!") ? refused : accepted;
   counts[operation] = (counts[operation] ?? 0) + 1;
   const crashed = js[0].startsWith("!!") || jv[0].startsWith("!!");
-  if (crashed || js.length !== jv.length || !js.every((cell, column) => sameCell(operation, column, cell, jv[column], js))) {
+  if (crashed || js.length !== jv.length || !js.every((cell, column) => sameCell(operation, column, cell, jv[column], js, jv))) {
     failures.push(`${call.map(escape).join(" | ")}\n    js   ${js.join(" | ")}\n    java ${jv.join(" | ")}`);
   }
 });
@@ -357,7 +365,7 @@ for (const [operation] of Object.entries(OPERATIONS)) {
   console.log(`  ${operation.padEnd(9)} accepted ${String(accepted[operation] ?? 0).padStart(6)}  refused ${String(refused[operation] ?? 0).padStart(6)}`);
 }
 
-console.log(`  ${lastDigits} texts differ by one in the last digit`);
+console.log(`  ${lastDigits} texts differ by one in the last digit, ${formattedDigits} formattedX/Y in their last digits`);
 if (lastDigits > Math.max(2, COUNT / 10000)) failures.push(`${lastDigits} texts differ in the last digit`);
 
 // A generator that only makes refused input would compare nothing.

@@ -111,16 +111,16 @@ hesaplar.
 |---|---|---|
 | `angle-cases.csv` | 188 | Açı metni, eksen, beklenen derece veya hata kodu. Son sütun GeoConvert 2.7'nin sonucudur: `same`, `refused`, `n/a` (metin GeoConvert'e tek parça verilemez) ya da farklı okuduğu değer |
 | `input-cases.csv` | 25 | Kabul edilen UTM, bant harfli UTM, derece, MGRS, CRS ve uzunluk metinleri; beklenen değerler GeoConvert'ten veya tanımdan |
-| `error-cases.csv` | 129 | Reddedilen girdiler ve hata kodları |
+| `error-cases.csv` | 131 | Reddedilen girdiler ve hata kodları |
 
 Hücrelerde virgül, denetim karakteri ve olağan dışı boşluk `\uXXXX` olarak
 yazılır. GeoConvert'in kabul edip bizim reddettiklerimiz bilinçlidir:
-yarım küre harfiyle birlikte işaret, toplam biçimi (`39+30`, `39–30`), `39°.5`, `NaN` ve 180°'yi
-aşan boylam. Bizim kabul edip onun reddettikleri: ondalık virgül ve `m` harfi.
+yarım küre harfiyle birlikte işaret, toplam biçimi (`39+30`, `39–30`), `39°.5`, `NaN`, 180°'yi
+aşan boylam, görünmeyen karakterler (U+200B, U+2063, U+2064) ve `➕` `➖`. Bizim kabul edip onun reddettikleri: ondalık virgül ve `m` harfi.
 
 `npm run test:parity` iki çekirdeği sabit tohumlu 40 000 rastgele ve bozuk
 girdiyle karşılaştırır; `-- --count N --seed S` ile büyütülür, `--geoconvert`
-kabul edilen açıları GeoConvert'e de sorar.
+aynı açıları GeoConvert'e de sorar.
 
 ### Kapsanan kenar durumları
 
@@ -248,8 +248,9 @@ listeler.
   verilen ve tam bir metre çizgisine düşen nokta JavaScript ile Java'da komşu
   1 m karelere yazılabilir: iki dilin `sin`/`cos` sonuçları son bitte ayrılır.
   UTM/UPS veya MGRS olarak girilen değerde bu olmaz.
-- **`formattedX` / `formattedY`** 8 ondalıkla yazılır; son hane (10 nm) iki
-  dilde ayrılabilir.
+- **`formattedX` / `formattedY`** 8 ondalıkla yazılır; son hane iki dilde
+  birkaç birim (birim 10 nm) ayrılabilir. 16 000 km'lik bir değerde `double`'ın
+  kendi adımı 1,9 nm'dir.
 
 ## Kesin uzunluk sözleşmesi
 

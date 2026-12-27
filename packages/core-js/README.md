@@ -264,6 +264,7 @@ dosyalarındadır.
 - **Kare kodları.** MGRS ve GEOREF basamakları boşlukla ayrılmışsa iki eşit
   grup olmalıdır. `36S VK 88015 370` reddedilir; birleştirilseydi 53 km
   ötedeki kareyi gösterirdi. Doğrusu `36S VK 88015 00370`.
+  Zon numarası da bölünemez (`3 6SVK8800`).
 - **Türler.** Sayı alanları `number` veya metin ister; `null`, `""`, dizi,
   `boolean` ve `BigInt` sıfıra ya da bire çevrilmez, `INVALID_NUMBER` verir.
   `north` gerçek bir `boolean` olmalıdır (`"S"` verilirse

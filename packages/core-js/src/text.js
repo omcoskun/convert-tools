@@ -11,12 +11,13 @@ export function upperAscii(text) {
 }
 
 /**
- * True when white space splits the digits at the end of a grid code other than
- * into two equal halves: "36S VK 880 22000" lost a digit, and joining the
- * groups would name another square.
+ * True when white space splits the digits of a grid code so that joining them
+ * could name another square: "36S VK 880 22000" lost a digit (only two equal
+ * halves are clear), and "3 6SVK88" is also a 3 in front of zone 6.
  * @param {string} text
  */
-export function hasUnevenDigitGroups(text) {
+export function hasSplitDigits(text) {
+  if (/^\s*\d+\s+\d/.test(text)) return true;
   const groups = text.replace(/^[^]*[A-Za-z]/, "").trim().split(/\s+/);
   return groups.length > 1 && (groups.length !== 2 || groups[0].length !== groups[1].length);
 }

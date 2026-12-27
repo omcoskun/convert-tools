@@ -21,11 +21,12 @@ sessizce yanlış okunuyordu.
   `39°30"` artık 39°00'30" (önceden 39°30'), `39'` artık 0°39' (önceden
   39°). Tanınmayan karakter, yarım küre harfiyle birlikte eksi, tekrar eden
   veya ters sıralı birim ve birimi belirsiz `39°.5` `INVALID_ANGLE` verir.
-  GeographicLib'in tanıdığı tipografik işaretler (`”`, `´`, `−` …) artık kabul
+  Yaygın tipografik işaretler (`”`, `´`, `−` …) artık kabul
   edilir.
 - **MGRS ve GEOREF'te eşit olmayan basamak grupları** reddedilir.
   `36S VK 88015 370` önceden boşluk atılıp ikiye bölünerek 53 km ötedeki kare
-  olarak okunuyordu.
+  olarak okunuyordu. Bölünmüş zon (`3 6SVK8800`) da reddedilir; `6SVK8800`
+  kendi başına geçerlidir. Java `Mgrs.format` böyle kodun boşluklarını korur.
 - **Metre alanlarında `500,000`** (`fromUtmUps`, ECEF, metre birimli CRS)
   `INVALID_NUMBER` verir; önceden 500 m okunuyordu.
 - **JavaScript türleri.** `null`, `""`, `[]`, `true` ve benzerleri artık 0 veya

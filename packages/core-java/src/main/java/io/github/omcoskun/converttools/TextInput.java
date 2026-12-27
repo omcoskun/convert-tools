@@ -46,11 +46,23 @@ public final class TextInput {
     }
 
     /**
-     * True when white space splits the digits at the end of a grid code other
-     * than into two equal halves: "36S VK 880 22000" lost a digit, and joining
-     * the groups would name another square.
+     * True when white space splits the digits of a grid code so that joining
+     * them could name another square: "36S VK 880 22000" lost a digit (only two
+     * equal halves are clear), and "3 6SVK88" is also a 3 in front of zone 6.
      */
-    public static boolean hasUnevenDigitGroups(String text) {
+    public static boolean hasSplitDigits(String text) {
+        String code = strip(text);
+        int zone = 0;
+        while (zone < code.length() && isDigit(code.charAt(zone))) {
+            zone++;
+        }
+        int next = zone;
+        while (next < code.length() && isSpace(code.charAt(next))) {
+            next++;
+        }
+        if (zone > 0 && next > zone && next < code.length() && isDigit(code.charAt(next))) {
+            return true;
+        }
         int start = text.length();
         while (start > 0 && !isAsciiLetter(text.charAt(start - 1))) {
             start--;

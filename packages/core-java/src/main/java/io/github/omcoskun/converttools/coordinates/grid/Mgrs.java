@@ -307,9 +307,10 @@ public final class Mgrs {
      */
     public static GridCell decode(String value, boolean center) {
         String source = normalize(value);
-        if (TextInput.hasUnevenDigitGroups(value)) {
+        if (TextInput.hasSplitDigits(value)) {
             throw new ConvertToolsException(ErrorCode.INVALID_MGRS,
-                    "MGRS easting and northing must have the same number of digits."
+                    "MGRS zone, easting and northing must not be split; "
+                            + "easting and northing need the same number of digits."
             );
         }
         int position = 0;
@@ -448,13 +449,14 @@ public final class Mgrs {
 
     /**
      * Inserts spaces between MGRS parts for display: "38 S LC 39187 01405".
-     * Returns the normalised input unchanged if it is not MGRS-shaped.
+     * Returns the normalised input unchanged if it is not MGRS-shaped, and
+     * keeps the spaces of a code that {@link #decode} refuses because of them.
      */
     public static String format(String value) {
-        String source = normalize(value);
-        if (TextInput.hasUnevenDigitGroups(value)) {
-            return source;
+        if (TextInput.hasSplitDigits(value)) {
+            return TextInput.upperAscii(TextInput.strip(value));
         }
+        String source = normalize(value);
         Matcher utm = UTM_FORMAT.matcher(source);
         if (utm.matches()) {
             return spaced(

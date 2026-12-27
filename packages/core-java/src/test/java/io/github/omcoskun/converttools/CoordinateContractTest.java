@@ -290,6 +290,12 @@ public final class CoordinateContractTest {
                 Mgrs.format(encoded).equals("38 S LC 39187 01405"),
                 "Formatted MGRS mismatch"
         );
+        // Joining these digits would make a valid code for another square.
+        require(
+                Mgrs.format(" 36s VK 88015 370").equals("36S VK 88015 370")
+                        && Mgrs.format("3 6SVK8800").equals("3 6SVK8800"),
+                "Formatting hid an ambiguous split"
+        );
         GridCell decoded = Mgrs.decode(encoded);
         require(decoded.precision() == 5, "MGRS precision mismatch");
         closeTo(decoded.cellMetres(), 1, 0, "MGRS cell size");

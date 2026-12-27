@@ -81,7 +81,7 @@ public final class Georef {
         if (!matcher.matches()
                 || matcher.group(2).length() % 2 != 0
                 || matcher.group(2).length() > 10
-                || TextInput.hasUnevenDigitGroups(value)) {
+                || TextInput.hasSplitDigits(value)) {
             throw new ConvertToolsException(ErrorCode.INVALID_GEOREF,
                     "Invalid GEOREF coordinate."
             );

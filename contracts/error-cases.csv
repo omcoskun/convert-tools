@@ -125,6 +125,8 @@ length-text-too-long,length,xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 mgrs-uneven-groups,mgrs,36S VK 880 22000,,,,INVALID_MGRS
 mgrs-uneven-groups-short,mgrs,36S VK 88 2000,,,,INVALID_MGRS
 mgrs-three-groups,mgrs,36S VK 88 01 52,,,,INVALID_MGRS
+mgrs-split-zone,mgrs,3 6SVK8800,,,,INVALID_MGRS
+mgrs-split-zone-spaced,mgrs,3 6S VK 88 00,,,,INVALID_MGRS
 mgrs-ups-uneven-groups,mgrs,YZG 1 234,,,,INVALID_MGRS
 georef-uneven-groups,georef,NJJK 595 6,,,,INVALID_GEOREF
 length-grouped-decimals,length,3.141 592,metre,metre,,INVALID_NUMBER
