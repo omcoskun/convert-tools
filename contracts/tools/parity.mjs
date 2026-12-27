@@ -276,15 +276,47 @@ function runJava(calls) {
 
 // The two languages may use different sin, cos and atan2, which differ in the
 // last bit: allow 5 nm (or 1e-13 degrees, 11 nm) and, for very large numbers,
-// a few units in the last place.
+// a few units in the last place. A value on a rounding border may then be
+// written with another last digit; those are counted. MGRS, GARS and GEOREF
+// codes must be equal.
 const DEGREES = new Set(["dms", "nmea", "dd", "utm", "band", "mgrs", "gars", "georef", "direct"]);
-function sameCell(operation, first, second) {
-  if (first === second) return true;
-  if (!first.startsWith("=") || !second?.startsWith("=")) return false;
+const ROUNDED_COLUMNS = new Set([2, 3, 4, 6]); // dd, dms, ddm, utmUps
+let lastDigits = 0;
+
+function sameNumber(operation, column, first, second, row) {
   const a = Number(first.slice(1));
   const b = Number(second.slice(1));
-  const tolerance = Math.max(DEGREES.has(operation) ? 1e-13 : 5e-9, Math.abs(a) * 2e-15);
+  let tolerance = 5e-9;
+  if (DEGREES.has(operation)) {
+    // A degree of longitude shrinks towards the poles.
+    const latitude = Number(row[0].slice(1));
+    tolerance = column === 1 ? 1e-13 / Math.max(Math.cos((latitude * Math.PI) / 180), 1e-9) : 1e-13;
+  }
+  tolerance = Math.max(tolerance, Math.abs(a) * 2e-15);
   return Math.abs(a - b) <= tolerance && (a !== 0 || b !== 0 || Object.is(a, b));
+}
+
+/** Same text except for one unit in the last digit of some numbers. */
+function sameButLastDigit(first, second) {
+  const numbers = /\d+(?:\.\d+)?/g;
+  if (first.replace(numbers, "#") !== second.replace(numbers, "#")) return false;
+  const digits = (text) => text.match(numbers).map((part) => [part.length, BigInt(part.replace(".", ""))]);
+  const other = digits(second);
+  return digits(first).every(([length, value], index) => {
+    const difference = value - other[index][1];
+    return length === other[index][0] && difference >= -1n && difference <= 1n;
+  });
+}
+
+function sameCell(operation, column, first, second, row) {
+  if (first === second) return true;
+  if (second === undefined) return false;
+  if (first.startsWith("=") && second.startsWith("=")) return sameNumber(operation, column, first, second, row);
+  if (row.length === 10 && ROUNDED_COLUMNS.has(column) && sameButLastDigit(first, second)) {
+    lastDigits += 1;
+    return true;
+  }
+  return false;
 }
 
 const calls = Array.from({ length: COUNT }, () => pick(TICKETS)());
@@ -301,7 +333,7 @@ calls.forEach((call, index) => {
   const counts = js[0].startsWith("!") ? refused : accepted;
   counts[operation] = (counts[operation] ?? 0) + 1;
   const crashed = js[0].startsWith("!!") || jv[0].startsWith("!!");
-  if (crashed || js.length !== jv.length || !js.every((cell, column) => sameCell(operation, cell, jv[column]))) {
+  if (crashed || js.length !== jv.length || !js.every((cell, column) => sameCell(operation, column, cell, jv[column], js))) {
     failures.push(`${call.map(escape).join(" | ")}\n    js   ${js.join(" | ")}\n    java ${jv.join(" | ")}`);
   }
 });
@@ -310,6 +342,9 @@ console.log(`seed ${SEED}, ${COUNT} calls`);
 for (const [operation] of Object.entries(OPERATIONS)) {
   console.log(`  ${operation.padEnd(9)} accepted ${String(accepted[operation] ?? 0).padStart(6)}  refused ${String(refused[operation] ?? 0).padStart(6)}`);
 }
+
+console.log(`  ${lastDigits} texts differ by one in the last digit`);
+if (lastDigits > Math.max(2, COUNT / 10000)) failures.push(`${lastDigits} texts differ in the last digit`);
 
 // A generator that only makes refused input would compare nothing.
 for (const operation of Object.keys(OPERATIONS)) {

@@ -97,10 +97,12 @@ jobs:
       # HoldoutTest and EvidenceTest against contracts/test-vectors.
       - name: Contract checks
         run: sh packages/core-java/scripts/test.sh
+
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ matrix.node }}
+          node-version: "24.22.2"
+
       # The same random and damaged input through both cores, fixed seed.
       - name: JavaScript and Java agree
         run: node contracts/tools/parity.mjs
