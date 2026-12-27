@@ -2,6 +2,7 @@ package io.github.omcoskun.converttools.coordinates.grid;
 
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
+import io.github.omcoskun.converttools.TextInput;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 import io.github.omcoskun.converttools.coordinates.model.GridCell;
 import io.github.omcoskun.converttools.coordinates.model.GridCoordinate;
@@ -212,6 +213,11 @@ public final class Mgrs {
             int precision
     ) {
         validatePrecision(precision);
+        if (!(latitude >= -90 && latitude <= 90)) {
+            throw new ConvertToolsException(ErrorCode.LATITUDE_OUT_OF_RANGE,
+                    "Latitude must be between -90 and 90."
+            );
+        }
         GridCoordinate checked = checkCoords(grid);
         boolean north = checked.north();
         double easting = checked.easting();
@@ -471,7 +477,7 @@ public final class Mgrs {
     }
 
     private static String normalize(String value) {
-        return value.toUpperCase(Locale.ROOT).replaceAll("\\s+", "");
+        return TextInput.compactCode(value);
     }
 
     private static void validatePrecision(int precision) {

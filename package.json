@@ -15,6 +15,7 @@
     "test:core": "npm test --workspace @omcoskun/convert-tools",
     "test:pack": "npm run test:pack --workspace @omcoskun/convert-tools",
     "test:java": "sh packages/core-java/scripts/test.sh",
+    "test:parity": "node contracts/tools/parity.mjs",
     "test:tools": "node --test \"contracts/tools/test/*.test.mjs\"",
     "vectors": "node contracts/tools/generate-vectors.mjs",
     "test": "npm run test:core",

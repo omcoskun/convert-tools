@@ -64,6 +64,14 @@ encodeMgrsFromUtmUps(35, true, 491359, 3990835);                // "35SMV9135990
 coordinateResults(fromUtmUps(35, "N", 491359, 3990835)).mgrs;   // "35 S MV 91359 90835"
 ```
 
+Haritadaki veya GPS alıcısındaki bant harfli yazım:
+
+```js
+import { fromUtmBand } from "@omcoskun/convert-tools/geodesy";
+
+fromUtmBand(36, "S", 500000, 4420370);      // 39.9334° K; fromUtmUps'ta "S" güney demektir
+```
+
 NMEA 0183 konum alanları (`ddmm.mmmm` + N/S, `dddmm.mmmm` + E/W):
 
 ```js
@@ -226,7 +234,46 @@ azimut etiketi arasındaki seçimi uygulanır (bkz. doğrulama belgesi).
 `INPUT_LIMIT_EXCEEDED` verir. Yöntem ve doğrulama:
 [docs/TRIAXIAL_VALIDATION.md](../../docs/TRIAXIAL_VALIDATION.md).
 
+## Girdi kuralları
+
+Yanlış okunan bir girdi, hesap hatasından çok daha büyük sapma üretir. Bu
+yüzden belirsiz metin ve yanlış tür tahmin edilmez, hata koduyla reddedilir.
+İki dil aynı metni aynı biçimde okur; kuralların tamamı satır satır
+`contracts/angle-cases.csv`, `input-cases.csv` ve `error-cases.csv`
+dosyalarındadır.
+
+- **UTM'de S harfi.** `fromUtmUps` yarım küre harfi alır: `S` güneydir.
+  Haritadaki `36S 500000 4420370` yazımında `S` enlem bandıdır (32°–40° K) ve
+  `fromUtmBand` ile okunur; nokta verilen bantta değilse (yaklaşık 1 m pay
+  ile) `INVALID_BAND` verir.
+- **Virgül.** Ondalık ayırıcı olarak kabul edilir (`39,93`). Metre alanlarında
+  `500,000` biçimi (üçlü gruplar) reddedilir: hem 500 m hem 500 km
+  okunabilir. `500000,123` ve `0,123` kabul edilir. **Nokta her zaman ondalık
+  ayırıcıdır:** `500.000` beş yüz metredir. Birim dönüşümünde virgül de her
+  zaman ondalıktır: `1,852` = 1.852.
+- **Boşluk.** Baştaki ve sondaki boşluk (kopyalanan belgelerdeki bölünmez
+  boşluk dahil) atılır. Sayının içinde yalnız birim dönüşümünde ve yalnız
+  üçlü gruplar arasında kabul edilir (`1 852 000`).
+- **Açılar.** Sayının birimini işareti belirler: `39°30"` 39 derece 30
+  saniyedir, `39'` 39 dakikadır. İşaretsiz sayılar sırayla derece, dakika,
+  saniyedir. Birimler büyükten küçüğe ve birer kez yazılır; ondalık kısım
+  yalnız son sayıda olabilir. İşaret ile yarım küre harfi bir arada
+  reddedilir (`-39S`), `+` ile `N`/`E` dışında. Boşluktan sonraki sayı
+  noktayla başlayamaz (`39 .5`).
+- **Türler.** Sayı alanları `number` veya metin ister; `null`, `""`, dizi,
+  `boolean` ve `BigInt` sıfıra ya da bire çevrilmez, `INVALID_NUMBER` verir.
+  `north` gerçek bir `boolean` olmalıdır (`"S"` verilirse
+  `INVALID_HEMISPHERE`). `codes.map(decodeMgrs)` dizi sırasını ikinci
+  parametre olarak geçireceği için hata verir; `codes.map((code) =>
+  decodeMgrs(code))` yazın. Aynı durum `coordinateResults` için sessizdir:
+  dizi sırası MGRS hassasiyeti sayılır.
+
 ## Biçim kuralları
+
+- MGRS'ten okunan nokta karenin ızgara koordinatlarını (`sourceGrid`) ve zonunu
+  taşır; `coordinateResults` aynı haneleri geri yazar. Kaynaktan daha ince
+  hassasiyet istenirse yazılan ek haneler kare merkezinindir ve sonuçtaki
+  `mgrsFinerThanSource` `true` olur.
 
 - MGRS basamakları yuvarlanmaz, kesilir: kod noktayı içeren kareyi adlandırır.
   Zon her zaman iki haneyle yazılır (`01HEU`); tek haneli girdi de çözülür.

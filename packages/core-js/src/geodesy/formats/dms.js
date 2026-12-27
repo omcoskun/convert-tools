@@ -1,99 +1,151 @@
 import { validatePoint } from "../core/numbers.js";
 import { ConvertToolsError } from "../../errors.js";
+import { upperAscii } from "../../text.js";
 
-const HEMISPHERE = /[NSEW]/gi;
-const SEPARATORS = /[°ºd:'′’"″]/gi;
-const NUMBER_TOKEN = /[+-]?(?:\d+(?:\.\d*)?|\.\d+)/g;
+const DEGREES = 0;
+const MINUTES = 1;
+const SECONDS = 2;
+const DEGREE_MARKS = "°ºdD";
+const MINUTE_MARKS = "'′’mM";
+const SECOND_MARKS = "\"″";
+const PRIMES = "'′’"; // two in a row are a seconds mark
+const NUMBER = /(?:\d+(?:\.\d*)?|\.\d+)/y;
+
+function invalidAngle(message) {
+  return new ConvertToolsError("INVALID_ANGLE", message);
+}
+
+/**
+ * Reads the numbers of an angle without sign and hemisphere. A mark decides
+ * what its number is (39' is 39 minutes, 39°30" has no minutes); a number
+ * without a mark, or followed by a colon, is the next smaller unit. Units run
+ * from degrees to seconds, each at most once. Same rules as GeographicLib's
+ * DMS::Decode, plus white space and the letter m.
+ */
+function readComponents(text) {
+  const parts = ["", "", ""];
+  let next = DEGREES;
+  let position = 0;
+  let minuteLetter = false;
+  let lastIsUnmarked = false;
+  const skipSpace = () => {
+    while (position < text.length && /\s/.test(text[position])) position += 1;
+  };
+
+  while (position < text.length) {
+    if (next > DEGREES && parts[next - 1].includes(".")) {
+      throw invalidAngle("A decimal point is allowed only in the last component.");
+    }
+    if (lastIsUnmarked && text[position] === ".") {
+      // 39 .5 is 39.5 with a stray space or 39 degrees and half a minute.
+      throw invalidAngle("A number after a space must start with a digit.");
+    }
+    NUMBER.lastIndex = position;
+    const match = NUMBER.exec(text);
+    if (!match) {
+      throw invalidAngle("Angle must be numbers, each with at most one unit mark.");
+    }
+    position = NUMBER.lastIndex;
+    skipSpace();
+
+    const mark = position < text.length ? text[position] : "";
+    let unit = next;
+    let marked = true;
+    if (mark === "") {
+      marked = false;
+    } else if (DEGREE_MARKS.includes(mark)) {
+      unit = DEGREES;
+      position += 1;
+    } else if (SECOND_MARKS.includes(mark)) {
+      unit = SECONDS;
+      position += 1;
+    } else if (PRIMES.includes(mark) && position + 1 < text.length && PRIMES.includes(text[position + 1])) {
+      unit = SECONDS;
+      position += 2;
+    } else if (MINUTE_MARKS.includes(mark)) {
+      unit = MINUTES;
+      position += 1;
+      minuteLetter = mark === "m" || mark === "M";
+    } else if (mark === ":") {
+      position += 1;
+    } else {
+      marked = false; // another number after white space, or an error above
+    }
+    skipSpace();
+    if (mark === ":" && position === text.length) {
+      throw invalidAngle("A colon must be followed by a number.");
+    }
+    if (unit < next || unit > SECONDS) {
+      throw invalidAngle("Components must run from degrees to seconds, each at most once.");
+    }
+    parts[unit] = match[0];
+    next = unit + 1;
+    lastIsUnmarked = !marked;
+  }
+  return { parts, ambiguousSeconds: lastIsUnmarked && minuteLetter && next > SECONDS };
+}
+
+function componentValue(text, name) {
+  if (text === "") return 0;
+  const value = Number(text);
+  if (!Number.isFinite(value)) {
+    throw invalidAngle("Angle contains an invalid number.");
+  }
+  if (name !== "Degrees" && (text.includes(".") ? value > 60 : value >= 60)) {
+    throw invalidAngle(`${name} must be below 60, or at most 60 when written with a decimal point.`);
+  }
+  return value;
+}
 
 export function parseAngle(value, axis) {
-  const rawSource = String(value).trim().replace(/,/g, ".");
-  const numberTokens = rawSource.match(NUMBER_TOKEN) || [];
-  if (
-    axis === "latitude" &&
-    /s\s*$/i.test(rawSource) &&
-    numberTokens.length >= 3 &&
-    /[mM]/.test(rawSource) &&
-    !/["″]\s*s\s*$/i.test(rawSource)
-  ) {
-    throw new ConvertToolsError("INVALID_ANGLE",
-      "A trailing S after three components is ambiguous. Use a seconds quote before S for south.",
+  if (typeof value !== "string" && typeof value !== "number") {
+    throw invalidAngle("Angle must be a text.");
+  }
+  let text = String(value).trim().replace(/,/g, ".");
+  if (!text) throw invalidAngle("Angle is empty.");
+
+  let hemisphere = "";
+  let trailing = false;
+  if (/^[NSEWnsew]/.test(text)) {
+    hemisphere = text[0];
+    text = text.slice(1).trim();
+  } else if (/[NSEWnsew]$/.test(text)) {
+    hemisphere = text[text.length - 1];
+    trailing = true;
+    text = text.slice(0, -1).trim();
+  }
+  if (/[NSEWnsew]/.test(text)) {
+    throw invalidAngle(hemisphere
+      ? "Angle has multiple hemispheres."
+      : "The hemisphere letter must be at the start or at the end.");
+  }
+  hemisphere = hemisphere.toUpperCase();
+  if (hemisphere && !(axis === "latitude" ? "NS" : "EW").includes(hemisphere)) {
+    throw invalidAngle("Hemisphere does not match the coordinate axis.");
+  }
+
+  const explicitSign = /^[+-]/.test(text) ? text[0] : "";
+  if (explicitSign) text = text.slice(1);
+  if (!text) throw invalidAngle("Angle must contain degrees, minutes or seconds.");
+  const { parts, ambiguousSeconds } = readComponents(text);
+  if (ambiguousSeconds && trailing && hemisphere === "S") {
+    throw invalidAngle(
+      "A trailing S after minutes written with m is ambiguous. Use a seconds quote before S for south.",
     );
   }
-  const source = rawSource.toUpperCase();
-  if (!source) throw new ConvertToolsError("INVALID_ANGLE", "Angle is empty.");
 
-  const hemispheres = source.match(HEMISPHERE) || [];
-  if (hemispheres.length > 1) throw new ConvertToolsError("INVALID_ANGLE", "Angle has multiple hemispheres.");
-  const hemisphere = hemispheres[0];
-  if (
-    hemisphere &&
-    ((axis === "latitude" && !/[NS]/.test(hemisphere)) ||
-      (axis === "longitude" && !/[EW]/.test(hemisphere)))
-  ) {
-    throw new ConvertToolsError("INVALID_ANGLE", "Hemisphere does not match the coordinate axis.");
+  const southOrWest = hemisphere === "S" || hemisphere === "W";
+  if (hemisphere && (explicitSign === "-" || (explicitSign === "+" && southOrWest))) {
+    // -39S is -39 when the letter only repeats the sign, and +39 for
+    // GeographicLib, which multiplies the two.
+    throw invalidAngle("Use either a sign or a hemisphere letter, not both.");
   }
 
-  const cleaned = source
-    .replace(HEMISPHERE, " ")
-    .replace(SEPARATORS, " ")
-    .replace(/[m]/gi, " ")
-    .trim();
-  if (/[^0-9+\-.\s]/.test(cleaned)) {
-    throw new ConvertToolsError("INVALID_ANGLE", "Angle contains unsupported characters.");
-  }
-
-  const parts = cleaned.split(/\s+/).filter(Boolean);
-  if (parts.length < 1 || parts.length > 3) {
-    throw new ConvertToolsError("INVALID_ANGLE", "Angle must contain degrees, optional minutes and seconds.");
-  }
-  const numbers = parts.map(Number);
-  if (numbers.some((number) => !Number.isFinite(number))) {
-    throw new ConvertToolsError("INVALID_ANGLE", "Angle contains an invalid number.");
-  }
-
-  const degrees = numbers[0];
-  const minutes = numbers.length > 1 ? numbers[1] : 0;
-  const seconds = numbers.length > 2 ? numbers[2] : 0;
-  const lastIndex = parts.length - 1;
-  for (let index = 0; index < lastIndex; index += 1) {
-    if (parts[index].includes(".")) {
-      throw new ConvertToolsError("INVALID_ANGLE",
-        "A decimal point is allowed only in the last component.",
-      );
-    }
-  }
-  if (parts.length > 1) {
-    const minuteText = parts[1];
-    const minuteIsDecimal = minuteText.includes(".");
-    if (minuteIsDecimal ? !(minutes >= 0 && minutes <= 60)
-      : !(Number.isInteger(minutes) && minutes >= 0 && minutes < 60)) {
-      throw new ConvertToolsError("INVALID_ANGLE",
-        "Minutes must be below 60, or at most 60 when written with a decimal point.",
-      );
-    }
-  }
-  if (parts.length > 2) {
-    const secondText = parts[2];
-    const secondIsDecimal = secondText.includes(".");
-    if (secondIsDecimal ? !(seconds >= 0 && seconds <= 60)
-      : !(Number.isInteger(seconds) && seconds >= 0 && seconds < 60)) {
-      throw new ConvertToolsError("INVALID_ANGLE",
-        "Seconds must be below 60, or at most 60 when written with a decimal point.",
-      );
-    }
-  }
-  if (parts.slice(1).some((part) => /^[+-]/.test(part))) {
-    throw new ConvertToolsError("INVALID_ANGLE", "Only degrees may have a sign.");
-  }
-
-  const numericSign = degrees < 0 || Object.is(degrees, -0) ? -1 : 1;
-  const hemisphereSign = /[SW]/.test(hemisphere == null ? "" : hemisphere) ? -1 : 1;
-  if (hemisphere && numericSign < 0 && hemisphereSign > 0) {
-    throw new ConvertToolsError("INVALID_ANGLE", "The sign conflicts with the hemisphere.");
-  }
-
-  const sign = hemisphere ? hemisphereSign : numericSign;
-  const result = sign * (Math.abs(degrees) + minutes / 60 + seconds / 3600);
+  const degrees = componentValue(parts[DEGREES], "Degrees");
+  const minutes = componentValue(parts[MINUTES], "Minutes");
+  const seconds = componentValue(parts[SECONDS], "Seconds");
+  const sign = southOrWest || explicitSign === "-" ? -1 : 1;
+  const result = sign * (degrees + minutes / 60 + seconds / 3600);
   const maximum = axis === "latitude" ? 90 : 180;
   if (Math.abs(result) > maximum) {
     throw new ConvertToolsError(
@@ -228,8 +280,8 @@ export function parseNmea(text, axis) {
   if (axis !== "latitude" && axis !== "longitude") {
     throw new ConvertToolsError("INVALID_ARGUMENT", 'Axis must be "latitude" or "longitude".');
   }
-  const source = String(text).trim();
-  if (!source) throw new ConvertToolsError("INVALID_ANGLE", "NMEA angle is empty.");
+  const source = typeof text === "string" ? text.trim() : "";
+  if (!source) throw new ConvertToolsError("INVALID_ANGLE", "NMEA angle is empty or not a text.");
   const fields = source.split(",");
   if (fields.length > 2) {
     throw new ConvertToolsError("INVALID_ANGLE", "NMEA angle has more than two comma-separated fields.");
@@ -247,7 +299,7 @@ export function parseNmea(text, axis) {
     numberText = match[1];
     hemisphereText = match[2];
   }
-  const hemisphere = hemisphereText.toUpperCase();
+  const hemisphere = upperAscii(hemisphereText);
   const validHemisphere = axis === "latitude" ? /^[NS]$/ : /^[EW]$/;
   if (!validHemisphere.test(hemisphere)) {
     throw new ConvertToolsError("INVALID_ANGLE", "NMEA hemisphere does not match the coordinate axis.");

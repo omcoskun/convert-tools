@@ -14,6 +14,11 @@ public final class UnitConverter {
             String toId,
             int precision
     ) {
+        // Same order of checks as in JavaScript: category, units, number,
+        // precision.
+        UnitCategory category = UnitCatalog.category(categoryId);
+        category.unit(fromId);
+        category.unit(toId);
         return convert(
                 Rational.parse(input),
                 categoryId,
@@ -30,14 +35,14 @@ public final class UnitConverter {
             String toId,
             int precision
     ) {
+        UnitCategory category = UnitCatalog.category(categoryId);
+        UnitDefinition from = category.unit(fromId);
+        UnitDefinition to = category.unit(toId);
         if (precision < 0 || precision > 60) {
             throw new ConvertToolsException(ErrorCode.INVALID_PRECISION,
                     "precision must be between 0 and 60."
             );
         }
-        UnitCategory category = UnitCatalog.category(categoryId);
-        UnitDefinition from = category.unit(fromId);
-        UnitDefinition to = category.unit(toId);
         Rational base = source.multiply(from.metresPerUnit());
         Rational result = base.divide(to.metresPerUnit());
         Rational factor = from.metresPerUnit().divide(to.metresPerUnit());

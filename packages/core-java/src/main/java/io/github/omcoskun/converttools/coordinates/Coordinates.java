@@ -2,6 +2,7 @@ package io.github.omcoskun.converttools.coordinates;
 
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
+import io.github.omcoskun.converttools.TextInput;
 import io.github.omcoskun.converttools.coordinates.core.CoordinateMath;
 import io.github.omcoskun.converttools.coordinates.format.CoordinateAxis;
 import io.github.omcoskun.converttools.coordinates.format.DmsFormat;
@@ -21,7 +22,6 @@ import io.github.omcoskun.converttools.coordinates.projection.UtmUps;
 import io.github.omcoskun.converttools.geodesy.GeoPoint;
 
 import java.util.EnumMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
@@ -36,7 +36,12 @@ public final class Coordinates {
     // A grid point taken through latitude and longitude comes back within a
     // few nanometres; 1 µm is the resolution GeographicLib's MGRS works at.
     private static final double SOURCE_GRID_TOLERANCE_METRES = 1e-6;
-    private static final Pattern ZONE = Pattern.compile("^\\d{1,2}$");
+    private static final double UTM_FALSE_NORTHING = 10000000;
+    private static final String LATITUDE_BANDS = "CDEFGHJKLMNPQRSTUVWX";
+    // About 1.1 m: a coordinate written in whole metres can fall just outside
+    // the band it was taken from.
+    private static final double BAND_TOLERANCE_DEGREES = 1e-5;
+    private static final Pattern ZONE = Pattern.compile("\\d{1,2}");
 
     private Coordinates() {
     }
@@ -89,43 +94,119 @@ public final class Coordinates {
         );
     }
 
+    /**
+     * Decodes MGRS to the centre of its square. The square's grid coordinates
+     * go along as the source grid, so {@link #results} writes the same digits
+     * and zone again at any precision.
+     */
     public static CoordinateSource fromMgrs(String value) {
         GridCell decoded = Mgrs.decode(value, true);
         return CoordinateSource.gridCell(
                 decoded.point(),
-                decoded.cellMetres()
+                decoded.cellMetres(),
+                new GridCoordinate(
+                        decoded.zone(),
+                        decoded.north(),
+                        decoded.easting(),
+                        decoded.northing()
+                )
         );
     }
 
+    /**
+     * UTM or UPS coordinates with a hemisphere letter. S is south, not
+     * latitude band S: Turkey is in bands S and T, so "36S 500000 4420370"
+     * copied from a map means the band there and must go to
+     * {@link #fromUtmBand}. An easting such as "500,000" is refused, because
+     * the comma can be a decimal or a thousands separator.
+     */
     public static CoordinateSource fromUtmUps(
             String zoneValue,
             String hemisphereValue,
             String eastingValue,
             String northingValue
     ) {
-        String source = zoneValue.trim();
-        if (!ZONE.matcher(source).matches()) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ZONE,
-                    "Zone must be an integer from 0 to 60."
-            );
-        }
-        int zone = Integer.parseInt(source);
-        if (zone < 0 || zone > 60) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ZONE,
-                    "Zone must be an integer from 0 to 60."
-            );
-        }
-        String hemisphere = hemisphereValue.trim()
-                .toUpperCase(Locale.ROOT);
+        int zone = parseZone(zoneValue, 0);
+        String hemisphere = TextInput.upperAscii(
+                TextInput.strip(hemisphereValue)
+        );
         if (!"N".equals(hemisphere) && !"S".equals(hemisphere)) {
             throw new ConvertToolsException(ErrorCode.INVALID_HEMISPHERE,
-                    "Hemisphere must be N or S."
+                    "Hemisphere must be N or S. Use fromUtmBand for a "
+                            + "latitude band letter."
             );
         }
-        boolean north = "N".equals(hemisphere);
-        double easting = CoordinateMath.parseNumber(eastingValue, "Easting");
+        return gridPoint(
+                zone,
+                "N".equals(hemisphere),
+                eastingValue,
+                northingValue
+        );
+    }
+
+    /**
+     * UTM coordinates with a latitude band letter, as printed on maps and by
+     * GPS receivers: "36S 500000 4420370" is 39.93° north. The band gives the
+     * hemisphere, and the point must lie in it (within about a metre), so a
+     * mistyped letter or northing is refused instead of moving the point.
+     *
+     * @param zoneValue 1 to 60
+     * @param bandValue C to X without I and O
+     * @param eastingValue metres
+     * @param northingValue metres
+     */
+    public static CoordinateSource fromUtmBand(
+            String zoneValue,
+            String bandValue,
+            String eastingValue,
+            String northingValue
+    ) {
+        int zone = parseZone(zoneValue, 1);
+        String letter = TextInput.upperAscii(TextInput.strip(bandValue));
+        int band = letter.length() == 1 ? LATITUDE_BANDS.indexOf(letter) : -1;
+        if (band < 0) {
+            throw new ConvertToolsException(ErrorCode.INVALID_BAND,
+                    "Latitude band must be a letter from C to X without I and O."
+            );
+        }
+        CoordinateSource source = gridPoint(
+                zone,
+                band >= LATITUDE_BANDS.length() / 2,
+                eastingValue,
+                northingValue
+        );
+        double south = -80 + 8 * band;
+        double north = "X".equals(letter) ? 84 : south + 8;
+        double latitude = source.point().latitude();
+        if (latitude < south - BAND_TOLERANCE_DEGREES
+                || latitude > north + BAND_TOLERANCE_DEGREES) {
+            throw new ConvertToolsException(ErrorCode.INVALID_BAND,
+                    "The point is not in latitude band " + letter + "."
+            );
+        }
+        return source;
+    }
+
+    private static int parseZone(String value, int minimum) {
+        String source = TextInput.strip(value);
+        int zone = ZONE.matcher(source).matches() ? Integer.parseInt(source) : -1;
+        if (zone < minimum || zone > 60) {
+            throw new ConvertToolsException(ErrorCode.INVALID_ZONE,
+                    "Zone must be an integer from " + minimum + " to 60."
+            );
+        }
+        return zone;
+    }
+
+    private static CoordinateSource gridPoint(
+            int zone,
+            boolean north,
+            String eastingValue,
+            String northingValue
+    ) {
+        double easting = CoordinateMath.parseMetres(eastingValue, "Easting");
         double northing =
-                CoordinateMath.parseNumber(northingValue, "Northing");
+                CoordinateMath.parseMetres(northingValue, "Northing");
         return CoordinateSource.gridPoint(
                 UtmUps.inverse(zone, north, easting, northing),
                 new GridCoordinate(zone, north, easting, northing)
@@ -176,10 +257,7 @@ public final class Coordinates {
     ) {
         validateMgrsPrecision(mgrsPrecision);
         CoordinatePoint point = source.point();
-        GridCoordinate grid = gridOf(
-                source,
-                UtmUps.forward(point.latitude(), point.longitude())
-        );
+        GridCoordinate grid = gridOf(source);
         String gridPrefix = grid.zone() == 0
                 ? "UPS " + (grid.north() ? "N" : "S")
                 : grid.zone() + (grid.north() ? "N" : "S");
@@ -279,23 +357,48 @@ public final class Coordinates {
         );
     }
 
+    // Northing counted from the equator, so that the equator is the same line
+    // as 0 m north and as 10 000 000 m south.
+    private static double signedNorthing(GridCoordinate grid) {
+        return grid.zone() != 0 && !grid.north()
+                ? grid.northing() - UTM_FALSE_NORTHING
+                : grid.northing();
+    }
+
     /**
-     * The UTM/UPS coordinates a point was entered with, when they are this
-     * point's coordinates in its standard zone; otherwise the projected ones.
-     * Entered coordinates are used as they are, so whole metres stay whole
-     * instead of coming back a few nanometres short and losing an MGRS digit.
+     * The UTM/UPS coordinates of a point. Those it was entered with are used
+     * as they are, so whole metres stay whole instead of coming back a few
+     * nanometres short and losing an MGRS digit. The centre of an MGRS square
+     * keeps the zone of the code, even where the centre lies in the
+     * neighbouring zone (as GeoConvert does); entered UTM/UPS coordinates are
+     * kept when they are the point's coordinates in its standard zone.
      */
-    private static GridCoordinate gridOf(
-            CoordinateSource source,
-            GridCoordinate projected
-    ) {
+    private static GridCoordinate gridOf(CoordinateSource source) {
+        CoordinatePoint point = source.point();
         GridCoordinate entered = source.sourceGrid();
-        return entered != null
-                && entered.zone() == projected.zone()
-                && entered.north() == projected.north()
+        if (entered == null) {
+            return UtmUps.forward(point.latitude(), point.longitude());
+        }
+        if (source.kind() == CoordinateSource.Kind.CELL) {
+            CoordinatePoint centre = UtmUps.inverse(
+                    entered.zone(),
+                    entered.north(),
+                    entered.easting(),
+                    entered.northing(),
+                    false
+            );
+            if (centre.latitude() == point.latitude()
+                    && centre.longitude() == point.longitude()) {
+                return entered;
+            }
+        }
+        GridCoordinate projected =
+                UtmUps.forward(point.latitude(), point.longitude());
+        return entered.zone() == projected.zone()
+                && (entered.zone() != 0 || entered.north() == projected.north())
                 && Math.abs(entered.easting() - projected.easting())
                         <= SOURCE_GRID_TOLERANCE_METRES
-                && Math.abs(entered.northing() - projected.northing())
+                && Math.abs(signedNorthing(entered) - signedNorthing(projected))
                         <= SOURCE_GRID_TOLERANCE_METRES
                 ? entered
                 : projected;

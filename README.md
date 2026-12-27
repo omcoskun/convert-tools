@@ -134,6 +134,12 @@ Ayrıntılı raporlar: [UTM/MGRS](docs/UTM_MGRS_VALIDATION.md), [geodezik](docs/
 - Mesafe, WGS 84 elipsoidi üzerindeki yüzey mesafesidir; harita (EPSG:3857) üzerindeki düz çizgi
   veya küre üzerindeki mesafe değildir.
 - MGRS, GARS ve GEOREF bir kareyi adlandırır: okunduğunda karenin merkezi döner, özgün nokta değil.
+- UTM'de `36S` iki anlama gelir. `fromUtmUps` içindeki `S` **güney yarım küredir**; haritadan
+  okunan `36S 500000 4420370` ise enlem bandıdır (Türkiye S ve T bantlarındadır) ve
+  `fromUtmBand` ile okunmalıdır.
+- Belirsiz metin tahmin edilmez, hata verir: metre olarak `500,000`, işaretle harf bir arada
+  (`-39S`), `39 .5`. Kurallar: [JavaScript](packages/core-js/README.md#girdi-kuralları),
+  [Java](packages/core-java/README.md#girdi-kuralları).
 - ECEF yüksekliği elipsoit yüksekliğidir (WGS 84), deniz seviyesinden yükseklik değildir.
 - Hesap doğruluğu, ölçülen koordinatın veya cihazın doğruluğunu artırmaz.
 

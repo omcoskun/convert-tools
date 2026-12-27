@@ -2,6 +2,7 @@ package io.github.omcoskun.converttools.coordinates.grid;
 
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
+import io.github.omcoskun.converttools.TextInput;
 import io.github.omcoskun.converttools.coordinates.model.AngularCell;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 
@@ -75,8 +76,7 @@ public final class Georef {
     }
 
     public static AngularCell decode(String value) {
-        String source = value.toUpperCase(Locale.ROOT)
-                .replaceAll("\\s+", "");
+        String source = TextInput.compactCode(value);
         Matcher matcher = VALUE.matcher(source);
         if (!matcher.matches()
                 || matcher.group(2).length() % 2 != 0

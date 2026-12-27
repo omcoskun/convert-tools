@@ -25,7 +25,7 @@ import {
   WGS84,
   WGS84_DERIVED,
 } from "./core/ellipsoid.js";
-import { parseCoordinateNumber } from "./core/numbers.js";
+import { parseCoordinateNumber, parseMetres } from "./core/numbers.js";
 import { ConvertToolsError } from "../errors.js";
 
 const E2 = WGS84_DERIVED.e2;
@@ -33,10 +33,6 @@ const E2M = 1 - E2;
 const E2A = Math.abs(E2);
 const E4A = E2 * E2;
 const MAX_RADIUS = (2 * WGS84.a) / Number.EPSILON;
-
-function ecefNumber(value, name) {
-  return parseCoordinateNumber(value, name);
-}
 
 // C libm's hypot (used by GeographicLib) rounds x*x + y*y directly at the
 // magnitudes of this API; V8's Math.hypot can differ by an ulp, which shows up
@@ -68,9 +64,9 @@ function hypot(x, y) {
  *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
  */
 export function geodeticToEcef(latitudeValue, longitudeValue, heightValue = 0) {
-  const latitude = ecefNumber(latitudeValue, "Latitude");
-  const longitude = ecefNumber(longitudeValue, "Longitude");
-  const height = ecefNumber(heightValue, "Height");
+  const latitude = parseCoordinateNumber(latitudeValue, "Latitude");
+  const longitude = parseCoordinateNumber(longitudeValue, "Longitude");
+  const height = parseMetres(heightValue, "Height");
   if (latitude < -90 || latitude > 90) {
     throw new ConvertToolsError("LATITUDE_OUT_OF_RANGE", "Latitude must be between -90 and 90.");
   }
@@ -102,9 +98,9 @@ export function geodeticToEcef(latitudeValue, longitudeValue, heightValue = 0) {
  * @throws {import("../errors.js").ConvertToolsError} INVALID_NUMBER
  */
 export function ecefToGeodetic(xValue, yValue, zValue) {
-  const x = ecefNumber(xValue, "X");
-  const y = ecefNumber(yValue, "Y");
-  const z = ecefNumber(zValue, "Z");
+  const x = parseMetres(xValue, "X");
+  const y = parseMetres(yValue, "Y");
+  const z = parseMetres(zValue, "Z");
 
   // GeographicLib Geocentric::IntReverse (Vermeille 2011, Karney's changes).
   let radius = hypot(x, y);
@@ -188,6 +184,9 @@ export function ecefToGeodetic(xValue, yValue, zValue) {
       if (z < 0) sinPhi = -sinPhi; // for tiny negative Z, not for prolate
       distance = -WGS84.a * (WGS84.f >= 0 ? E2M : 1) * h / E2A;
     }
+  }
+  if (!Number.isFinite(distance)) {
+    throw new ConvertToolsError("INVALID_NUMBER", "X, Y and Z are too large for a finite height.");
   }
   return {
     latitude: atan2d(sinPhi, cosPhi),

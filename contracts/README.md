@@ -31,6 +31,7 @@ kütüphanesi), Python 3.15.2, Apple clang 21.
 | `utm-ups-inverse.csv` | 2966 | `GeoConvert -g -p 9`, girdi `ZONh DOĞU KUZEY` | 1 µm (yer mesafesi) |
 | `mgrs-forward.csv` | 15378 | `GeoConvert -m -p (HASSASİYET-5)` | birebir metin |
 | `mgrs-from-grid.csv` | 3600 | `GeoConvert -m -p (HASSASİYET-5)`, girdi `ZONh DOĞU KUZEY`; tam metre, hücrenin tam katı (10 m–100 km) ve milimetrelik ızgara değerleri | birebir metin |
+| `mgrs-cell.csv` | 1854 | `GeoConvert -m -p (HASSASİYET-5)` ve `-u -p 3`, MGRS girdisi: her kare altı hassasiyette yeniden yazılır; zon ve bant sınırları, Norveç, Svalbard, ekvator ve kutuplar dahil | birebir metin |
 | `mgrs-reverse.csv` | 5428 | `GeoConvert -u -p 9` ve `-g -p 9`, MGRS girdisi (hücre merkezi); `valid=0` GeoConvert'in reddettiği kodlar | 1 µm; geçersizde hata zorunlu |
 | `coordinate-projections.csv` | 1358 | EPSG:3857 `web_mercator.py`; EPSG:326xx/327xx `GeoConvert -z ZONh`; EPSG:5041/5042 GeographicLib `PolarStereographic::UPS()` | 1 µm; gidiş-dönüş 1 µm |
 | `ecef.csv` | 2444 | `CartConvert -p 9` (ileri) ve `CartConvert -r -p 9` (ters); 1 172 ileri, 1 272 ters | ileri 1e-8 m/bileşen; ters 1e-11° enlem/boylam, 1e-8 m yükseklik; uzaklığı 1e9 m’yi aşan satırlarda yükseklik için 1e-15·\|h\| |
@@ -72,6 +73,23 @@ yaklaşık 83,5°K / 79,5°G dışındaki kutup stereografik) için aynı Geogra
 sınıflarını doğrudan çağırır. `web_mercator.py`, EPSG:3857'yi Python'un C matematik
 kütüphanesiyle ve çekirdeklerdekinden farklı bir formül biçimiyle
 (`asinh(tan φ)`; çekirdekler `ln tan(π/4 + φ/2)` kullanır) hesaplar.
+
+### Girdi okuma tabloları
+
+| Dosya | Satır | İçerik |
+|---|---|---|
+| `angle-cases.csv` | 155 | Açı metni, eksen, beklenen derece veya hata kodu. Son sütun GeoConvert 2.7'nin sonucudur: `same`, `refused`, `n/a` (metin GeoConvert'e tek parça verilemez) ya da farklı okuduğu değer |
+| `input-cases.csv` | 25 | Kabul edilen UTM, bant harfli UTM, derece, MGRS, CRS ve uzunluk metinleri; beklenen değerler GeoConvert'ten veya tanımdan |
+| `error-cases.csv` | 123 | Reddedilen girdiler ve hata kodları |
+
+Hücrelerde virgül, denetim karakteri ve olağan dışı boşluk `\uXXXX` olarak
+yazılır. GeoConvert'in kabul edip bizim reddettiklerimiz bilinçlidir:
+yarım küre harfiyle birlikte işaret, toplam biçimi (`39+30`), `NaN` ve 180°'yi
+aşan boylam. Bizim kabul edip onun reddettikleri: ondalık virgül ve `m` harfi.
+
+`npm run test:parity` iki çekirdeği sabit tohumlu 40 000 rastgele ve bozuk
+girdiyle karşılaştırır; `-- --count N --seed S` ile büyütülür, `--geoconvert`
+kabul edilen açıları GeoConvert'e de sorar.
 
 ### Kapsanan kenar durumları
 

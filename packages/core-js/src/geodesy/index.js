@@ -17,6 +17,7 @@ export {
   fromGeoref,
   fromMgrs,
   fromNmea,
+  fromUtmBand,
   fromUtmUps,
   normalizeEpsg,
   parseNmea,

@@ -4,8 +4,60 @@ Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-t
 
 ## Yayımlanmamış
 
+### Çıktısı veya kabulü değişenler
+
+Beklenen değerlerini bu kütüphaneyle üreten dış test setleri yeniden
+üretilmelidir. Önceki sürümün kabul edip artık reddedilen girdiler çoğunlukla
+sessizce yanlış okunuyordu.
+
+- **MGRS'ten okunan noktanın çıktıları.** `coordinateResults(fromMgrs(…))` /
+  `Coordinates.results(Coordinates.fromMgrs(…))` MGRS ve UTM/UPS metnini
+  karenin kendi ızgara değerinden yazar. Önceden merkez yeniden
+  izdüşürülüyordu; 10 m'lik bir kare 1 m hassasiyetle yazıldığında 10 000
+  karenin 6 641'inde (JavaScript) ve 6 613'ünde (Java) son hane 1 m
+  düşüyordu. Merkezi komşu zona taşan kareler artık kodun zonunu korur. Aynı
+  kural GeoConvert'indir.
+- **Açı metni.** İşareti olan sayı, sırasına değil işaretine göre okunur:
+  `39°30"` artık 39°00'30" (önceden 39°30'), `39'` artık 0°39' (önceden
+  39°). Tanınmayan karakter, yarım küre harfiyle birlikte eksi, tekrar eden
+  veya ters sıralı birim, boşluktan sonra noktayla başlayan sayı
+  `INVALID_ANGLE` verir.
+- **Metre alanlarında `500,000`** (`fromUtmUps`, ECEF, metre birimli CRS)
+  `INVALID_NUMBER` verir; önceden 500 m okunuyordu.
+- **JavaScript türleri.** `null`, `""`, `[]`, `true` ve benzerleri artık 0 veya
+  1 sayılmaz. `utmUpsInverse` ve `encodeMgrsFromUtmUps` için `north`
+  `boolean` olmalıdır; `"S"` metni önceden kuzey sayılıyordu.
+  `decodeMgrs(kod, center)` `boolean` olmayan `center` değerini reddeder
+  (`codes.map(decodeMgrs)` ilk kodu merkez yerine köşeye çözüyordu).
+- **Birim dönüşümünde boşluk** yalnız üçlü gruplar arasında kabul edilir;
+  `39 32` önceden 3932 okunuyordu.
+- **Ekvator.** `fromUtmUps(36, "S", x, 10000000)` güney ızgarasında kalır
+  (`36 M …`, `36S`); önceden kuzeye geçiyordu.
+- **EPSG:3857.** İleri dönüşüm `a·asinh(tan φ)` ile hesaplanır: ekvatorda tam
+  0 (önceden -7e-10 m), kenarlarda 31 nm'ye varan hata kalkar. Dünya kenarının
+  yuvarlanmış yazımı (`20037508.34278925`) 1 µm pay ile kabul edilir. EPSG
+  kodu baştaki sıfırlar olmadan döner.
+- **Java metin yuvarlaması** (`CoordinateMath.fixed`) sayının tam ikili
+  değerini yuvarlar; JavaScript ile aynı metni verir. `sincosd` 30° ve 45°
+  katlarında tam değer üretir. `UnitConverter` hataları JavaScript ile aynı
+  sırayla denetler. `CoordinateResult.resolution()` sabit sırayla dolaşılır.
+
+### Bilinen hata (1.1.0)
+
+- Tam metrelik UTM/UPS girdisinin ve MGRS karesinin MGRS'e geri yazımında son
+  hane 1 m eksik olabilir (yukarıdaki ve aşağıdaki düzeltmeler bu sürümdedir).
+
 ### Eklenenler
 
+- **Bant harfli UTM.** `fromUtmBand(zone, band, easting, northing)` /
+  `Coordinates.fromUtmBand`: haritadaki `36S 500000 4420370` yazımı. Bant
+  yarım küreyi verir ve nokta o bantta değilse yeni `INVALID_BAND` kodu döner.
+- `mgrsFinerThanSource` / `CoordinateResult.mgrsFinerThanSource()`: istenen
+  MGRS hassasiyeti kaynak hücreden inceyse `true`.
+- `contracts/angle-cases.csv`, `input-cases.csv`, `test-vectors/mgrs-cell.csv`
+  ve genişletilen `error-cases.csv`: iki çekirdek aynı satırları okur.
+- `npm run test:parity`: rastgele ve bozuk girdilerde iki çekirdeği
+  karşılaştırır.
 - **UTM/UPS'ten doğrudan MGRS.** JavaScript'te `encodeMgrsFromUtmUps(zone,
   north, easting, northing, precision = 5)`, Java'da
   `Mgrs.encode(GridCoordinate, int)`: enlem/boylama uğramadan, verilen doğu

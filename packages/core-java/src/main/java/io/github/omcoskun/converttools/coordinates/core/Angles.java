@@ -53,14 +53,23 @@ public final class Angles {
         return new double[]{s, t};
     }
 
-    /** {sin x, cos x} for x in degrees, exact at multiples of 90°. */
+    /** {sin x, cos x} for x in degrees, exact at multiples of 30° and 90°. */
     public static double[] sincosd(double x) {
         double r = x % 360;
         double q = Math.rint(r / 90); // ties to even, like remquo
         r -= 90 * q;
+        double d = Math.abs(r);
         r *= CoordinateMath.DEGREE;
         double s = Math.sin(r);
         double c = Math.cos(r);
+        // Exact symmetric values, as in GeographicLib 2: sin 45° = cos 45°.
+        if (d == 45) {
+            c = Math.sqrt(0.5);
+            s = Math.copySign(c, r);
+        } else if (d == 30) {
+            c = Math.sqrt(0.75);
+            s = Math.copySign(0.5, r);
+        }
         double sinx;
         double cosx;
         switch ((((int) q % 4) + 4) % 4) {

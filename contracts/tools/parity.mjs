@@ -1,0 +1,343 @@
+// Compares the JavaScript and Java cores on random and damaged input: the same
+// text must give the same value, the same output text, or the same error code.
+//
+//   npm run test:parity                      40,000 calls, fixed seed
+//   npm run test:parity -- --count 500000 --seed 7
+//   npm run test:parity -- --geoconvert      also check every accepted angle
+//                                            with GeographicLib's GeoConvert
+//
+// Needs a JDK (javac and java on the PATH). Generated input only.
+
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import * as core from "../../packages/core-js/src/index.js";
+
+const { values: options } = parseArgs({
+  options: {
+    count: { type: "string", default: "40000" },
+    seed: { type: "string", default: "20261227" },
+    geoconvert: { type: "boolean", default: false },
+  },
+});
+const COUNT = Number(options.count);
+const SEED = Number(options.seed);
+if (!Number.isSafeInteger(COUNT) || COUNT < 1 || !Number.isSafeInteger(SEED)) {
+  throw new Error("--count and --seed must be whole numbers");
+}
+
+// ---------------------------------------------------------------- generator
+
+let state = SEED >>> 0;
+/** mulberry32: small, seeded and the same on every machine. */
+function random() {
+  state = (state + 0x6d2b79f5) >>> 0;
+  let t = state;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const chance = (p) => random() < p;
+const integer = (low, high) => low + Math.floor(random() * (high - low + 1));
+const between = (low, high) => low + random() * (high - low);
+const pick = (list) => list[Math.floor(random() * list.length)];
+
+const SPACES = [" ", " ", " ", "\t", "\u00a0", "\u2009", "\u202f", "\ufeff", "\u0085", "\u200b"];
+const JUNK = [..."0123456789", ..."+-.,:;'\"°º′″’dDmMsSnNeEwWxXiIoO_/", "\u017f", "\u0131", "\u0130", "\u0661", "\u0000", ...SPACES];
+
+/** Deletes, doubles, replaces, swaps or inserts one to three characters. */
+function damage(text, probability = 0.3) {
+  if (!chance(probability)) return text;
+  const characters = [...text];
+  for (let n = integer(1, 3); n > 0; n -= 1) {
+    const at = integer(0, characters.length);
+    switch (integer(0, 4)) {
+      case 0: characters.splice(at, 1); break;
+      case 1: characters.splice(at, 0, characters[at] ?? pick(JUNK)); break;
+      case 2: characters.splice(at, 1, pick(JUNK)); break;
+      case 3: characters.splice(at, 2, characters[at + 1] ?? "", characters[at] ?? ""); break;
+      default: characters.splice(at, 0, pick(JUNK));
+    }
+  }
+  return characters.join("");
+}
+
+const space = (p = 0.15) => (chance(p) ? pick(SPACES) : "");
+
+function decimal(value, digits = integer(0, 12)) {
+  let text = value.toFixed(digits);
+  if (chance(0.1)) text = text.replace(".", ",");
+  if (chance(0.05)) text = value.toExponential(integer(0, 12));
+  if (chance(0.05)) text = text.replace(/^(-?)0\./, "$1.");
+  if (chance(0.03)) text += ".";
+  if (chance(0.03)) text = text.replace(/(\d)(?=(\d{3})+(?!\d))/g, `$1${pick([",", " ", "."])}`);
+  return damage(space() + text + space(), 0.12);
+}
+
+function angle(latitude) {
+  const limit = latitude ? 91 : 181;
+  const parts = [String(integer(0, limit))];
+  const last = integer(0, 2);
+  for (let index = 1; index <= last; index += 1) parts.push(String(integer(0, chance(0.05) ? 75 : 59)));
+  if (chance(0.6)) parts[last] += `.${String(integer(0, 999999)).slice(0, integer(1, 6))}`;
+  if (chance(0.03)) parts[integer(0, last)] = "60";
+  const marks = pick([
+    ["°", "'", '"'], ["°", "′", "″"], ["d", "'", '"'], ["º", "’", "''"], ["D", "m", '"'], [":", ":", ""], [" ", " ", ""], ["d", "m", ""], ["°", "'", ""], ["", "", ""],
+  ]);
+  let body = "";
+  parts.forEach((part, index) => {
+    if (index > 0 && chance(0.04)) return;
+    body += part + space(0.08) + (index === last && chance(0.3) ? "" : marks[index]) + space();
+  });
+  const letter = pick(latitude ? ["N", "S", "n", "s", "S"] : ["E", "W", "e", "w", "W"]);
+  const style = random();
+  if (style < 0.45) body += letter;
+  else if (style < 0.6) body = letter + space() + body;
+  else if (style < 0.75) body = pick(["-", "+", "-"]) + body;
+  else if (style < 0.8) body = pick(["-", "+"]) + body + letter;
+  return damage(space() + body + space());
+}
+
+function nmea(latitude) {
+  const degrees = String(integer(0, latitude ? 90 : 180)).padStart(latitude ? 2 : 3, "0");
+  const minutes = String(integer(0, 60)).padStart(2, "0");
+  const fraction = chance(0.8) ? `.${String(integer(0, 99999)).padStart(5, "0")}` : "";
+  return damage(space() + degrees + minutes + fraction + pick(["", ",", " ", ", "]) + pick(latitude ? ["N", "S", "n"] : ["E", "W", "w"]) + space(), 0.25);
+}
+
+/** Points with extra weight on zone, band, pole, equator and cell borders. */
+function point() {
+  const latitude = pick([
+    () => between(-90, 90), () => between(-80, 84), () => 8 * integer(-10, 10) + between(-1e-6, 1e-6),
+    () => between(-1e-7, 1e-7), () => between(83.9, 90), () => between(-90, -79.9), () => integer(-90, 90), () => between(55, 85),
+  ])();
+  const longitude = pick([
+    () => between(-180, 180), () => 6 * integer(-30, 30) + between(-1e-6, 1e-6), () => integer(-180, 180), () => between(0, 42),
+    () => 180 - between(0, 1e-7), () => -180 + between(0, 1e-7),
+  ])();
+  return [Math.max(-90, Math.min(90, latitude)), Math.max(-180, Math.min(180, longitude))];
+}
+
+function mgrs() {
+  const [latitude, longitude] = point();
+  let code = core.encodeMgrs(latitude, longitude, integer(0, 5));
+  if (chance(0.2)) code = code.toLowerCase();
+  if (chance(0.2)) code = code.replace(/^(\d+)(.)(..)/, "$1 $2 $3 ");
+  return damage(code, 0.35);
+}
+
+/** UTM with a band letter that is usually the right one. */
+function band() {
+  const [latitude, longitude] = [between(-80, 84), between(-180, 180)];
+  const grid = core.utmUpsForward(latitude, longitude);
+  const letter = core.encodeMgrs(latitude, longitude, 0).charAt(2);
+  return [
+    "band", damage(String(grid.zone), 0.05), damage(chance(0.15) ? pick([..."CDEFGHJKLMNPQRSTUVWXst"]) : letter, 0.05),
+    decimal(grid.easting), decimal(grid.northing), String(integer(0, 5)),
+  ];
+}
+
+/** A point in a random supported system, to another one. */
+function crs() {
+  const latitude = chance(0.2) ? between(-90, 90) : between(-80, 84);
+  const longitude = between(-180, 180);
+  const own = 32600 + (latitude < 0 ? 100 : 0) + core.utmUpsForward(Math.max(-79, Math.min(83, latitude)), longitude).zone;
+  const systems = ["EPSG:4326", "EPSG:3857", `EPSG:${own}`, latitude < 0 ? "EPSG:5042" : "EPSG:5041", String(own), "epsg:4326", " 3857"];
+  const from = pick(systems);
+  let x = between(-1, 1) * 3e6;
+  let y = between(-1, 1) * 3e6;
+  try {
+    ({ x, y } = core.transformCrs(4326, from, longitude, latitude));
+  } catch {
+    // Outside that system: keep the random numbers.
+  }
+  return ["crs", chance(0.05) ? epsg() : from, chance(0.1) ? epsg() : pick(systems), decimal(x), decimal(y)];
+}
+
+const epsg = () => damage(pick(["EPSG:4326", "4326", "epsg:3857", "3857", "EPSG:5041", "5042", `EPSG:326${integer(0, 6)}${integer(0, 9)}`, `327${integer(0, 6)}${integer(0, 9)}`, "EPSG:04326", "EPSG:32636"]), 0.08);
+const zone = () => damage(String(integer(0, 61)), 0.05);
+const northing = () => pick([() => between(0, 1e7), () => integer(0, 10000000), () => 1e7 + between(-5, 5), () => between(1e6, 3.5e6)])();
+const easting = () => pick([() => between(1e5, 9e5), () => integer(100000, 900000), () => between(8e5, 3.3e6)])();
+const metres = () => pick([() => between(-7e6, 7e6), () => between(-1, 1), () => 0, () => between(-2e7, 2e7), () => 10 ** between(-20, 300)])();
+const unit = Object.values(core.UNIT_CATEGORIES).map((category) => [category.id, category.units.map(({ id }) => id)]);
+
+const GENERATORS = [
+  [8, () => ["dms", angle(true), angle(false)]],
+  [2, () => ["nmea", nmea(true), nmea(false)]],
+  [4, () => ["dd", ...point().map((value) => decimal(value, integer(0, 15))), String(integer(0, 5))]],
+  [3, () => ["utm", zone(), damage(pick(["N", "S", "n", " s "]), 0.05), decimal(easting()), decimal(northing()), String(integer(0, 5))]],
+  [3, band],
+  [4, () => ["mgrs", mgrs(), String(integer(0, 5))]],
+  [1, () => ["gars", damage(core.encodeGars(...point().reverse()), 0.4)]],
+  [1, () => ["georef", damage(core.encodeGeoref(...point().reverse(), integer(0, 5)), 0.4)]],
+  [2, () => ["encode", ...point().map(String), String(integer(0, 5))]],
+  [2, () => ["format", String(pick([() => between(-180, 180), () => integer(-648000, 648000) / 3600, () => integer(-20000, 20000) / 1024 ])()), String(integer(0, 9))]],
+  [4, crs],
+  [2, () => ["ecef", ...point().map((value) => decimal(value)), decimal(metres())]],
+  [2, () => ["geodetic", decimal(metres()), decimal(metres()), decimal(metres())]],
+  [2, () => {
+    const [category, units] = pick(unit);
+    return ["units", decimal(metres()), damage(category, 0.02), damage(pick(units), 0.02), pick(units), String(integer(0, 60))];
+  }],
+  [1, () => ["inverse", ...point().map(String), ...point().map(String)]],
+  [1, () => ["direct", ...point().map(String), String(between(-180, 180)), String(between(0, 2e7))]],
+];
+const TICKETS = GENERATORS.flatMap(([weight, make]) => Array(weight).fill(make));
+
+// ----------------------------------------------------------------- JavaScript
+
+const number = (value) => (Object.is(value, -0) ? "=-0" : `=${value}`);
+function source(value, precision) {
+  const r = core.coordinateResults(value, precision);
+  return [number(value.latitude), number(value.longitude), r.dd, r.dms, r.ddm, r.mgrs, r.utmUps, r.gars, r.georef, String(r.mgrsFinerThanSource)];
+}
+const geoPoint = (latitude, longitude) => ({ latitude: Number(latitude), longitude: Number(longitude) });
+const OPERATIONS = {
+  dms: (a, b) => source(core.fromDms(a, b), 5),
+  nmea: (a, b) => source(core.fromNmea(a, b), 5),
+  dd: (a, b, p) => source(core.fromDecimalDegrees(a, b), Number(p)),
+  utm: (z, h, x, y, p) => source(core.fromUtmUps(z, h, x, y), Number(p)),
+  band: (z, h, x, y, p) => source(core.fromUtmBand(z, h, x, y), Number(p)),
+  mgrs: (a, p) => source(core.fromMgrs(a), Number(p)),
+  gars: (a) => source(core.fromGars(a), 2),
+  georef: (a) => source(core.fromGeoref(a), 2),
+  encode: (a, b, p) => [core.encodeMgrs(Number(a), Number(b), Number(p))],
+  format: (a, d) => [core.formatDms, core.formatDdm, core.formatNmea].map((format) => format(Number(a), "longitude", Number(d))),
+  crs: (a, b, x, y) => {
+    const r = core.transformCrs(a, b, x, y);
+    return [number(r.x), number(r.y), r.source, r.target];
+  },
+  ecef: (a, b, h) => {
+    const r = core.geodeticToEcef(a, b, h);
+    return [r.x, r.y, r.z].map(number);
+  },
+  geodetic: (x, y, z) => {
+    const r = core.ecefToGeodetic(x, y, z);
+    return [r.latitude, r.longitude, r.height].map(number);
+  },
+  units: (value, category, from, to, precision) => {
+    const r = core.convertUnits(value, category, from, to, Number(precision));
+    return [r.value, String(r.exactDecimal), String(r.rounded)];
+  },
+  inverse: (a, b, c, d) => [number(core.inverseGeodesic(geoPoint(a, b), geoPoint(c, d)).distanceMetres)],
+  direct: (a, b, bearing, distance) => {
+    const r = core.directGeodesic(geoPoint(a, b), Number(bearing), Number(distance));
+    return [number(r.latitude), number(r.longitude)];
+  },
+};
+
+function runJavaScript([operation, ...values]) {
+  try {
+    return OPERATIONS[operation](...values);
+  } catch (error) {
+    return [error instanceof core.ConvertToolsError ? `!${error.code}` : `!!${error.name}: ${error.message}`];
+  }
+}
+
+// ----------------------------------------------------------------------- Java
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+
+function run(command, args, input) {
+  const result = spawnSync(command, args, { input, encoding: "utf8", maxBuffer: 2 ** 30 });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`${command} failed (${result.status}): ${result.stderr.slice(0, 2000)}`);
+  return result.stdout;
+}
+
+function javaFiles(directory) {
+  return readdirSync(directory, { recursive: true, encoding: "utf8" })
+    .filter((name) => name.endsWith(".java"))
+    .map((name) => join(directory, name));
+}
+
+/** Every character outside printable ASCII, and the backslash, as \uXXXX. */
+const escape = (text) => text.replace(/[^ -[\]-~]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+function runJava(calls) {
+  const classes = join(ROOT, "build", "java-parity");
+  rmSync(classes, { recursive: true, force: true });
+  mkdirSync(classes, { recursive: true });
+  run("javac", [
+    "--release", "17", "-encoding", "UTF-8", "-d", classes,
+    ...javaFiles(join(ROOT, "packages/core-java/src/main/java")),
+    ...["ParityRunner", "ErrorContractTest"].map((name) => join(ROOT, `packages/core-java/src/test/java/io/github/omcoskun/converttools/${name}.java`)),
+  ]);
+  const input = calls.map((call) => call.map(escape).join("\t")).join("\n") + "\n";
+  const lines = run("java", ["-cp", classes, "io.github.omcoskun.converttools.ParityRunner"], input).split("\n");
+  lines.pop();
+  if (lines.length !== calls.length) throw new Error(`Java answered ${lines.length} of ${calls.length} calls`);
+  return lines.map((line) => line.split("\t"));
+}
+
+// ----------------------------------------------------------------- comparison
+
+// The two languages may use different sin, cos and atan2, which differ in the
+// last bit: allow 5 nm (or 1e-13 degrees, 11 nm) and, for very large numbers,
+// a few units in the last place.
+const DEGREES = new Set(["dms", "nmea", "dd", "utm", "band", "mgrs", "gars", "georef", "direct"]);
+function sameCell(operation, first, second) {
+  if (first === second) return true;
+  if (!first.startsWith("=") || !second?.startsWith("=")) return false;
+  const a = Number(first.slice(1));
+  const b = Number(second.slice(1));
+  const tolerance = Math.max(DEGREES.has(operation) ? 1e-13 : 5e-9, Math.abs(a) * 2e-15);
+  return Math.abs(a - b) <= tolerance && (a !== 0 || b !== 0 || Object.is(a, b));
+}
+
+const calls = Array.from({ length: COUNT }, () => pick(TICKETS)());
+const javaScript = calls.map(runJavaScript);
+const java = runJava(calls);
+
+const accepted = {};
+const refused = {};
+const failures = [];
+calls.forEach((call, index) => {
+  const [operation] = call;
+  const js = javaScript[index];
+  const jv = java[index];
+  const counts = js[0].startsWith("!") ? refused : accepted;
+  counts[operation] = (counts[operation] ?? 0) + 1;
+  const crashed = js[0].startsWith("!!") || jv[0].startsWith("!!");
+  if (crashed || js.length !== jv.length || !js.every((cell, column) => sameCell(operation, cell, jv[column]))) {
+    failures.push(`${call.map(escape).join(" | ")}\n    js   ${js.join(" | ")}\n    java ${jv.join(" | ")}`);
+  }
+});
+
+console.log(`seed ${SEED}, ${COUNT} calls`);
+for (const [operation] of Object.entries(OPERATIONS)) {
+  console.log(`  ${operation.padEnd(9)} accepted ${String(accepted[operation] ?? 0).padStart(6)}  refused ${String(refused[operation] ?? 0).padStart(6)}`);
+}
+
+// A generator that only makes refused input would compare nothing.
+for (const operation of Object.keys(OPERATIONS)) {
+  if (COUNT >= 10000 && !accepted[operation]) failures.push(`${operation}: no call was accepted`);
+}
+
+if (options.geoconvert) {
+  // Decimal commas and the letter m are ours; everything else that is accepted
+  // must have GeographicLib's value.
+  const rows = calls
+    .map((call, index) => ({ call, js: javaScript[index] }))
+    .filter(({ call, js }) => call[0] === "dms" && !js[0].startsWith("!") && !/[,mM]/.test(call[1] + call[2]));
+  const compact = (text) => text.replace(/\s+/g, (_, at, all) => (/\d\s*$/.test(all.slice(0, at)) && /^\s*\d/.test(all.slice(at)) ? ":" : ""));
+  const lines = run("GeoConvert", ["-g", "-p", "9"], rows.map(({ call }) => `${compact(call[1])} ${compact(call[2])}`).join("\n") + "\n").split("\n");
+  let compared = 0;
+  rows.forEach(({ call, js }, index) => {
+    const [latitude, longitude] = lines[index].split(" ").map(Number);
+    compared += 1;
+    if (!(Math.abs(latitude - Number(js[0].slice(1))) <= 1e-12 && Math.abs(longitude - Number(js[1].slice(1))) <= 1e-12)) {
+      failures.push(`${call.map(escape).join(" | ")}\n    js         ${js[0]} ${js[1]}\n    GeoConvert ${lines[index]}`);
+    }
+  });
+  console.log(`  GeoConvert agrees on ${compared} accepted angle pairs, unless listed below`);
+}
+
+if (failures.length > 0) {
+  console.error(`${failures.length} differences\n${failures.slice(0, 20).join("\n")}`);
+  process.exitCode = 1;
+} else {
+  console.log("JavaScript and Java agree.");
+}

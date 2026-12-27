@@ -6,6 +6,8 @@ const MAX_OUTPUT_DIGITS = 60;
 const MAX_INPUT_DIGITS = 4096;
 const MAX_RATIONAL_DIGITS = 8192;
 const INTEGER_PATTERN = /^[+-]?\d+$/;
+// White space inside a number only between groups of three digits.
+const SPACE_GROUPS = /^[+-]?\d{1,3}(?:\s\d{3})+(?:[.,]\d*)?(?:[eE][+-]?\d+)?$/;
 const NORMALIZED_RATIONALS = new WeakSet();
 
 function absolute(value) {
@@ -79,7 +81,9 @@ function powerOfTen(exponent, maximum = MAX_RATIONAL_DIGITS) {
 }
 
 /**
- * Parses an exact decimal ("1852", "-0.25", "3e-4") or a safe integer.
+ * Parses an exact decimal ("1852", "-0.25", "3e-4") or a safe integer. White
+ * space inside the number is accepted only between groups of three digits
+ * ("1 852 000"), so that "39 32" is not read as 3932.
  * @param {string | number | bigint} input
  * @returns {import("../types.js").Rational}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_NUMBER,
@@ -99,7 +103,11 @@ export function parseDecimal(input) {
     throw new ConvertToolsError("INVALID_NUMBER", "Decimal values must be provided as strings or safe integers.");
   }
 
-  const source = String(input).trim().replace(/\s+/g, "");
+  const text = String(input).trim();
+  if (/\s/.test(text) && !SPACE_GROUPS.test(text)) {
+    throw new ConvertToolsError("INVALID_NUMBER", "White space is accepted only between groups of three digits.");
+  }
+  const source = text.replace(/\s/g, "");
   if (source.length > MAX_INPUT_DIGITS + 16) {
     throw new ConvertToolsError("INPUT_LIMIT_EXCEEDED",
       `Decimal values must contain at most ${MAX_INPUT_DIGITS} digits.`,

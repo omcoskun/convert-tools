@@ -7,7 +7,7 @@ import java.util.Objects;
 /**
  * Point produced by a {@code from*} parser, with what the input could
  * resolve. {@code sourceGrid} holds the UTM/UPS coordinates a point was
- * entered with, or null.
+ * entered with or the centre of the MGRS square it was decoded from, or null.
  */
 public record CoordinateSource(
         CoordinatePoint point,
@@ -34,9 +34,11 @@ public record CoordinateSource(
     public CoordinateSource {
         Objects.requireNonNull(point, "point");
         Objects.requireNonNull(kind, "kind");
-        if (sourceGrid != null && kind != Kind.POINT) {
+        if (sourceGrid != null
+                && kind != Kind.POINT
+                && (kind != Kind.CELL || cellMetres == null)) {
             throw new ConvertToolsException(ErrorCode.INVALID_ARGUMENT,
-                    "Only point sources can carry grid coordinates."
+                    "Only points and grid cells can carry grid coordinates."
             );
         }
         if (cellMetres != null
@@ -94,6 +96,21 @@ public record CoordinateSource(
             double cellMetres
     ) {
         return new CoordinateSource(point, Kind.CELL, cellMetres, null);
+    }
+
+    /** The centre of an MGRS square with its grid coordinates. */
+    public static CoordinateSource gridCell(
+            CoordinatePoint point,
+            double cellMetres,
+            GridCoordinate sourceGrid
+    ) {
+        return new CoordinateSource(
+                point,
+                Kind.CELL,
+                cellMetres,
+                null,
+                Objects.requireNonNull(sourceGrid, "sourceGrid")
+        );
     }
 
     public static CoordinateSource angularCell(

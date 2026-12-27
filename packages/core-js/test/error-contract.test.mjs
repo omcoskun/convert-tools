@@ -21,6 +21,7 @@ import {
   fromGeoref,
   fromMgrs,
   fromNmea,
+  fromUtmBand,
   fromUtmUps,
   geodeticToEcef,
   inverseGeodesic,
@@ -29,7 +30,7 @@ import {
 } from "@omcoskun/convert-tools";
 import * as geodesy from "@omcoskun/convert-tools/geodesy";
 import * as units from "@omcoskun/convert-tools/units";
-import { readCsv } from "./support/vectors.mjs";
+import { readCsv, unescapeCell } from "./support/vectors.mjs";
 
 const CONTRACTS = new URL("../../../contracts/", import.meta.url);
 
@@ -48,6 +49,7 @@ const OPERATIONS = {
   dms: ({ a, b }) => fromDms(a, b),
   nmea: ({ a, b }) => fromNmea(a, b),
   "utm-ups": ({ a, b, c, d }) => fromUtmUps(a, b, c, d),
+  "utm-band": ({ a, b, c, d }) => fromUtmBand(a, b, c, d),
   mgrs: ({ a }) => fromMgrs(a),
   "mgrs-encode": ({ a, b, c }) => encodeMgrs(Number(a), Number(b), Number(c)),
   gars: ({ a }) => fromGars(a),
@@ -95,7 +97,7 @@ test("geçersiz girdiler sözleşmedeki kodla reddedilir", () => {
     assert.ok(operation, `${row.id}: unknown operation ${row.operation}`);
     assert.ok(ERROR_CODES.includes(row.expected_code), `${row.id}: unknown code`);
     try {
-      operation(row);
+      operation(Object.fromEntries(["a", "b", "c", "d"].map((key) => [key, unescapeCell(row[key])])));
       failures.push(`${row.id}: no error`);
     } catch (error) {
       if (!(error instanceof ConvertToolsError)) {

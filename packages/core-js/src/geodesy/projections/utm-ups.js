@@ -24,6 +24,7 @@ import {
   conformalTangent,
   inverseConformalTangent,
 } from "../core/ellipsoid.js";
+import { gridMetres, requireHemisphereFlag } from "../core/arguments.js";
 import { validatePoint } from "../core/numbers.js";
 import { ConvertToolsError } from "../../errors.js";
 
@@ -378,14 +379,24 @@ export function utmUpsForward(latitude, longitude) {
 /**
  * Inverse of {@link utmUpsForward}.
  * @param {number} zone 0 for UPS, otherwise 1–60
- * @param {boolean} north
- * @param {number} easting
- * @param {number} northing
+ * @param {boolean} north true or false; a letter is refused. In fromUtmUps,
+ *   which takes "N" or "S", S means south, not latitude band S.
+ * @param {number | string} easting metres
+ * @param {number | string} northing metres
  * @param {UtmInverseOptions} [options] passed on to {@link utmInverse}
  * @returns {{latitude: number, longitude: number}}
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_ZONE,
+ *   INVALID_HEMISPHERE, INVALID_NUMBER, GRID_COORDINATE_OUT_OF_RANGE,
+ *   INVALID_ARGUMENT
  */
 export function utmUpsInverse(zone, north, easting, northing, options = {}) {
+  requireHemisphereFlag(north);
+  const x = gridMetres(easting, "Easting");
+  const y = gridMetres(northing, "Northing");
+  if (options === null || typeof options !== "object") {
+    throw new ConvertToolsError("INVALID_ARGUMENT", "Options must be an object.");
+  }
   return zone === 0
-    ? upsInverse(north, easting, northing)
-    : utmInverse(zone, north, easting, northing, options);
+    ? upsInverse(north, x, y)
+    : utmInverse(zone, north, x, y, options);
 }

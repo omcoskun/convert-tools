@@ -2,6 +2,8 @@ package io.github.omcoskun.converttools.coordinates.projection;
 
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
+import io.github.omcoskun.converttools.TextInput;
+import io.github.omcoskun.converttools.coordinates.core.Angles;
 import io.github.omcoskun.converttools.coordinates.core.CoordinateMath;
 import io.github.omcoskun.converttools.coordinates.core.Wgs84;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
@@ -9,7 +11,6 @@ import io.github.omcoskun.converttools.coordinates.model.CrsTransformation;
 import io.github.omcoskun.converttools.coordinates.model.GridCoordinate;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -26,9 +27,15 @@ public final class CrsTransformer {
 
     private static final Set<Integer> SUPPORTED_FIXED_CODES =
             Set.of(4326, 3857, 5041, 5042);
-    private static final Pattern EPSG = Pattern.compile("^EPSG:(\\d+)$");
+    private static final Pattern EPSG = Pattern.compile("(?:EPSG:)?(\\d+)");
     private static final double WEB_MERCATOR_MAX_LATITUDE =
             85.0511287798066;
+    private static final double WEB_MERCATOR_LIMIT =
+            Math.PI * Wgs84.SEMI_MAJOR_AXIS;
+    // The edge of the world is often written rounded, as 20037508.34278925,
+    // which is a few nanometres outside. The UTM and UPS grids have the same
+    // slack.
+    private static final double WEB_MERCATOR_SLACK = 1e-6; // metres
 
     private CrsTransformer() {
     }
@@ -47,11 +54,18 @@ public final class CrsTransformer {
             String xValue,
             String yValue
     ) {
+        Definition source = definition(sourceValue);
+        Definition target = definition(targetValue);
+        boolean degrees = source.number() == 4326;
         return transform(
-                sourceValue,
-                targetValue,
-                CoordinateMath.parseNumber(xValue, "X"),
-                CoordinateMath.parseNumber(yValue, "Y")
+                source,
+                target,
+                degrees
+                        ? CoordinateMath.parseNumber(xValue, "X")
+                        : CoordinateMath.parseMetres(xValue, "X"),
+                degrees
+                        ? CoordinateMath.parseNumber(yValue, "Y")
+                        : CoordinateMath.parseMetres(yValue, "Y")
         );
     }
 
@@ -61,8 +75,15 @@ public final class CrsTransformer {
             double x,
             double y
     ) {
-        Definition source = definition(sourceValue);
-        Definition target = definition(targetValue);
+        return transform(definition(sourceValue), definition(targetValue), x, y);
+    }
+
+    private static CrsTransformation transform(
+            Definition source,
+            Definition target,
+            double x,
+            double y
+    ) {
         if (!Double.isFinite(x) || !Double.isFinite(y)) {
             throw new ConvertToolsException(ErrorCode.INVALID_NUMBER,
                     "X and Y must be finite."
@@ -85,6 +106,10 @@ public final class CrsTransformer {
         );
     }
 
+    private static double clampToWebMercator(double value) {
+        return Math.max(-WEB_MERCATOR_LIMIT, Math.min(WEB_MERCATOR_LIMIT, value));
+    }
+
     private static CoordinatePoint toWgs84(
             Definition definition,
             double x,
@@ -95,8 +120,8 @@ public final class CrsTransformer {
             return new CoordinatePoint(y, x);
         }
         if (number == 3857) {
-            double maximum = Math.PI * Wgs84.SEMI_MAJOR_AXIS;
-            if (Math.abs(x) > maximum || Math.abs(y) > maximum) {
+            double limit = WEB_MERCATOR_LIMIT + WEB_MERCATOR_SLACK;
+            if (Math.abs(x) > limit || Math.abs(y) > limit) {
                 throw new ConvertToolsException(ErrorCode.OUTSIDE_CRS_DOMAIN,
                         "X or Y is outside the Web Mercator domain."
                 );
@@ -111,7 +136,7 @@ public final class CrsTransformer {
                     )
             );
             double latitude = (2 * Math.atan(
-                    Math.exp(y / Wgs84.SEMI_MAJOR_AXIS)
+                    Math.exp(clampToWebMercator(y) / Wgs84.SEMI_MAJOR_AXIS)
             ) - Math.PI / 2) * CoordinateMath.RADIAN;
             return new CoordinatePoint(latitude, longitude);
         }
@@ -139,21 +164,15 @@ public final class CrsTransformer {
                         "Latitude is outside the Web Mercator domain."
                 );
             }
-            double maximum = Math.PI * Wgs84.SEMI_MAJOR_AXIS;
+            // asinh(tan φ) keeps full accuracy at the equator (exactly 0) and
+            // near the edges, where log(tan(π/4 + φ/2)) loses up to 31 nm.
             double y = Wgs84.SEMI_MAJOR_AXIS
-                    * Math.log(
-                            Math.tan(
-                                    Math.PI / 4
-                                            + point.latitude()
-                                            * CoordinateMath.DEGREE
-                                            / 2
-                            )
-                    );
+                    * Angles.asinh(Angles.tand(point.latitude()));
             return new double[]{
                     Wgs84.SEMI_MAJOR_AXIS
                             * point.longitude()
                             * CoordinateMath.DEGREE,
-                    Math.max(-maximum, Math.min(maximum, y))
+                    clampToWebMercator(y)
             };
         }
         if (number >= 32601 && number <= 32660) {
@@ -194,11 +213,9 @@ public final class CrsTransformer {
     }
 
     private static Definition definition(String value) {
-        String source = value.trim().toUpperCase(Locale.ROOT);
-        String normalized = source.startsWith("EPSG:")
-                ? source
-                : "EPSG:" + source;
-        Matcher matcher = EPSG.matcher(normalized);
+        Matcher matcher = EPSG.matcher(
+                TextInput.upperAscii(TextInput.strip(value))
+        );
         if (!matcher.matches()) {
             throw new ConvertToolsException(ErrorCode.UNSUPPORTED_CRS,
                     "Use an EPSG code such as EPSG:4326."
@@ -220,11 +237,12 @@ public final class CrsTransformer {
                 && !utmSouth) {
             throw new ConvertToolsException(ErrorCode.UNSUPPORTED_CRS,
                     "Projection definition is not available: "
-                            + normalized
+                            + "EPSG:"
+                            + matcher.group(1)
                             + "."
             );
         }
-        return new Definition(normalized, number);
+        return new Definition("EPSG:" + number, number);
     }
 
     private record Definition(String code, int number) {

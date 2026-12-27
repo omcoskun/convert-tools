@@ -2,6 +2,7 @@ package io.github.omcoskun.converttools.coordinates.grid;
 
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
+import io.github.omcoskun.converttools.TextInput;
 import io.github.omcoskun.converttools.coordinates.model.AngularCell;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 
@@ -49,8 +50,7 @@ public final class Gars {
     }
 
     public static AngularCell decode(String value) {
-        String source = value.toUpperCase(Locale.ROOT)
-                .replaceAll("\\s+", "");
+        String source = TextInput.compactCode(value);
         if (!VALUE.matcher(source).matches()) {
             throw new ConvertToolsException(ErrorCode.INVALID_GARS,
                     "Invalid GARS coordinate."

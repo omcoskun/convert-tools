@@ -88,7 +88,7 @@ System.out.println(result.resolution().get(CoordinateFormat.MGRS));
 ```
 
 Girdi için `fromDecimalDegrees`, `fromDms`, `fromDdm`, `fromNmea`, `fromMgrs`,
-`fromUtmUps`, `fromGars` ve `fromGeoref` kullanılabilir. MGRS, GARS ve GEOREF
+`fromUtmUps`, `fromUtmBand`, `fromGars` ve `fromGeoref` kullanılabilir. MGRS, GARS ve GEOREF
 bir nokta yerine hücre tanımlar; çözümleme hücre merkezini ve hücre
 çözünürlüğünü birlikte döndürür.
 
@@ -123,6 +123,40 @@ GeodesicResult distance = Geodesic.inverse(
 
 Hücre tabanlı kaynaklarda ölçüm, format sözleşmesi gereği hücre merkezleri
 arasında yapılır.
+
+## Girdi kuralları
+
+Yanlış okunan bir girdi, hesap hatasından çok daha büyük sapma üretir. Bu
+yüzden belirsiz metin ve yanlış tür tahmin edilmez, hata koduyla reddedilir.
+İki dil aynı metni aynı biçimde okur; kuralların tamamı satır satır
+`contracts/angle-cases.csv`, `input-cases.csv` ve `error-cases.csv`
+dosyalarındadır.
+
+- **UTM'de S harfi.** `fromUtmUps` yarım küre harfi alır: `S` güneydir.
+  Haritadaki `36S 500000 4420370` yazımında `S` enlem bandıdır (32°–40° K) ve
+  `fromUtmBand` ile okunur; nokta verilen bantta değilse (yaklaşık 1 m pay
+  ile) `INVALID_BAND` verir.
+- **Virgül.** Ondalık ayırıcı olarak kabul edilir (`39,93`). Metre alanlarında
+  `500,000` biçimi (üçlü gruplar) reddedilir: hem 500 m hem 500 km
+  okunabilir. `500000,123` ve `0,123` kabul edilir. **Nokta her zaman ondalık
+  ayırıcıdır:** `500.000` beş yüz metredir. Birim dönüşümünde virgül de her
+  zaman ondalıktır: `1,852` = 1.852.
+- **Boşluk.** Baştaki ve sondaki boşluk (kopyalanan belgelerdeki bölünmez
+  boşluk dahil) atılır. Sayının içinde yalnız birim dönüşümünde ve yalnız
+  üçlü gruplar arasında kabul edilir (`1 852 000`).
+- **Açılar.** Sayının birimini işareti belirler: `39°30"` 39 derece 30
+  saniyedir, `39'` 39 dakikadır. İşaretsiz sayılar sırayla derece, dakika,
+  saniyedir. Birimler büyükten küçüğe ve birer kez yazılır; ondalık kısım
+  yalnız son sayıda olabilir. İşaret ile yarım küre harfi bir arada
+  reddedilir (`-39S`), `+` ile `N`/`E` dışında. Boşluktan sonraki sayı
+  noktayla başlayamaz (`39 .5`).
+- **null.** Metin parametrelerinde `null` hata kodu değil
+  `NullPointerException` verir.
+
+MGRS'ten okunan nokta karenin ızgara koordinatlarını ve zonunu taşır
+(`sourceGrid()`), bu yüzden `Coordinates.results` aynı haneleri geri yazar.
+Kaynaktan daha ince hassasiyet istenirse ek haneler kare merkezinindir ve
+`mgrsFinerThanSource()` `true` döner.
 
 ## CRS / EPSG dönüşümü
 

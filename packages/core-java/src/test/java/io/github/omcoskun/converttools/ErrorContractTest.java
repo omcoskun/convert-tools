@@ -61,6 +61,7 @@ public final class ErrorContractTest {
             Map.entry("dms", v -> Coordinates.fromDms(v[0], v[1])),
             Map.entry("nmea", v -> Coordinates.fromNmea(v[0], v[1])),
             Map.entry("utm-ups", v -> Coordinates.fromUtmUps(v[0], v[1], v[2], v[3])),
+            Map.entry("utm-band", v -> Coordinates.fromUtmBand(v[0], v[1], v[2], v[3])),
             Map.entry("mgrs", v -> Coordinates.fromMgrs(v[0])),
             Map.entry("mgrs-encode", v -> Mgrs.encode(
                     Double.parseDouble(v[0]), Double.parseDouble(v[1]), Integer.parseInt(v[2]))),
@@ -85,6 +86,14 @@ public final class ErrorContractTest {
             Map.entry("triaxial-inverse", v -> TriaxialGeodesic.inverse(
                     triaxialPoint(v[1]), triaxialPoint(v[2]), triaxialAxes(v[0])))
     );
+
+    private static final Pattern ESCAPE = Pattern.compile("\\\\u([0-9a-f]{4})");
+
+    /** Turns backslash-u escapes in a contract cell into the character (commas, white space). */
+    static String unescape(String cell) {
+        return ESCAPE.matcher(cell).replaceAll(match -> Matcher.quoteReplacement(
+                String.valueOf((char) Integer.parseInt(match.group(1), 16))));
+    }
 
     /** Triaxial cells hold space-separated numbers: semiaxes "a b c". */
     private static TriaxialGeodesic.Axes triaxialAxes(String cell) {
@@ -123,7 +132,11 @@ public final class ErrorContractTest {
             }
             ErrorCode expected = ErrorCode.valueOf(cells[6]);
             try {
-                operation.accept(Arrays.copyOfRange(cells, 2, 6));
+                String[] values = Arrays.copyOfRange(cells, 2, 6);
+                for (int index = 0; index < values.length; index++) {
+                    values[index] = unescape(values[index]);
+                }
+                operation.accept(values);
                 failures.add(id + ": no error");
             } catch (ConvertToolsException error) {
                 if (error.code() != expected) {
