@@ -42,6 +42,10 @@ dosyalarıyla çalıştırılmasından alındı. JS ve Java aynı sonuçları ve
 | GARS merkezi | 3072 | 1,421e-14° | — | 1,421e-14° | 1,421e-14° |
 | GEOREF kodlama | 3590 | — | 101 | 0 | 0 |
 
+UTM/UPS ileri ve MGRS kodlama dosyalarına sonradan satır eklendi (bugün 5809 ve
+15 378). 27 Aralık 2026'da 1.2.0 koduyla (`be369a4`) bütün satırlar yeniden
+çalıştırıldı: iki dilde de "sonra" sütunlarındaki değerler çıktı.
+
 GARS ve GEOREF satır sayıları, sonradan eklenen hücre sınırı vektörlerini
 içerir; GEOREF'in 101 hatalı satırı bu vektörlerle bulundu (aşağıda 6. madde).
 Geodezik kontroller değişmedi (geodezik motora dokunulmadı; bkz.
@@ -58,11 +62,17 @@ referans `TransverseMercatorProj -l 33 -k 0.9996 -p 10` (kesin TM).
 | 3°–4,5° | 1,572 mm | 1,436 mm | 6 nm | 6 nm |
 | 4,5°–6° | 11,487 mm | 4,780 mm | 6 nm | 6 nm |
 
+28 Aralık 2026'da 1.2.0 koduyla (JavaScript, `be369a4`) 1/8° boylam ve 1° enlem
+aralıklı 14.507 noktada yeniden ölçüldü. İleri/ters en büyük fark sırasıyla
+6,5/6,3 nm, 5,6/6,4 nm ve 5,6/6,3 nm'dir; UTM ızgarasının dışına düşen 1498
+nokta `OUTSIDE_UTM_DOMAIN` verdi.
+
 Ankara (39.933365, 32.859742): `GeoConvert -u -p 9` →
 `36n 488015.987782238 4420370.843637543`; kod →
 `488015.98778223846 4420370.843637543`. Eski kodun 0,139 mm farkı kapandı.
 
-Hedef ≤ 1 µm idi; ölçülen en büyük hata 4,7 nm.
+Hedef ≤ 1 µm idi; ölçülen en büyük hata vektörlerde 4,7 nm, bu zon kenarı
+ızgarasında 7 nm'dir.
 
 ## Bulunan kök nedenler
 
@@ -90,9 +100,12 @@ Hedef ≤ 1 µm idi; ölçülen en büyük hata 4,7 nm.
 
 ```bash
 node contracts/tools/generate-vectors.mjs          # vektörleri yeniden üretir (~2 s)
-cd packages/core-js && node --test test/           # 62 test, 62 geçti
-sh packages/core-java/scripts/test.sh              # javac + 3 Java test sınıfı, hepsi geçti
+npm run test:core                                  # JS testleri
+npm run test:java                                  # javac + Java test sınıfları
 ```
+
+13 Kasım 2026'da 62 JS testi ve 3 Java test sınıfı vardı. 1.2.0'da
+(27 Aralık 2026) 198 JS testi ve 11 Java test sınıfı vardır; hepsi geçti.
 
 ## UTM alanı (ızgara tanımlı)
 
@@ -103,11 +116,15 @@ değil, seçilen zonun ızgarasıdır (GeographicLib ile aynı).
 |---|---|---|
 | İleri | Enlem −80°…84° dışında (1e-9° pay); nokta zon ızgarasının dışına düşerse: doğu 0…1 000 000 m, kuzey 0…10 000 000 m (1e-6 m pay) | `OUTSIDE_UTM_DOMAIN` |
 | Ters | Izgara dışında (aynı 1e-6 m pay) | `GRID_COORDINATE_OUT_OF_RANGE` |
-| Ters | Sonuç enlemi −80°…84° dışında (1e-9° pay) | `GRID_COORDINATE_OUT_OF_RANGE`, "UTM grid point is outside 80°S to 84°N." |
+| Ters | Sonuç enlemi −80°…84° dışında (1e-8° pay, yaklaşık 1,1 mm) | `GRID_COORDINATE_OUT_OF_RANGE`, "UTM grid point is outside 80°S to 84°N." |
 | MGRS çözme | Enlem sınırı denetlenmez (`latitudeLimit: false`); bant denetimini MGRS'in kendi kuralı yapar | — |
 
-Paylar: `UTM_LATITUDE_SLACK = 1e-9` (°) ve `UTM_GRID_SLACK = 1e-6` (m).
-İleri dönüşümdeki yarıküre denetimi de aynı 1e-9° payı kullanır. Izgara
+Paylar: `UTM_LATITUDE_SLACK = 1e-9` (°), `UTM_INVERSE_SLACK = 1e-8` (°) ve
+`UTM_GRID_SLACK = 1e-6` (m). Ters paydaki fark, milimetreyle yazılmış bir sınır
+noktasının sınırı 0,5 mm'ye kadar aşabilmesindendir. `utmForward` yarıküre
+denetiminde 1e-9° pay kullanır; `transformCrs` ise ekvatorun öbür yanındaki
+noktayı paysız reddeder (EPSG:32636'ya −1e-10° enlem: `OUTSIDE_UTM_DOMAIN`).
+Izgara
 denetimi tek bir yardımcıda (tüm koşulların birleşimi) yazılmıştır; böylece
 NaN ve sonsuz değerler de reddedilir.
 

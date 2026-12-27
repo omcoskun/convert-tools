@@ -5,6 +5,7 @@ import io.github.omcoskun.converttools.ErrorCode;
 import io.github.omcoskun.converttools.coordinates.core.Angles;
 import io.github.omcoskun.converttools.coordinates.core.CoordinateMath;
 import io.github.omcoskun.converttools.coordinates.core.Wgs84;
+import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 import io.github.omcoskun.converttools.coordinates.model.GeocentricCoordinate;
 import io.github.omcoskun.converttools.coordinates.model.GeodeticCoordinate;
 
@@ -55,6 +56,19 @@ public final class Geocentric {
         double x = (n + height) * phi[1] * lambda[1];
         double y = (n + height) * phi[1] * lambda[0];
         return new GeocentricCoordinate(x, y, z);
+    }
+
+    /** Converts a position with a height to ECEF. */
+    public static GeocentricCoordinate geodeticToEcef(
+            GeodeticCoordinate position
+    ) {
+        return geodeticToEcef(
+                position.latitude(), position.longitude(), position.height());
+    }
+
+    /** Converts a point to ECEF, with height 0. */
+    public static GeocentricCoordinate geodeticToEcef(CoordinatePoint point) {
+        return geodeticToEcef(point.latitude(), point.longitude(), 0);
     }
 
     /** Converts decimal text to ECEF, with the same parsing as the facade. */

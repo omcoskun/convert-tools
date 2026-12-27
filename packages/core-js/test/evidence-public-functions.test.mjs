@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   SUPPORTED_CRS,
   convertToAll,
+  convertUnits,
   fromDdm,
   getCategory,
   getUnit,
@@ -105,6 +106,11 @@ test("convertToAll converts to every other unit of the category", () => {
   }
   assert.equal(convertToAll("1", "length", "foot", 3).find((unit) => unit.id === "yard").value, "0.333");
   assert.throws(() => convertToAll("1", "mass", "metre"), hasCode("UNKNOWN_UNIT_CATEGORY"));
+  // A category id that no text can hold used to end in a TypeError.
+  for (const id of [Symbol("length"), Object.create(null), null, ["length"]]) {
+    assert.throws(() => convertToAll("1", id, "metre"), hasCode("UNKNOWN_UNIT_CATEGORY"));
+    assert.throws(() => convertUnits("1", id, "metre", "foot"), hasCode("UNKNOWN_UNIT_CATEGORY"));
+  }
   assert.throws(() => convertToAll("1", "length", "parsec"), hasCode("UNKNOWN_UNIT"));
 });
 

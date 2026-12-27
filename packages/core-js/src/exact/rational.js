@@ -247,6 +247,7 @@ export function toRational(value) {
 /**
  * @param {import("../types.js").RationalInput} value
  * @returns {import("../types.js").JsonRational}
+ * @throws {import("../errors.js").ConvertToolsError} as {@link toRational}
  */
 export function rationalToJson(value) {
   const rational = toRational(value);
@@ -303,8 +304,11 @@ export function hasTerminatingDecimal(value) {
 /**
  * Decimal text rounded HALF_UP to at most `maximumFractionDigits` digits.
  * @param {import("../types.js").RationalInput} value
- * @param {number} [maximumFractionDigits=24]
+ * @param {number} [maximumFractionDigits=24] Call it with one value at a time:
+ *   values.map(formatRational) would pass the index here.
  * @returns {string}
+ * @throws {import("../errors.js").ConvertToolsError} INVALID_PRECISION, or as
+ *   {@link toRational}
  */
 export function formatRational(value, maximumFractionDigits = 24) {
   if (

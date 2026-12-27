@@ -182,17 +182,11 @@ test("a wrong type is never read as a number, a flag or a text", () => {
       (v) => fromDecimalDegrees(v, 32),
       (v) => fromDecimalDegrees(39, v),
       (v) => coordinateResults({ latitude: v, longitude: 32 }),
-      (v) => library.encodeGars(v, 39),
       (v) => library.encodeGeoref(32, v),
-      (v) => geodeticToEcef(v, 32, 0),
       (v) => geodeticToEcef(39, 32, v),
       (v) => ecefToGeodetic(v, 1, 1),
       (v) => transformCrs("EPSG:4326", "EPSG:3857", v, 39),
       (v) => transformCrs("EPSG:32636", "EPSG:4326", 500000, v),
-    ],
-    LATITUDE_OUT_OF_RANGE: [
-      (v) => library.encodeMgrs(v, 32),
-      (v) => library.utmUpsForward(v, 32),
     ],
     INVALID_ZONE: [
       (v) => utmUpsInverse(v, true, 500000, 4420370),
@@ -204,6 +198,27 @@ test("a wrong type is never read as a number, a flag or a text", () => {
     for (const call of functions) {
       for (const value of NOT_NUMBERS) {
         assert.equal(codeOf(() => call(value)).code, code, `${call} with ${typeof value} ${String(typeof value === "symbol" || value === null ? value === null : Object.prototype.toString.call(value))}`);
+      }
+    }
+  }
+  // An object in first place is a named point here, and these have no
+  // latitude. An array is not one.
+  const first = {
+    INVALID_NUMBER: [
+      (v) => library.encodeGars(v, 39),
+      (v) => library.encodeGeoref(v, 39),
+      (v) => geodeticToEcef(v, 32, 0),
+    ],
+    LATITUDE_OUT_OF_RANGE: [
+      (v) => library.encodeMgrs(v, 32),
+      (v) => library.utmUpsForward(v, 32),
+    ],
+  };
+  for (const [code, functions] of Object.entries(first)) {
+    for (const call of functions) {
+      for (const value of NOT_NUMBERS) {
+        const isPoint = value !== null && typeof value === "object" && !Array.isArray(value);
+        assert.equal(codeOf(() => call(value)).code, isPoint ? "INVALID_ARGUMENT" : code, `${call} with ${typeof value}`);
       }
     }
   }

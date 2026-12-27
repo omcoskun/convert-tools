@@ -33,6 +33,20 @@
           <release>${maven.compiler.release}</release>
         </configuration>
       </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <!-- The name for "requires" in a module-info.java. Without it the
+                   name comes from the file name of the jar. -->
+              <Automatic-Module-Name>io.github.omcoskun.converttools</Automatic-Module-Name>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
     </plugins>
   </build>
 </project>

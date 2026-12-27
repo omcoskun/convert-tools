@@ -4,6 +4,7 @@ import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
 import io.github.omcoskun.converttools.TextInput;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
+import io.github.omcoskun.converttools.coordinates.model.CoordinateSource;
 import io.github.omcoskun.converttools.coordinates.model.GridCell;
 import io.github.omcoskun.converttools.coordinates.model.GridCoordinate;
 import io.github.omcoskun.converttools.coordinates.projection.UtmUps;
@@ -31,6 +32,9 @@ public final class Mgrs {
     // GeographicLib MGRS::CheckCoords: a coordinate on the excluded upper end
     // (max easting, or max south northing) is shifted down by 2^-(53-25) m.
     private static final double BOUNDARY_EPSILON = Math.scalb(1.0, -28);
+    // A grid point taken through latitude and longitude comes back within a
+    // few nanometres; 1 µm is the resolution GeographicLib's MGRS works at.
+    private static final double SOURCE_GRID_TOLERANCE_METRES = 1e-6;
 
     private static final String LATITUDE_BANDS = "CDEFGHJKLMNPQRSTUVWX";
     private static final String[] UTM_COLUMNS = {
@@ -114,6 +118,65 @@ public final class Mgrs {
 
     public static String encode(CoordinatePoint point, int precision) {
         return encode(point.latitude(), point.longitude(), precision);
+    }
+
+    /**
+     * Encodes the result of {@code Coordinates.fromMgrs}, {@code fromUtmUps}
+     * and the other {@code from} calls: the code {@code Coordinates.results}
+     * gives, without its spaces. The grid coordinates the source was entered
+     * with are used, so no digit is lost; {@code encode(source.point(),
+     * precision)} can give a square 1 m away.
+     */
+    public static String encode(CoordinateSource source, int precision) {
+        validatePrecision(precision);
+        return encode(gridOf(source), source.point().latitude(), precision);
+    }
+
+    /**
+     * The UTM/UPS coordinates of a point, for use inside the library. Those it
+     * was entered with are used as they are, so whole metres stay whole
+     * instead of coming back a few nanometres short and losing an MGRS digit.
+     * The centre of an MGRS square keeps the zone of the code, even where the
+     * centre lies in the neighbouring zone (as GeoConvert does); entered
+     * UTM/UPS coordinates are kept when they are the point's coordinates in
+     * its standard zone.
+     */
+    public static GridCoordinate gridOf(CoordinateSource source) {
+        CoordinatePoint point = source.point();
+        GridCoordinate entered = source.sourceGrid();
+        if (entered == null) {
+            return UtmUps.forward(point);
+        }
+        if (source.kind() == CoordinateSource.Kind.CELL) {
+            CoordinatePoint centre = UtmUps.inverse(
+                    entered.zone(),
+                    entered.north(),
+                    entered.easting(),
+                    entered.northing(),
+                    false
+            );
+            if (centre.latitude() == point.latitude()
+                    && centre.longitude() == point.longitude()) {
+                return entered;
+            }
+        }
+        GridCoordinate projected = UtmUps.forward(point);
+        return entered.zone() == projected.zone()
+                && (entered.zone() != 0 || entered.north() == projected.north())
+                && Math.abs(entered.easting() - projected.easting())
+                        <= SOURCE_GRID_TOLERANCE_METRES
+                && Math.abs(signedNorthing(entered) - signedNorthing(projected))
+                        <= SOURCE_GRID_TOLERANCE_METRES
+                ? entered
+                : projected;
+    }
+
+    // Northing counted from the equator, so that the equator is the same line
+    // as 0 m north and as 10 000 000 m south.
+    private static double signedNorthing(GridCoordinate grid) {
+        return grid.zone() != 0 && !grid.north()
+                ? grid.northing() - MAX_UTM_SOUTH_ROW * TILE
+                : grid.northing();
     }
 
     /**

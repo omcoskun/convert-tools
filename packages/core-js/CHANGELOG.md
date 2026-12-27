@@ -2,6 +2,53 @@
 
 Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-tools` (Java) için ortaktır; iki çekirdek aynı sürüm numarasını taşır.
 
+## Yayımlanmamış
+
+1.2.0'da çalışan her çağrı aynı değeri ve aynı metni verir.
+
+### Eklenenler
+
+- **Adlı nokta.** `encodeMgrs`, `encodeGars`, `encodeGeoref`, `utmUpsForward` ve
+  `geodeticToEcef` tek bir `{ latitude, longitude }` nesnesi de alır
+  (`geodeticToEcef` için isteğe bağlı `height`); enlem ile boylamın sırası
+  karışmaz. `encodeMgrs(fromUtmUps(…))` girilen metreyi korur ve
+  `coordinateResults` ile aynı kodu verir. Java'da yeni aşırı yüklemeler:
+  `Mgrs.encode(CoordinateSource, int)`, `UtmUps.forward(CoordinatePoint)`,
+  `Geocentric.geodeticToEcef(CoordinatePoint)` ve `(GeodeticCoordinate)`.
+- **Adlı koordinatlarla CRS dönüşümü.** `transformPoint(nokta, hedef)`; Java'da
+  `CrsPoint` ve `CrsTransformer.transform(CrsPoint, String)`. Yükseklikli
+  EPSG:4979 ve ECEF (EPSG:4978) de kaynak ve hedef olabilir. Yüksekliği olmayan
+  nokta üç boyutlu sisteme dönüştürülmez. Elipsoidin 100 km'den fazla altındaki
+  nokta (kilometre yazılmış ECEF, `0, 0, 0`) iki boyutlu sisteme çevrilmez.
+- **CRS listesi.** `SUPPORTED_CRS_CODES` (126 kod), `isSupportedCrs`, `getCrs`;
+  Java'da `CrsTransformer.SUPPORTED_CRS_CODES`, `isSupported`, `describe`. Ad,
+  eksen sırası, birim, datum ve kullanım alanı EPSG v13.102'dendir.
+- **TypeScript tipleri** npm paketinin içindedir; `import` ve `require` için ayrı
+  ayrı çözülür.
+- `THIRD_PARTY_NOTICES.md`: GeographicLib'den port edilen kodun listesi, MIT
+  lisans metni ve EPSG veri setinin kaynağı. npm paketinde ve jar'da bulunur.
+- `docs/KNOWN_LIMITATIONS.md`: kapsam dışı durumlar ve doğruluğun bittiği yerler.
+
+### Değişenler
+
+- **Java modül adı** artık sabittir: `io.github.omcoskun.converttools`. Önceden
+  jar'ın dosya adından geliyordu (`convert.tools`). `module-info.java`
+  kullanıyorsanız `requires` satırını değiştirin; classpath'te fark yoktur.
+- **JavaScript hata kodu.** Adlı nokta alan beş fonksiyona ilk değer olarak nokta
+  olmayan bir nesne verilirse kod `INVALID_ARGUMENT`'tır (önceden
+  `INVALID_NUMBER` veya `LATITUDE_OUT_OF_RANGE`).
+- `convertUnits` ve `convertToAll`, metne çevrilemeyen kategori kimliğinde
+  `TypeError` yerine `UNKNOWN_UNIT_CATEGORY` verir (JavaScript).
+
+### Belgeler ve testler
+
+- README'lerdeki doğruluk iddiaları 1.2.0 koduyla yeniden ölçüldü ve düzeltildi;
+  test vektörlerinin dışındaki aralıklar eklendi.
+- `npm run test:parity` yeni fonksiyonları, bozuk nokta nesnelerini ve binlik
+  virgüllü metre metinlerini de iki dilde karşılaştırır.
+- Java'da `ThreadSafetyTest`: aynı çağrılar 16 iş parçacığında aynı anda yapılır,
+  sonuç tek iş parçacığınınkiyle aynıdır.
+
 ## 1.2.0 — 2026-12-27
 
 ### Çıktısı veya kabulü değişenler

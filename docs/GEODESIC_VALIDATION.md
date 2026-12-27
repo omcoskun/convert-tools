@@ -174,6 +174,23 @@ seconds: 1.3
 | `ambiguous: true` satırları | yalnız kurala uyanlar | 3 | 3 |
 | Tam set çalışma süresi | rapor edilir | 2.4 s | 1.3 s |
 
+### Son ölçüm (27 Aralık 2026, 1.2.0)
+
+Yukarıdaki çıktılar ve tablo ilk ölçümündür (15 Kasım 2026). Aynı 500.000 satır
+1.2.0 koduyla (`be369a4`; Node.js v26.14.0, OpenJDK 21.0.11, GeographicLib 2.7
+`GeodSolve`) yeniden ölçüldü; `validate-geodtest.mjs` son satırı
+`PASS: all limits met` oldu:
+
+| Ölçüt | Gerekli | JavaScript | Java |
+|---|---:|---:|---:|
+| Ters mesafe farkı, maksimum | ≤ 5e-8 m | 1.12e-8 m | 1.12e-8 m |
+| `\|Δazi1\|·\|m12\|`, maksimum | ≤ 1e-7 m | 7.53e-8 m | 7.53e-8 m |
+| Doğrudan uç nokta farkı, maksimum | ≤ 5e-8 m | 1.00e-8 m | 1.27e-8 m |
+| `ambiguous: true` satırları | yalnız kurala uyanlar | 3 | 3 |
+
+Yalnız Java'nın doğrudan uç nokta farkı değişti (1.95e-8 m'den). `GeodSolve`'un
+kendi farkı aynı kümede en çok 9.91e-9 m'dir.
+
 ## Eski motorla karşılaştırma
 
 Eski sürüm, ters çözümde klasik kuadratik yaklaşımı ve antipoda yakın bölgede
@@ -234,7 +251,9 @@ node contracts/tools/validate-geodtest.mjs /path/to/GeodTest.dat
 
 Araç `GeodTest.dat` dosyasının MD5 özetini `3461c4dc2500a8bad9394cd530b13dbe`
 ile karşılaştırır; eşleşmezse veya bu raporda listelenen kabul eşiklerinden biri
-aşılırsa çıkış kodu 1'dir. CI'ın parçası değildir.
+aşılırsa çıkış kodu 1'dir. Her push'taki CI'ın parçası değildir;
+`.github/workflows/full-validation.yml` ayda bir, sürüm etiketlerinde ve elle
+çalıştırır.
 
 Örnek vektör dosyasını yeniden üretmek için:
 
@@ -315,7 +334,9 @@ Geod3Test sonuçları ve ilk koşuda bulunan iki cut-locus satırı
 [TRIAXIAL_VALIDATION.md](TRIAXIAL_VALIDATION.md) "Hold-out sonuçları"
 bölümündedir.
 
-GeodTest ölçümü 17 Kasım 2026'da yapıldı (500.000 satır, referans
+Bu tablodaki GeodTest ölçümü 17 Kasım 2026'da yapıldı; 27 Aralık 2026'daki
+ölçümde aynı değerler çıktı, yalnız Java'nın doğrudan konumu 1,27e-8 m oldu.
+İki koşu da tam settir (500.000 satır, referans
 GeographicLib 2.7 `GeodSolve`; `validate-geodtest.mjs` son satırı
 `PASS: all limits met`). Her blokta ve her ölçütte iki dil de sınırın
 altındadır. Tabanı aşan bütün değerler referansın aynı bloktaki hatası
@@ -394,8 +415,8 @@ altındadır:
 | near-vertex | 1,00e-8 | 2,00e-8 | — | 8,3e-2 |
 
 Son sütun, sıradan hatlarda da S12'nin 0,1 m² basamağının anlamlı
-olmadığını gösterir (GeodSolve'un kendi farkları da bu düzeydedir); tanıtım
-uygulaması S12'yi bu yüzden belirsizliğiyle birlikte gösterir. Satır satır
+olmadığını gösterir (GeodSolve'un kendi farkları da bu düzeydedir); S12
+belirsizliğiyle birlikte gösterilmelidir. Satır satır
 denetim `geodesic-wgs84.csv`, `geodesic-ellipsoids.csv` (her iki dilde) ve
 `geodtest-sample.csv` (hold-out) üzerinde testlerdedir.
 

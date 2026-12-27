@@ -7,10 +7,11 @@ formatları, CRS dönüşümü ve WGS 84 geodezi çekirdeğidir. JavaScript
 
 ## Kurulum
 
-Paket GitHub Packages'ta yayımlanır ve repoyla aynı görünürlüktedir. Kurmak
-için `read:packages` yetkili bir classic kişisel erişim token'ı (PAT) gerekir;
-repo gizli yapıldıktan sonra repoya erişim de gerekir. Paket adı
-`io.github.omcoskun.converttools`.
+Paket GitHub Packages'ta yayımlanır. Kurmak için `read:packages` yetkili bir
+classic kişisel erişim token'ı (PAT) gerekir; repo gizli yapıldıktan sonra
+repoya erişim de gerekir. Java paketinin adı ve jar'ın modül adı
+(`Automatic-Module-Name`) `io.github.omcoskun.converttools`'tur; modül adı
+1.2.0'dan sonraki sürümde eklenmiştir.
 
 **Maven.** `~/.m2/settings.xml` içinde `github` kimlikli bir sunucu tanımlayın
 (kullanıcı adı ve PAT), projeye repository'yi ve bağımlılığı ekleyin:
@@ -98,6 +99,26 @@ girdinin haneleri korunur. Izgara değerinden doğrudan MGRS için:
 `Mgrs.encode(new GridCoordinate(35, true, 491359, 3990835), 5)` →
 `35SMV9135990835` (zon 0 = UPS).
 
+**Adlı nokta.** `Mgrs.encode(enlem, boylam, …)` önce enlemi,
+`Gars.encode(boylam, enlem)` ve `Georef.encode(boylam, enlem, …)` önce boylamı
+alır. Sırayı düşünmemek için tek bir nesne verin:
+
+```java
+CoordinatePoint point = new CoordinatePoint(39.933365, 32.859742);
+
+Mgrs.encode(point, 5);            // 36SVK8801520370
+Gars.encode(point);               // 426LV22
+Georef.encode(point, 4);          // QJCK51585600
+UtmUps.forward(point);            // zon 36, 488015.987… D, 4420370.843… K
+Geocentric.geodeticToEcef(point); // yükseklik 0
+Geocentric.geodeticToEcef(new GeodeticCoordinate(39.933365, 32.859742, 938.25));
+
+// from… sonucunda noktayı değil kaynağın kendisini verin; girilen metre korunur:
+CoordinateSource grid = Coordinates.fromUtmUps("36", "N", "500000", "4420370");
+Mgrs.encode(grid, 5);             // 36SWK0000020370
+Mgrs.encode(grid.point(), 5);     // 36SWK0000020369
+```
+
 NMEA 0183 konum alanları `NmeaFormat.formatNmea` / `parse` ile de doğrudan
 kullanılabilir: `NmeaFormat.formatNmea(39.933365, CoordinateAxis.LATITUDE)` →
 `"3956.0019N"`, `NmeaFormat.parse("3956.0019N", CoordinateAxis.LATITUDE)` →
@@ -155,8 +176,12 @@ dosyalarındadır.
   grup olmalıdır. `36S VK 88015 370` reddedilir; birleştirilseydi 53 km
   ötedeki kareyi gösterirdi. Doğrusu `36S VK 88015 00370`.
   Zon numarası da bölünemez (`3 6SVK8800`).
-- **null.** Metin parametrelerinde `null` hata kodu değil
-  `NullPointerException` verir.
+- **null.** Metin ve nesne parametrelerinde `null` hata kodu değil
+  `NullPointerException` verir. İstisna: birim kimliği `null` ise
+  `UNKNOWN_UNIT`, kategori `null` ise `UNKNOWN_UNIT_CATEGORY`; `CrsPoint`
+  kurucusunda kod `null` ise `INVALID_ARGUMENT`, `transform(nokta, null)` ve
+  `describe(null)` için `UNSUPPORTED_CRS`; `isSupported(null)` ise `false`
+  döndürür.
 
 MGRS'ten okunan nokta karenin ızgara koordinatlarını ve zonunu taşır
 (`sourceGrid()`), bu yüzden `Coordinates.results` aynı haneleri geri yazar.
@@ -189,6 +214,52 @@ boylam, Y enlemdir. UTM alanı ızgarayla tanımlıdır: ileri dönüşüm zon
 ızgarasının (0…1 000 000 m doğu, 0…10 000 000 m kuzey) dışına düşen noktayı,
 ters dönüşüm 80°G–84°K dışındaki ızgara noktasını reddeder. MGRS çözmede
 enlem denetimi yapılmaz.
+
+### Adlı koordinatlar ve üç boyut
+
+`CrsPoint` koordinatları adlarıyla okunur. Fabrikalar önce enlemi, sonra boylamı
+alır; yer değiştirmiş iki değer aralık içindeyse fark edilmez. EPSG:4979 ve
+EPSG:4978 yalnız bu yolla dönüştürülür:
+
+```java
+CrsPoint raised = CrsPoint.geographic3D("EPSG:4979", 39.933365, 32.859742, 938.25);
+CrsPoint ecef = CrsTransformer.transform(raised, "EPSG:4978");
+CrsPoint utm = CrsTransformer.transform(ecef, "EPSG:32636");
+
+System.out.println(ecef.x());       // 4114477.257…
+System.out.println(utm.easting());  // 488015.987…
+System.out.println(utm.northing()); // 4420370.843…
+```
+
+| Tür (`CrsKind`) | Kodlar | Kurucu | Alanlar |
+|---|---|---|---|
+| `GEOGRAPHIC` | 4326 | `CrsPoint.geographic` | `latitude`, `longitude` |
+| `GEOGRAPHIC_3D` | 4979 | `CrsPoint.geographic3D` | `latitude`, `longitude`, `height` (elipsoit yüksekliği) |
+| `GEOCENTRIC` | 4978 (ECEF) | `CrsPoint.geocentric` | `x`, `y`, `z` |
+| `PROJECTED` | 3857, 326xx, 327xx, 5041, 5042 | `CrsPoint.projected` | `easting`, `northing` |
+
+- Koda uymayan kurucu ve noktada bulunmayan alan (`utm.latitude()`)
+  `INVALID_ARGUMENT` verir.
+- Üç boyuttan iki boyuta geçerken yükseklik atılır. Nokta elipsoidin 100 km'den
+  fazla altındaysa `OUTSIDE_CRS_DOMAIN` verir: kilometre yazılmış ECEF değerleri
+  ve konumu olmayan alıcının `0, 0, 0`'ı böyledir. İki boyuttan üç boyuta geçiş
+  reddedilir, çünkü noktanın yüksekliği yoktur; 0 demek istiyorsanız noktayı
+  EPSG:4979 ile ve yükseklik 0 vererek kurun.
+- Kurucu yalnız kodu ve sayıların sonlu olduğunu denetler; noktanın sistemin
+  sınırları içinde olup olmadığına dönüşüm bakar.
+
+Desteklenen sistemlerin listesi ve EPSG'deki (v13.102) bilgileri:
+
+```java
+CrsTransformer.SUPPORTED_CRS_CODES.size();  // 126
+CrsTransformer.isSupported("EPSG:4230");    // false
+CrsDefinition definition = CrsTransformer.describe("EPSG:32636");
+definition.name();       // WGS 84 / UTM zone 36N
+definition.axes();       // [easting, northing]
+definition.areaOfUse();  // AreaOfUse[west=30.0, south=0.0, east=36.0, north=84.0]
+```
+
+`areaOfUse()` EPSG'nin önerdiği alandır; dönüşümler kendi sınırlarını uygular.
 
 ## Geodetik / ECEF
 
@@ -319,8 +390,9 @@ değildir.
 
 ## Hatalar
 
-Geçersiz girdi her zaman `ConvertToolsException` fırlatır
-(`IllegalArgumentException` alt sınıfı). `code()` sabit bir `ErrorCode`
+Geçersiz girdi `ConvertToolsException` fırlatır
+(`IllegalArgumentException` alt sınıfı); `null` için yukarıdaki kural geçerlidir.
+Bilinen istisnalar: [bilinen sınırlar](../../docs/KNOWN_LIMITATIONS.md#hata-kodu-yerine-başka-sonuç-veren-girdiler). `code()` sabit bir `ErrorCode`
 döndürür; liste JavaScript çekirdeğinin `ERROR_CODES` listesiyle ve
 `contracts/error-codes.json` ile aynıdır, `contracts/error-cases.csv` iki
 dilde de aynı kodu doğrular. Geodezik ters ve doğrudan çözücüler artık
@@ -345,11 +417,9 @@ sh packages/core-java/scripts/test.sh
 ```
 
 Betik kaynakları `javac --release 17 -Xlint:all -Werror` ile derler ve
-`ContractTest`, `CoordinateContractTest`, `EcefTest`, `ReferenceVectorTest`,
-`ErrorContractTest`, `InputRulesTest`, `NmeaContractTest`,
-`GeodesicLengthsTest`, `TriaxialGeodesicTest`, `HoldoutTest` ve `EvidenceTest`
-sınıflarını
-`contracts/` dosyalarına karşı çalıştırır. `HoldoutTest`,
+test sınıflarını (liste betiğin içindedir) `contracts/` dosyalarına karşı
+çalıştırır. `ThreadSafetyTest` aynı çağrıları 16 iş parçacığında aynı anda
+yapar ve sonuçları tek iş parçacığınınkiyle karşılaştırır. `HoldoutTest`,
 `contracts/test-vectors/holdout.txt` `enabled` olduğundan (depodaki durum)
 GeodTest ve Geod3Test örneklemlerini denetler; `disabled` yazılırsa
 `EvidenceTest` hata verir.
@@ -386,3 +456,5 @@ jeodezik varsa `true`, çakışık noktalarda `false`. JavaScript modülüyle ay
 kurallar: `docs/TRIAXIAL_VALIDATION.md`.
 
 Değişiklikler: `packages/core-js/CHANGELOG.md` (iki çekirdek için ortak).
+GeographicLib'den port edilen kodun listesi, MIT lisans metni ve EPSG veri seti
+kaynağı jar'ın içinde `META-INF/THIRD_PARTY_NOTICES.md` dosyasındadır.

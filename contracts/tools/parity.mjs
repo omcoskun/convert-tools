@@ -6,6 +6,9 @@
 //   npm run test:parity -- --geoconvert      also compare angle texts, accepted
 //                                            or not, with GeoConvert
 //
+// Objects with missing, surplus or mistyped fields exist in JavaScript only;
+// they are checked against what the documents promise instead.
+//
 // Needs a JDK (javac and java on the PATH). Generated input only.
 
 import { spawnSync } from "node:child_process";
@@ -73,6 +76,8 @@ function decimal(value, digits = integer(0, 12)) {
   if (chance(0.05)) text = value.toExponential(integer(0, 12));
   if (chance(0.05)) text = text.replace(/^(-?)0\./, "$1.");
   if (chance(0.03)) text += ".";
+  // Thousands commas: refused in metres, where 500,000 could also be 500.
+  if (chance(0.02) && Math.abs(value) < 1e9) text = Math.round(value).toLocaleString("en-US");
   if (chance(0.03)) text = text.replace(/(\d)(?=(\d{3})+(?!\d))/g, `$1${pick([",", " ", "."])}`);
   return damage(space() + text + space(), 0.12);
 }
@@ -162,6 +167,79 @@ const zone = () => damage(String(integer(0, 61)), 0.05);
 const northing = () => pick([() => between(0, 1e7), () => integer(0, 10000000), () => 1e7 + between(-5, 5), () => between(1e6, 3.5e6)])();
 const easting = () => pick([() => between(1e5, 9e5), () => integer(100000, 900000), () => between(8e5, 3.3e6)])();
 const metres = () => pick([() => between(-7e6, 7e6), () => between(-1, 1), () => 0, () => between(-2e7, 2e7), () => 10 ** between(-20, 300)])();
+
+// Cell for a missing crs: undefined in JavaScript, null in Java.
+const NOTHING = "<nothing>";
+const KINDS = {
+  geographic: { codes: ["EPSG:4326", "4326", "epsg:4326"], axes: ["latitude", "longitude"] },
+  geographic3D: { codes: ["EPSG:4979", "4979", " EPSG:4979"], axes: ["latitude", "longitude", "height"] },
+  geocentric: { codes: ["EPSG:4978", "4978", "epsg:4978 "], axes: ["x", "y", "z"] },
+  projected: { codes: ["EPSG:3857", "3857"], axes: ["easting", "northing"] },
+};
+const kindNames = Object.keys(KINDS);
+
+/** A code of a kind; for a projected one usually the zone of the position. */
+function codeOf(kind, latitude, longitude) {
+  if (kind !== "projected" || chance(0.25)) return pick(KINDS[kind].codes);
+  const { zone: own, north } = core.utmUpsForward(latitude, longitude);
+  const near = own === 0 ? 0 : 1 + ((own + pick([0, 0, 0, 0, 1, 59]) + 59) % 60);
+  const number = near === 0 || chance(0.05) ? (north ? 5041 : 5042) : (north ? 32600 : 32700) + near;
+  return chance(0.5) ? `EPSG:${number}` : String(number);
+}
+
+const height = () => pick([() => between(-500, 9000), () => 0, () => between(-1e4, 1e6), () => between(-6.4e6, 4e8)])();
+
+/** Text for both parsers, or the shortest text of a number for both languages. */
+const cell = (mode, value, digits) => (mode === "number" ? String(value) : damage(decimal(value, digits), 0.04));
+
+/** One { latitude, longitude[, height] } object to one of the functions that take it. */
+function named() {
+  const mode = pick(["text", "number"]);
+  const name = pick(["mgrs", "gars", "georef", "utm", "ecef", "ecef-with-height"]);
+  let position = point();
+  if (chance(0.15)) position.reverse(); // swapped: another place, or out of range
+  const wrongPrecision = chance(0.04);
+  if (wrongPrecision) position = point(); // one fault a call: the order of two is free
+  const call = ["named", mode, name, ...position.map((value) => (wrongPrecision ? String(value) : cell(mode, value)))];
+  if (name === "mgrs" || name === "georef") call.push(String(wrongPrecision ? pick([-1, 6]) : integer(0, 5)));
+  if (name === "ecef-with-height") call.push(cell(mode, height()));
+  return call;
+}
+
+/**
+ * A position with named coordinates, to another CRS: mode, source, target, the
+ * names, the values. Now and then the names are those of another kind.
+ */
+function crsPoint() {
+  const mode = pick(["text", "number"]);
+  const [latitude, longitude] = chance(0.3) ? point() : [between(-80, 84), between(-180, 180)];
+  const kind = pick(kindNames);
+  const source = codeOf(kind, latitude, longitude);
+  let values = KINDS[kind].axes.map(metres);
+  try {
+    const result = core.transformPoint({ crs: "EPSG:4979", latitude, longitude, height: height() }, source);
+    values = KINDS[kind].axes.map((axis) => result[axis]);
+  } catch {
+    // Outside that system: keep the random numbers.
+  }
+  if (chance(0.03)) values.reverse();
+  if (mode === "number" && chance(0.03)) values[integer(0, values.length - 1)] = pick([NaN, Infinity, -Infinity, -0]);
+  let { axes } = KINDS[kind];
+  if (chance(0.05)) {
+    ({ axes } = KINDS[pick(kindNames)]);
+    values = axes.map((_, index) => values[index] ?? 0);
+  }
+  const target = codeOf(pick(kindNames), latitude, longitude);
+  return [
+    "point", mode, chance(0.03) ? pick([NOTHING, crsCode()]) : source, chance(0.03) ? pick([NOTHING, crsCode()]) : target,
+    axes.join(","), ...values.map((value) => cell(mode, value, integer(3, 12))),
+  ];
+}
+
+const crsCode = () => (chance(0.4)
+  ? damage(pick(kindNames.flatMap((kind) => KINDS[kind].codes)), 0.2)
+  : pick([epsg, () => String(integer(32590, 32770)), () => `EPSG:${integer(4970, 5050)}`])());
+
 const unit = Object.values(core.UNIT_CATEGORIES).map((category) => [category.id, category.units.map(({ id }) => id)]);
 
 const GENERATORS = [
@@ -184,6 +262,10 @@ const GENERATORS = [
   }],
   [1, () => ["inverse", ...point().map(String), ...point().map(String)]],
   [1, () => ["direct", ...point().map(String), String(between(-180, 180)), String(between(0, 2e7))]],
+  [6, named],
+  [9, crsPoint],
+  [1, () => ["describe", chance(0.02) ? NOTHING : crsCode()]],
+  [1, () => ["supported", chance(0.02) ? NOTHING : crsCode()]],
 ];
 const TICKETS = GENERATORS.flatMap(([weight, make]) => Array(weight).fill(make));
 
@@ -192,8 +274,24 @@ const TICKETS = GENERATORS.flatMap(([weight, make]) => Array(weight).fill(make))
 const number = (value) => (Object.is(value, -0) ? "=-0" : `=${value}`);
 function source(value, precision) {
   const r = core.coordinateResults(value, precision);
-  return [number(value.latitude), number(value.longitude), r.dd, r.dms, r.ddm, r.mgrs, r.utmUps, r.gars, r.georef, String(r.mgrsFinerThanSource)];
+  return [number(value.latitude), number(value.longitude), r.dd, r.dms, r.ddm, r.mgrs, r.utmUps, r.gars, r.georef, String(r.mgrsFinerThanSource), core.encodeMgrs(value, precision)];
 }
+const read = (mode, value) => (mode === "number" ? Number(value) : value);
+const crsArgument = (value) => (value === NOTHING ? undefined : value);
+const NAMED = {
+  mgrs: (point, precision) => [core.encodeMgrs(point, Number(precision))],
+  gars: (point) => [core.encodeGars(point)],
+  georef: (point, precision) => [core.encodeGeoref(point, Number(precision))],
+  utm: (point) => {
+    const r = core.utmUpsForward(point);
+    return [String(r.zone), String(r.north), number(r.easting), number(r.northing)];
+  },
+  ecef: (point) => {
+    const r = core.geodeticToEcef(point);
+    return [r.x, r.y, r.z].map(number);
+  },
+  "ecef-with-height": (point, height, mode) => NAMED.ecef({ ...point, height: read(mode, height) }),
+};
 const geoPoint = (latitude, longitude) => ({ latitude: Number(latitude), longitude: Number(longitude) });
 const OPERATIONS = {
   dms: (a, b) => source(core.fromDms(a, b), 5),
@@ -227,6 +325,22 @@ const OPERATIONS = {
     const r = core.directGeodesic(geoPoint(a, b), Number(bearing), Number(distance));
     return [number(r.latitude), number(r.longitude)];
   },
+  named: (mode, name, latitude, longitude, third) =>
+    NAMED[name]({ latitude: read(mode, latitude), longitude: read(mode, longitude) }, third, mode),
+  point: (mode, from, to, axes, ...values) => {
+    const point = { crs: crsArgument(from) };
+    axes.split(",").forEach((axis, index) => {
+      point[axis] = read(mode, values[index]);
+    });
+    const { crs: code, ...coordinates } = core.transformPoint(point, crsArgument(to));
+    return [code, Object.keys(coordinates).join(","), ...Object.values(coordinates).map(number)];
+  },
+  describe: (value) => {
+    const r = core.getCrs(crsArgument(value));
+    const { west, south, east, north } = r.areaOfUse;
+    return [r.code, r.name, r.kind, r.axes.join(","), r.unit, r.datum, ...[west, south, east, north].map(number)];
+  },
+  supported: (value) => [String(core.isSupportedCrs(crsArgument(value)))],
 };
 
 function runJavaScript([operation, ...values]) {
@@ -286,24 +400,33 @@ function compileAndRun(classes, calls) {
 // a few units in the last place. A value on a rounding border may then be
 // written with another last digit; those are counted. MGRS, GARS and GEOREF
 // codes must be equal.
-const DEGREES = new Set(["dms", "nmea", "dd", "utm", "band", "mgrs", "gars", "georef", "direct"]);
+const SOURCES = new Set(["dms", "nmea", "dd", "utm", "band", "mgrs", "gars", "georef"]);
 const ROUNDED_COLUMNS = new Set([2, 3, 4, 6]); // dd, dms, ddm, utmUps
 let lastDigits = 0;
 let formattedDigits = 0;
 
-function sameNumber(operation, column, first, second, row) {
+/** Columns of latitude and longitude, or none. */
+function degreeColumns(operation, row) {
+  if (SOURCES.has(operation) || operation === "direct" || operation === "geodetic") return [0, 1];
+  if (operation === "crs" && row[3] === "EPSG:4326") return [1, 0];
+  if (operation === "point" && row[1].startsWith("latitude,longitude")) return [2, 3];
+  return [];
+}
+
+function sameNumber(operation, column, first, second, row, exact) {
   const a = Number(first.slice(1));
   const b = Number(second.slice(1));
   let tolerance = 5e-9;
   // Positions computed by direct() add up more operations: twice the slack.
-  if (DEGREES.has(operation) || (operation === "crs" && row[3] === "EPSG:4326") || (operation === "geodetic" && column < 2)) {
+  const [latitudeColumn, longitudeColumn] = degreeColumns(operation, row);
+  if (column === latitudeColumn || column === longitudeColumn) {
     // A degree of longitude shrinks towards the poles.
-    const [latitudeColumn, longitudeColumn] = operation === "crs" ? [1, 0] : [0, 1];
     const latitude = Number(row[latitudeColumn].slice(1));
     tolerance = operation === "direct" ? 2e-13 : 1e-13;
     if (column === longitudeColumn) tolerance /= Math.max(Math.cos((latitude * Math.PI) / 180), 1e-9);
   }
   tolerance = Math.max(tolerance, Math.abs(a) * 2e-15);
+  if (exact) tolerance = 0;
   return Math.abs(a - b) <= tolerance && (a !== 0 || b !== 0 || Object.is(a, b));
 }
 
@@ -325,7 +448,7 @@ function isRounded(text, value) {
   return Math.abs(Number(text.slice(1)) - exact) <= 5.001e-9 + Math.abs(exact) * 2.3e-16;
 }
 
-function sameCell(operation, column, first, second, row, other) {
+function sameCell(operation, column, first, second, row, other, exact) {
   if (first === second) return true;
   if (second === undefined) return false;
   if (first.startsWith("~") && second.startsWith("~")) {
@@ -333,8 +456,8 @@ function sameCell(operation, column, first, second, row, other) {
     formattedDigits += 1;
     return isRounded(first, row[column - 4]) && isRounded(second, other[column - 4]);
   }
-  if (first.startsWith("=") && second.startsWith("=")) return sameNumber(operation, column, first, second, row);
-  if (row.length === 10 && ROUNDED_COLUMNS.has(column) && sameButLastDigit(first, second)) {
+  if (first.startsWith("=") && second.startsWith("=")) return sameNumber(operation, column, first, second, row, exact);
+  if (SOURCES.has(operation) && ROUNDED_COLUMNS.has(column) && sameButLastDigit(first, second)) {
     lastDigits += 1;
     return true;
   }
@@ -342,6 +465,8 @@ function sameCell(operation, column, first, second, row, other) {
 }
 
 const calls = Array.from({ length: COUNT }, () => pick(TICKETS)());
+// The catalogue is short enough to compare whole.
+calls.push(...core.SUPPORTED_CRS_CODES.map((code) => ["describe", code]));
 const javaScript = calls.map(runJavaScript);
 const java = runJava(calls);
 
@@ -355,16 +480,89 @@ calls.forEach((call, index) => {
   const counts = js[0].startsWith("!") ? refused : accepted;
   counts[operation] = (counts[operation] ?? 0) + 1;
   const crashed = js[0].startsWith("!!") || jv[0].startsWith("!!");
-  if (crashed || js.length !== jv.length || !js.every((cell, column) => sameCell(operation, column, cell, jv[column], js, jv))) {
+  // To its own CRS a position keeps the numbers it was given.
+  const exact = operation === "point" && js.length > 1 && core.getCrs(call[2]).code === js[0];
+  if (crashed || js.length !== jv.length || !js.every((cell, column) => sameCell(operation, column, cell, jv[column], js, jv, exact))) {
     failures.push(`${call.map(escape).join(" | ")}\n    js   ${js.join(" | ")}\n    java ${jv.join(" | ")}`);
   }
+  if (SOURCES.has(operation) && js.length > 1 && js[10] !== js[5].replaceAll(" ", "")) {
+    failures.push(`${call.map(escape).join(" | ")}\n    encodeMgrs(source) ${js[10]}\n    coordinateResults  ${js[5]}`);
+  }
 });
+
+// Every pair of kinds must give positions, except from two to three
+// coordinates, which must always be refused.
+const pairs = new Map(kindNames.flatMap((from) => kindNames.map((to) => [`${from} to ${to}`, 0])));
+calls.forEach(([operation, , from, to], index) => {
+  if (operation !== "point" || javaScript[index].length === 1) return;
+  const pair = `${core.getCrs(from).kind} to ${core.getCrs(to).kind}`;
+  pairs.set(pair, pairs.get(pair) + 1);
+});
+for (const [pair, count] of pairs) {
+  const possible = !/^(geographic|projected) to (geographic3D|geocentric)$/.test(pair);
+  if (possible ? COUNT >= 10000 && count === 0 : count > 0) failures.push(`${pair}: ${count} calls gave a position`);
+}
+
+// ----------------------------------------------- shapes only JavaScript knows
+
+const TAKES_POINT = [
+  ["encodeMgrs", 2], ["encodeGars", 1], ["encodeGeoref", 2], ["utmUpsForward", 1], ["geodeticToEcef", 1],
+];
+const NOT_A_NUMBER = [null, true, false, {}, [], [39], "", " ", "abc", "39 N", 39n, Symbol("39"), new Date(0), () => 39];
+
+/** [what was done, the call, the codes it may give] */
+function shape() {
+  const [latitude, longitude] = [between(-80, 84), between(-180, 180)];
+  if (chance(0.5)) {
+    const [name, used] = pick(TAKES_POINT);
+    const good = { latitude, longitude };
+    const field = pick(["latitude", "longitude"]);
+    const bad = pick(NOT_A_NUMBER);
+    const surplus = pick([longitude, 0, null, "", {}, false]);
+    return pick([
+      [`${name} without ${field}`, () => core[name]({ ...good, [field]: undefined }), ["INVALID_ARGUMENT"]],
+      [`${name} with a surplus value`, () => core[name](good, ...Array(used - 1).fill(undefined), surplus), ["INVALID_ARGUMENT"]],
+      [`points.map(${name})`, () => [good].map(core[name]), ["INVALID_ARGUMENT"]],
+      [`${name}, ${field} ${typeof bad}`, () => core[name]({ ...good, [field]: bad }), ["INVALID_NUMBER", "LATITUDE_OUT_OF_RANGE", "LONGITUDE_OUT_OF_RANGE"]],
+    ]);
+  }
+  const source = pick(["EPSG:4326", "EPSG:4979", "EPSG:4978", "EPSG:3857"]);
+  const { axes } = core.getCrs(source);
+  const good = core.transformPoint({ crs: "EPSG:4979", latitude, longitude, height: 100 }, source);
+  const target = source === "EPSG:4326" ? "EPSG:3857" : pick(["EPSG:4326", "EPSG:3857", source]);
+  const field = pick(axes);
+  const foreign = pick(Object.values(KINDS).flatMap((kind) => kind.axes).filter((axis) => !axes.includes(axis)));
+  const bad = pick(NOT_A_NUMBER);
+  return pick([
+    [`${source} without ${field}`, () => core.transformPoint({ ...good, [field]: undefined }, target), ["INVALID_ARGUMENT"]],
+    [`${source} with ${foreign}`, () => core.transformPoint({ ...good, [foreign]: pick([0, "", null]) }, target), ["INVALID_ARGUMENT"]],
+    [`${source}, ${field} ${typeof bad}`, () => core.transformPoint({ ...good, [field]: bad }, target), ["INVALID_NUMBER"]],
+    ["no point", () => core.transformPoint(pick([undefined, null, 39, "39", [latitude, longitude], () => good]), target), ["INVALID_ARGUMENT"]],
+    [`${source} to a value that is no code`, () => core.transformPoint(good, pick(NOT_A_NUMBER)), ["UNSUPPORTED_CRS"]],
+  ]);
+}
+
+const SHAPES = Math.ceil(COUNT / 10);
+for (let n = 0; n < SHAPES; n += 1) {
+  const [name, call, codes] = shape();
+  let result;
+  try {
+    result = `gave ${JSON.stringify(call())}`;
+  } catch (error) {
+    result = error instanceof core.ConvertToolsError ? error.code : `${error.name}: ${error.message}`;
+  }
+  if (!codes.includes(result)) failures.push(`${name}\n    ${result}, not ${codes.join(" or ")}`);
+}
+for (const value of [undefined, ...NOT_A_NUMBER]) {
+  if (core.isSupportedCrs(value) !== false) failures.push(`isSupportedCrs is true for a ${typeof value}`);
+}
 
 console.log(`seed ${SEED}, ${COUNT} calls`);
 for (const [operation] of Object.entries(OPERATIONS)) {
   console.log(`  ${operation.padEnd(9)} accepted ${String(accepted[operation] ?? 0).padStart(6)}  refused ${String(refused[operation] ?? 0).padStart(6)}`);
 }
 
+console.log(`  ${SHAPES} malformed objects, JavaScript only`);
 console.log(`  ${lastDigits} texts differ by one in the last digit, ${formattedDigits} formattedX/Y in their last digits`);
 if (lastDigits > Math.max(2, COUNT / 10000)) failures.push(`${lastDigits} texts differ in the last digit`);
 

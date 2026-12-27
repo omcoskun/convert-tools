@@ -1,7 +1,7 @@
 /**
  * Stable error codes, identical to the Java core's ErrorCode enum and to
  * contracts/error-codes.json.
- * @type {readonly string[]}
+ * @type {readonly import("./errors.js").ErrorCode[]}
  */
 export const ERROR_CODES = Object.freeze([
   "INVALID_ARGUMENT",
@@ -48,7 +48,7 @@ const KNOWN_CODES = new Set(ERROR_CODES);
  */
 export class ConvertToolsError extends Error {
   /**
-   * @param {string} code one of {@link ERROR_CODES}
+   * @param {import("./errors.js").ErrorCode} code one of {@link ERROR_CODES}
    * @param {string} message
    */
   constructor(code, message) {
@@ -57,7 +57,7 @@ export class ConvertToolsError extends Error {
     }
     super(message);
     this.name = "ConvertToolsError";
-    /** @type {string} */
+    /** @type {import("./errors.js").ErrorCode} */
     this.code = code;
   }
 }

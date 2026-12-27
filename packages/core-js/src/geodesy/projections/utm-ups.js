@@ -24,7 +24,14 @@ import {
   conformalTangent,
   inverseConformalTangent,
 } from "../core/ellipsoid.js";
-import { gridMetres, requireHemisphereFlag, requireOptions } from "../core/arguments.js";
+import {
+  gridMetres,
+  isNamedPoint,
+  namedPointValues,
+  requireHemisphereFlag,
+  requireNamedPoint,
+  requireOptions,
+} from "../core/arguments.js";
 import { validatePoint } from "../core/numbers.js";
 import { ConvertToolsError } from "../../errors.js";
 
@@ -366,12 +373,30 @@ export function upsInverse(north, easting, northing) {
 
 /**
  * Projects a point to UTM, or to UPS where UTM does not apply.
- * @param {number} latitude
- * @param {number} longitude
- * @returns {{zone: number, north: boolean, easting: number, northing: number}}
- *   zone 0 means UPS
+ *
+ * Call it with one object, utmUpsForward({ latitude, longitude }): its order
+ * cannot be mistaken. Only latitude and longitude are used: a point from
+ * fromUtmUps or fromMgrs is projected again, into its standard zone, and
+ * whole metres can come back a few nanometres off. The numbers it was entered
+ * with are in its `sourceGrid`.
+ * @param {number | import("../../types.js").GeoPoint} latitude degrees, or the
+ *   point
+ * @param {number} [longitude] degrees; not used with a point
+ * @returns {import("../../types.js").GridCoordinate} zone 0 means UPS
+ * @throws {import("../../errors.js").ConvertToolsError} LATITUDE_OUT_OF_RANGE,
+ *   LONGITUDE_OUT_OF_RANGE; for a point also INVALID_ARGUMENT and
+ *   INVALID_NUMBER (text)
  */
 export function utmUpsForward(latitude, longitude) {
+  if (isNamedPoint(latitude)) {
+    requireNamedPoint(latitude, arguments, 1);
+    const point = namedPointValues(latitude);
+    return project(point.latitude, point.longitude);
+  }
+  return project(latitude, longitude);
+}
+
+function project(latitude, longitude) {
   const zone = standardUtmZone(latitude, longitude);
   return zone === 0
     ? upsForward(latitude, longitude)

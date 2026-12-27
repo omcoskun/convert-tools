@@ -33,10 +33,6 @@ public final class Coordinates {
     private static final int GRID_METRE_DIGITS = 3;
     private static final double GARS_CELL_DEGREES = 1.0 / 12;
     private static final int GEOREF_PRECISION = 4;
-    // A grid point taken through latitude and longitude comes back within a
-    // few nanometres; 1 µm is the resolution GeographicLib's MGRS works at.
-    private static final double SOURCE_GRID_TOLERANCE_METRES = 1e-6;
-    private static final double UTM_FALSE_NORTHING = 10000000;
     private static final String LATITUDE_BANDS = "CDEFGHJKLMNPQRSTUVWX";
     // About 1.1 m: a coordinate written in whole metres can fall just outside
     // the band it was taken from. The limits of UTM itself, 80°S and 84°N, stay.
@@ -257,7 +253,7 @@ public final class Coordinates {
     ) {
         validateMgrsPrecision(mgrsPrecision);
         CoordinatePoint point = source.point();
-        GridCoordinate grid = gridOf(source);
+        GridCoordinate grid = Mgrs.gridOf(source);
         // The centre of a coarse square can lie beyond 80°S or 84°N, where UTM
         // ends: write its UPS coordinates, which fromUtmUps reads back.
         boolean beyondUtm = grid.zone() != 0
@@ -362,53 +358,6 @@ public final class Coordinates {
                 source.cellMetres(),
                 source.cellDegrees()
         );
-    }
-
-    // Northing counted from the equator, so that the equator is the same line
-    // as 0 m north and as 10 000 000 m south.
-    private static double signedNorthing(GridCoordinate grid) {
-        return grid.zone() != 0 && !grid.north()
-                ? grid.northing() - UTM_FALSE_NORTHING
-                : grid.northing();
-    }
-
-    /**
-     * The UTM/UPS coordinates of a point. Those it was entered with are used
-     * as they are, so whole metres stay whole instead of coming back a few
-     * nanometres short and losing an MGRS digit. The centre of an MGRS square
-     * keeps the zone of the code, even where the centre lies in the
-     * neighbouring zone (as GeoConvert does); entered UTM/UPS coordinates are
-     * kept when they are the point's coordinates in its standard zone.
-     */
-    private static GridCoordinate gridOf(CoordinateSource source) {
-        CoordinatePoint point = source.point();
-        GridCoordinate entered = source.sourceGrid();
-        if (entered == null) {
-            return UtmUps.forward(point.latitude(), point.longitude());
-        }
-        if (source.kind() == CoordinateSource.Kind.CELL) {
-            CoordinatePoint centre = UtmUps.inverse(
-                    entered.zone(),
-                    entered.north(),
-                    entered.easting(),
-                    entered.northing(),
-                    false
-            );
-            if (centre.latitude() == point.latitude()
-                    && centre.longitude() == point.longitude()) {
-                return entered;
-            }
-        }
-        GridCoordinate projected =
-                UtmUps.forward(point.latitude(), point.longitude());
-        return entered.zone() == projected.zone()
-                && (entered.zone() != 0 || entered.north() == projected.north())
-                && Math.abs(entered.easting() - projected.easting())
-                        <= SOURCE_GRID_TOLERANCE_METRES
-                && Math.abs(signedNorthing(entered) - signedNorthing(projected))
-                        <= SOURCE_GRID_TOLERANCE_METRES
-                ? entered
-                : projected;
     }
 
     private static void validateMgrsPrecision(int precision) {

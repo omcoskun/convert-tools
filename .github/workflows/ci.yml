@@ -91,10 +91,8 @@ jobs:
       - name: Build package
         run: mvn --batch-mode --file packages/core-java/pom.xml package
 
-      # javac --release 17 -Xlint:all -Werror, then ContractTest,
-      # CoordinateContractTest, EcefTest, ReferenceVectorTest, ErrorContractTest,
-      # InputRulesTest, NmeaContractTest, GeodesicLengthsTest, TriaxialGeodesicTest,
-      # HoldoutTest and EvidenceTest against contracts/test-vectors.
+      # javac --release 17 -Xlint:all -Werror, then the test classes listed in
+      # the script against contracts/test-vectors.
       - name: Contract checks
         run: sh packages/core-java/scripts/test.sh
 

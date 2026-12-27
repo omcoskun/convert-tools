@@ -25,6 +25,7 @@ import {
   WGS84,
   WGS84_DERIVED,
 } from "./core/ellipsoid.js";
+import { isNamedPoint, requireNamedPoint } from "./core/arguments.js";
 import { parseCoordinateNumber, parseMetres } from "./core/numbers.js";
 import { ConvertToolsError } from "../errors.js";
 
@@ -56,14 +57,30 @@ function hypot(x, y) {
  * Converts geodetic coordinates on the WGS 84 ellipsoid to ECEF Cartesian
  * coordinates in metres.
  *
- * @param {number | string} latitudeValue degrees, -90 … 90
- * @param {number | string} longitudeValue degrees, -180 … 180
- * @param {number | string} [heightValue=0] ellipsoidal height in metres
+ * Call it with one object, geodeticToEcef({ latitude, longitude, height }):
+ * its order cannot be mistaken. Without `height` the point is on the
+ * ellipsoid; other properties are ignored.
+ *
+ * @param {number | string | import("../types.js").GeoPointWithHeight} latitudeValue
+ *   degrees, -90 … 90, or the point
+ * @param {number | string} [longitudeValue] degrees, -180 … 180; not used with
+ *   a point
+ * @param {number | string} [heightValue=0] ellipsoidal height in metres; not
+ *   used with a point
  * @returns {import("../types.js").EcefCoordinate} x, y, z in metres
  * @throws {import("../errors.js").ConvertToolsError} INVALID_NUMBER,
- *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE, INVALID_ARGUMENT (point)
  */
 export function geodeticToEcef(latitudeValue, longitudeValue, heightValue = 0) {
+  if (isNamedPoint(latitudeValue)) {
+    requireNamedPoint(latitudeValue, arguments, 1);
+    const { latitude, longitude, height = 0 } = latitudeValue;
+    return toEcef(latitude, longitude, height);
+  }
+  return toEcef(latitudeValue, longitudeValue, heightValue);
+}
+
+function toEcef(latitudeValue, longitudeValue, heightValue) {
   const latitude = parseCoordinateNumber(latitudeValue, "Latitude");
   const longitude = parseCoordinateNumber(longitudeValue, "Longitude");
   const height = parseMetres(heightValue, "Height");

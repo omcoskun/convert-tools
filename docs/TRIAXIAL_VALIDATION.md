@@ -267,8 +267,8 @@ Tüm sayılar bu çalışmada çalıştırılan komutlardan; birim `b`.
 Bazı nokta çiftlerinde aynı uzunlukta birden çok en kısa jeodezik vardır;
 umbilik bir noktada da bir yönün iki azimut etiketi (α ve α + 180) bulunur.
 Kütüphane böyle durumlarda doğru bir cevap verir, ama GeographicLib'in
-(`Geod3Solve`) seçtiği cevabı her zaman vermez ve cevabın tek olmadığını
-söylemez. Aşağıdaki kurallar `Geod3Solve` 2.7'ye karşı CAYLEY, MILD ve EARTH3
+(`Geod3Solve`) seçtiği cevabı her zaman vermez; cevabın tek olmadığını
+`ambiguous` alanı bildirir (kuralı aşağıda). Aşağıdaki kurallar `Geod3Solve` 2.7'ye karşı CAYLEY, MILD ve EARTH3
 elipsoitlerinde 16 Kasım 2026'da ölçüldü ve her örnekle uyuştu (R0 hariç; R0
 17 Kasım 2026'da eklendi). R0 en iyi çözümü seçer; R1–R3 ondan sonra
 `solveTriaxialInverse` içinde, bu sırayla uygulanır;

@@ -399,6 +399,11 @@ public final class UtmUps {
         return new CoordinatePoint(latitude, longitude);
     }
 
+    /** As {@link #forward(double, double)}, with an order that is named. */
+    public static GridCoordinate forward(CoordinatePoint point) {
+        return forward(point.latitude(), point.longitude());
+    }
+
     public static GridCoordinate forward(double latitude, double longitude) {
         int zone = standardUtmZone(latitude, longitude);
         return zone == 0

@@ -119,15 +119,23 @@ hesaplar.
 | `angle-cases.csv` | 188 | Açı metni, eksen, beklenen derece veya hata kodu. Son sütun GeoConvert 2.7'nin sonucudur: `same`, `refused`, `n/a` (metin GeoConvert'e tek parça verilemez) ya da farklı okuduğu değer |
 | `input-cases.csv` | 28 | Kabul edilen UTM, bant harfli UTM, derece, MGRS, CRS ve uzunluk metinleri; beklenen değerler GeoConvert'ten veya tanımdan |
 | `error-cases.csv` | 133 | Reddedilen girdiler ve hata kodları |
+| `named-point-cases.csv` | 31 | `{ latitude, longitude }` nesnesinden MGRS, GARS ve GEOREF kodu. `first` beklenen koddur, `second` boştur. Beklenen değerler GeoConvert'ten ve GeographicLib 2.7'nin GARS ve GEOREF sınıflarındandır |
+| `crs-catalog.csv` | 126 | Desteklenen her CRS kodunun adı, türü, eksenleri (EPSG sırasında), birimi, datumu ve kullanım alanı |
 
 Hücrelerde virgül, denetim karakteri ve olağan dışı boşluk `\uXXXX` olarak
 yazılır. GeoConvert'in kabul edip bizim reddettiklerimiz bilinçlidir:
 yarım küre harfiyle birlikte işaret, toplam biçimi (`39+30`, `39–30`), `39°.5`, `NaN`, 180°'yi
 aşan boylam, görünmeyen karakterler (U+200B, U+2063, U+2064) ve `➕` `➖`. Bizim kabul edip onun reddettikleri: ondalık virgül ve `m` harfi.
 
+`crs-catalog.csv`, `node contracts/tools/build-crs-catalog.mjs` ile `projinfo`
+çıktısından (PROJ 9.9.0, EPSG v13.102) üretilir; `--check` dosyayı yalnız
+karşılaştırır. Alanlar EPSG'deki gibidir: EPSG:32629'un alanı −12,01° ile −6°
+boylamları ve 0° ile 84,01° enlemleri arasıdır, öteki UTM zonları tam derecelidir.
+
 `npm run test:parity` iki çekirdeği sabit tohumlu 40 000 rastgele ve bozuk
 girdiyle karşılaştırır; `-- --count N --seed S` ile büyütülür, `--geoconvert`
-aynı açıları GeoConvert'e de sorar.
+aynı açıları GeoConvert'e de sorar. Eksik, fazla veya yanlış türde alan taşıyan
+nesneler Java'da yazılamadığı için yalnız JavaScript'te denetlenir.
 
 ### Kapsanan kenar durumları
 
@@ -203,7 +211,7 @@ bir satır, sonuç doğru olsa bile testi düşürür.
   bölgesi yedeği yoktur. 500.000 satırlık `GeodTest` kümesinde en büyük ters mesafe farkı
   JavaScript ve Java'da 1.12e-8 m, ters azimutun uç noktayı kaydırdığı en büyük
   mesafe iki dilde 7.53e-8 m, doğrudan uç nokta farkı JavaScript'te 1.00e-8 m,
-  Java'da 1.95e-8 m ölçüldü (`docs/GEODESIC_VALIDATION.md`). 1e-7 m sınırı bu
+  Java'da 1.27e-8 m ölçüldü (`docs/GEODESIC_VALIDATION.md`, 27 Aralık 2026). 1e-7 m sınırı bu
   ölçülen değerlerin üstündedir ve yine de bir formül hatasını yakalar.
 - **Azimut ölçütü.** Azimut hatası derece olarak değil, jeodeziğin uç noktasını
   yana kaydırdığı mesafe olarak ölçülür: `|m12| × Δα` (m12 = indirgenmiş uzunluk,

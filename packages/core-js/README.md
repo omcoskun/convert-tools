@@ -103,6 +103,107 @@ Genel alt yollar:
 yalnız modül sözdizimi dönüştürülerek üretilir; BigInt ve diğer sözdizimi
 aşağı çevrilmez.
 
+## Adlı nokta
+
+`encodeMgrs(enlem, boylam)` önce enlemi, `encodeGars(boylam, enlem)` ve
+`encodeGeoref(boylam, enlem)` önce boylamı alır. Türkiye'de iki sayı yer
+değiştirse de geçerli bir koordinat çıkar ve hata oluşmaz. Sırayı düşünmemek
+için bu fonksiyonlara tek bir nesne verin:
+
+```js
+import {
+  encodeGars, encodeGeoref, encodeMgrs, fromUtmUps, geodeticToEcef, utmUpsForward,
+} from "@omcoskun/convert-tools/geodesy";
+
+const ankara = { latitude: 39.933365, longitude: 32.859742 };
+
+encodeMgrs(ankara);         // "36SVK8801520370"
+encodeMgrs(ankara, 3);      // "36SVK880203"; ikinci değer hassasiyettir
+encodeGars(ankara);         // "426LV22"
+encodeGeoref(ankara);       // "QJCK51585600"
+utmUpsForward(ankara);      // { zone: 36, north: true, easting: 488015.987…, northing: 4420370.843… }
+geodeticToEcef({ ...ankara, height: 938.25 });   // yükseklik yazılmazsa 0
+
+encodeMgrs(fromUtmUps(36, "N", 500000, 4420370));   // "36SWK0000020370"
+```
+
+Son satırdaki gibi `fromUtmUps`, `fromUtmBand` ve `fromMgrs` sonucunu olduğu gibi
+verin: kod girilen metrelerden yazılır. Yalnız enlem ve boylamı aktarılırsa son
+hane 1 m eksik çıkabilir (`36SWK0000020369`).
+
+`latitude` veya `longitude` eksikse ya da nesneden sonra fazladan değer varsa
+(`encodeGars(ankara, 32)`) sonuç `INVALID_ARGUMENT`'tır. Bu yüzden
+`noktalar.map(encodeGars)` yerine `noktalar.map((nokta) => encodeGars(nokta))`
+yazın.
+
+## Koordinat sistemleri arasında dönüşüm
+
+`transformPoint` koordinatları adlarıyla alır ve verir. Sonuç aynı biçimdedir,
+yeniden girdi olarak kullanılabilir:
+
+```js
+import { getCrs, isSupportedCrs, SUPPORTED_CRS_CODES, transformPoint } from "@omcoskun/convert-tools/geodesy";
+
+transformPoint({ crs: "EPSG:4326", latitude: 39.933365, longitude: 32.859742 }, "EPSG:32636");
+// { crs: "EPSG:32636", easting: 488015.98778223846, northing: 4420370.843637543 }
+
+transformPoint({ crs: "EPSG:4979", latitude: 39.933365, longitude: 32.859742, height: 938.25 }, "EPSG:4978");
+// { crs: "EPSG:4978", x: 4114477.257703843, y: 2657675.675788284, z: 4072917.295754749 }
+```
+
+| Tür (`kind`) | Kodlar | Alanlar |
+|---|---|---|
+| `geographic` | 4326 | `latitude`, `longitude` |
+| `geographic3D` | 4979 | `latitude`, `longitude`, `height` (elipsoit yüksekliği) |
+| `geocentric` | 4978 (ECEF) | `x`, `y`, `z` |
+| `projected` | 3857, 326xx, 327xx, 5041, 5042 | `easting`, `northing` |
+
+- Türün bütün alanları yazılmalıdır; başka türün alanı `INVALID_ARGUMENT` verir.
+  Örneğin EPSG:4326 noktasındaki `height` sessizce atılmaz.
+- Üç boyuttan iki boyuta geçerken yükseklik atılır. Nokta elipsoidin 100 km'den
+  fazla altındaysa `OUTSIDE_CRS_DOMAIN` verir: kilometre yazılmış ECEF değerleri
+  ve konumu olmayan alıcının `0, 0, 0`'ı böyledir. İki boyuttan üç boyuta geçiş
+  reddedilir, çünkü noktanın yüksekliği yoktur; 0 demek istiyorsanız EPSG:4979
+  ile `height: 0` yazın.
+- Eski `transformCrs(kaynak, hedef, x, y)` değişmedi. EPSG:4326 için x boylamdır;
+  EPSG:4978 ve EPSG:4979'u almaz.
+
+Desteklenen sistemlerin listesi ve EPSG'deki (v13.102) bilgileri:
+
+```js
+SUPPORTED_CRS_CODES.length;      // 126
+isSupportedCrs("EPSG:4230");     // false; hiçbir değerde hata fırlatmaz
+getCrs("EPSG:32636");
+// { code: "EPSG:32636", name: "WGS 84 / UTM zone 36N", kind: "projected",
+//   axes: ["easting", "northing"], unit: "metre",
+//   datum: "World Geodetic System 1984 ensemble",
+//   areaOfUse: { west: 30, south: 0, east: 36, north: 84 } }
+```
+
+`areaOfUse` EPSG'nin önerdiği alandır; dönüşümler kendi sınırlarını uygular.
+
+## TypeScript
+
+Tipler paketin içindedir, ek paket gerekmez. Birim kimlikleri ve hata kodları
+sabit listedir; yanlış yazılan kimlik derlemede yakalanır:
+
+```ts
+import { convertLength, inverseGeodesic, type GeoPoint } from "@omcoskun/convert-tools";
+
+convertLength("1", "metre", "foot");
+// @ts-expect-error: birimin adı "metre"
+convertLength("1", "meter", "foot");
+
+const ankara: GeoPoint = { latitude: 39.933365, longitude: 32.859742 };
+const line = inverseGeodesic(ankara, { latitude: 41.008238, longitude: 28.978359 });
+if (line.azimuthDefined) {
+  const bearing: number = line.initialBearingDegrees;   // aynı noktalarda null olurdu
+}
+```
+
+`/length`, `/units` ve `/geodesy` alt yollarının tipleri için `moduleResolution`
+ayarı `node16`, `nodenext` veya `bundler` olmalıdır.
+
 ## Çalışma ortamı
 
 - Node.js 20 veya üstü.
@@ -114,8 +215,9 @@ aşağı çevrilmez.
 
 ## Hatalar
 
-Geçersiz girdi her zaman hata fırlatır; `NaN`, sessizce kırpılmış değer veya
-yaklaşık sonuç döndürülmez. Tek hata tipi `ConvertToolsError`'dır:
+Geçersiz girdi `ConvertToolsError` fırlatır; yerine `NaN` ya da en yakın geçerli
+değer döndürülmez. Bilinen istisnalar (akıl dışı elipsoit eksenleri)
+[bilinen sınırlardadır](../../docs/KNOWN_LIMITATIONS.md#hata-kodu-yerine-başka-sonuç-veren-girdiler).
 
 ```js
 import { ConvertToolsError, decodeMgrs } from "@omcoskun/convert-tools/geodesy";
@@ -148,6 +250,23 @@ ESM ve CommonJS kopyaları aynı uygulamada birlikte yüklenirse iki ayrı
 | WGS 84 geodetik ↔ ECEF | CartConvert 2.7 | 7,5 nm (ileri/ters) |
 | Geodezik ters (mesafe) / doğrudan (konum) | GeodSolve 2.7, GeodTest 500.000 satır | 1,1e-8 m / 1,0e-8 m |
 | GARS, GEOREF (birebir metin) / hücre merkezi | GeographicLib | 0 / 1,4e-14° |
+
+Geodezik satırı dışındaki sayılar `contracts/test-vectors` satırlarında
+ölçülmüştür. Vektörlerin dışında, 28 Aralık 2026'da 1.2.0 koduyla (`be369a4`)
+kapalı formüllere ve GeographicLib 2.7'nin kesin Transverse Mercator'üne karşı
+ölçülen en büyük farklar:
+
+| Ne | Aralık | İleri | Ters |
+|---|---|---:|---:|
+| UTM | zonun tamamı ve komşu zona 3° taşma (14.507 nokta) | 6,5 nm | 6,4 nm |
+| ECEF | yükseklik −10 km … 2.000 km | 2,2 nm | 3,2 nm |
+| ECEF | 2.000 … 36.000 km | 8,5 nm | 12 nm (Java 14 nm) |
+| ECEF | 36.000 … 100.000 km | 24 nm | 33 nm |
+| EPSG:3857 | ±85,0511287798066° içi; ters fark yeryüzünde | 3,8 nm | 3,5 nm |
+| EPSG:3857 | tam sınır enlemi | 14 nm | — |
+
+Daha uzak noktalar, büyük basıklık ve kare çizgisindeki noktalar:
+[bilinen sınırlar](../../docs/KNOWN_LIMITATIONS.md).
 
 Transverse Mercator, Karney (2011) 6. derece Krüger serisidir. Ayrıntılar:
 `docs/UTM_MGRS_VALIDATION.md`, `docs/GEODESIC_VALIDATION.md`,
@@ -189,7 +308,7 @@ yedek çözücüler kaldırılmıştır; tek çözücü budur. Sonuç etiketleri
 | `inverseGeodesic().algorithm` | `"ellipsoidal"` |
 | `directGeodesic().algorithm` | `"karney-direct"` |
 | `iterations` | ters: Newton/bisection döngüsünün yaptığı boylam değerlendirmesi (kapalı form yollarında 0); doğrudan: 0 |
-| `arcDegrees`, `reducedLengthMetres`, `geodesicScale12`, `geodesicScale21`, `areaSquareMetres` | ters ve doğrudan sonuçta a12 (°), m12 (m), M12, M21 ve S12 (m², geodezik ile ekvator arasındaki alan, GeographicLib tanımı); çakışık noktada ve sıfır mesafede 0, 0, 1, 1, 0; tam antipotta kuzey kutbu rotasının değerleri (a12 = 180, S12 = c²π). `sampleGeodesicPath` ve `measurePolyline` segmentleri aynı alanları taşır |
+| `arcDegrees`, `reducedLengthMetres`, `geodesicScale12`, `geodesicScale21`, `areaSquareMetres` | ters ve doğrudan sonuçta a12 (°), m12 (m), M12, M21 ve S12 (m², geodezik ile ekvator arasındaki alan, GeographicLib tanımı); çakışık noktada ve sıfır mesafede 0, 0, 1, 1, 0; tam antipotta kuzey kutbu rotasının değerleri (a12 = 180, S12 = c²π). `sampleGeodesicPath` ve `measureGeodesicPolyline` segmentleri aynı alanları taşır |
 | `bearingUncertaintyDegrees`, `areaUncertaintySquareMetres` | yalnız ters sonuçta (rota segmentleri dahil): azimutların ve S12'nin kesin değerden en fazla ne kadar uzak olabileceği, `max(1e-11°, 1e-7 m / \|m12\|)` (en çok 180°) ve `rad(azimut belirsizliği) · min(2 c², s12² / 2) + 1e-14 c²` (iki geodezik arasında kalan alan). Neredeyse antipodal noktalarda büyür; gösterimde anlamlı basamağı seçmek içindir. Azimut tanımsızken `null` |
 
 `ambiguous`, `lat1 + lat2 == 0` tam olarak sağlandığında ve şu koşullardan
@@ -325,4 +444,6 @@ npm run build            # dist/cjs
 npm run test:pack        # npm pack + boş projede import/require denemesi
 ```
 
-Değişiklikler: `CHANGELOG.md`.
+Değişiklikler: `CHANGELOG.md`. GeographicLib'den port edilen kodun listesi, MIT
+lisans metni ve EPSG veri seti kaynağı: `THIRD_PARTY_NOTICES.md` (paketin
+içindedir).

@@ -28,6 +28,8 @@ export {
 } from "./coordinates.js";
 export { WGS84 } from "./core/ellipsoid.js";
 export { ecefToGeodetic, geodeticToEcef } from "./ecef.js";
+export { SUPPORTED_CRS_CODES, getCrs, isSupportedCrs } from "./projections/crs-catalog.js";
+export { transformPoint } from "./transform-point.js";
 export {
   directGeodesic,
   inverseGeodesic,

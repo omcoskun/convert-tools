@@ -1,3 +1,4 @@
+import { isNamedPoint, requireNamedPoint } from "../core/arguments.js";
 import { pointFromValues, validatePoint } from "../core/numbers.js";
 import { ConvertToolsError } from "../../errors.js";
 import { compactCode } from "../../text.js";
@@ -8,15 +9,23 @@ const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
  * Encodes a point as a 5-minute GARS cell (7 characters, e.g. "574JK19").
  * Follows GeographicLib's GARS::Forward: longitude +180° wraps to band 001
  * and latitude +90° belongs to the northernmost cell.
- * @param {number|string} longitudeValue degrees
- * @param {number|string} latitudeValue degrees
+ *
+ * Call it with one object, encodeGars({ latitude, longitude }): its order
+ * cannot be mistaken. The two numbers of the older form are longitude first,
+ * unlike those of encodeMgrs.
+ * @param {number | string | import("../../types.js").GeoPoint} longitudeValue
+ *   degrees, or the point; its other properties are ignored
+ * @param {number | string} [latitudeValue] degrees; not used with a point
  * @returns {string}
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_NUMBER,
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE, INVALID_ARGUMENT (point)
  */
 export function encodeGars(longitudeValue, latitudeValue) {
-  const { latitude, longitude: rawLongitude } = pointFromValues(
-    latitudeValue,
-    longitudeValue,
-  );
+  const named = isNamedPoint(longitudeValue);
+  if (named) requireNamedPoint(longitudeValue, arguments, 1);
+  const { latitude, longitude: rawLongitude } = named
+    ? pointFromValues(longitudeValue.latitude, longitudeValue.longitude)
+    : pointFromValues(latitudeValue, longitudeValue);
   const longitude = rawLongitude === 180 ? -180 : rawLongitude;
   const clampedLatitude =
     latitude === 90 ? latitude * (1 - Number.EPSILON / 2) : latitude;
@@ -41,7 +50,7 @@ export function encodeGars(longitudeValue, latitudeValue) {
 /**
  * Decodes a 5-, 6- or 7-character GARS code to the centre of its cell.
  * @param {string} value
- * @returns {import("../../types.js").AngularCell}
+ * @returns {import("../../types.js").GarsCell}
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_GARS
  */
 export function decodeGars(value) {

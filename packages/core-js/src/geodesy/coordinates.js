@@ -20,6 +20,7 @@ import {
   encodeMgrs,
   encodeMgrsFromUtmUps,
   formatMgrs,
+  gridOf,
 } from "./grids/mgrs.js";
 import {
   fixed,
@@ -39,10 +40,6 @@ const DDM_MINUTE_DIGITS = 7;
 const GRID_METRE_DIGITS = 3;
 const GARS_CELL_DEGREES = 1 / 12;
 const GEOREF_PRECISION = 4;
-// A grid point taken through latitude and longitude comes back within a few
-// nanometres; 1 µm is the resolution GeographicLib's MGRS works at.
-const SOURCE_GRID_TOLERANCE_METRES = 1e-6;
-const UTM_FALSE_NORTHING = 10000000;
 const LATITUDE_BANDS = "CDEFGHJKLMNPQRSTUVWX";
 // About 1.1 m: a coordinate written in whole metres can fall just outside the
 // band it was taken from. The limits of UTM itself, 80°S and 84°N, stay.
@@ -52,53 +49,6 @@ const MIN_METRES_PER_DEGREE = 110574;
 
 function pointSource(point) {
   return { ...point, sourceKind: "point" };
-}
-
-// Northing counted from the equator, so that the equator is the same line as
-// 0 m north and as 10 000 000 m south.
-function signedNorthing(grid) {
-  return grid.zone !== 0 && !grid.north ? grid.northing - UTM_FALSE_NORTHING : grid.northing;
-}
-
-/**
- * The UTM/UPS coordinates of a point. Those it was entered with are used as
- * they are, so whole metres stay whole instead of coming back a few
- * nanometres short and losing an MGRS digit:
- * - the centre of an MGRS square keeps the zone of the code, even where the
- *   centre lies in the neighbouring zone (as GeoConvert does);
- * - entered UTM/UPS coordinates are kept when they are the point's coordinates
- *   in its standard zone.
- * A point whose latitude or longitude was changed afterwards is projected.
- */
-function gridOf(point, latitude, longitude) {
-  const entered = point.sourceGrid;
-  if (entered == null) return utmUpsForward(latitude, longitude);
-  if (
-    !Number.isInteger(entered.zone) ||
-    typeof entered.north !== "boolean" ||
-    !Number.isFinite(entered.easting) ||
-    !Number.isFinite(entered.northing)
-  ) {
-    // Numbers that became text on the way would lose the last MGRS digit.
-    throw new ConvertToolsError("INVALID_ARGUMENT", "sourceGrid must have a whole zone, a boolean north and numeric metres.");
-  }
-  if (point.sourceKind === "cell") {
-    const centre = utmUpsInverse(
-      entered.zone,
-      entered.north,
-      entered.easting,
-      entered.northing,
-      { latitudeLimit: false },
-    );
-    if (centre.latitude === latitude && centre.longitude === longitude) return entered;
-  }
-  const projected = utmUpsForward(latitude, longitude);
-  return entered.zone === projected.zone &&
-    (entered.zone !== 0 || entered.north === projected.north) &&
-    Math.abs(entered.easting - projected.easting) <= SOURCE_GRID_TOLERANCE_METRES &&
-    Math.abs(signedNorthing(entered) - signedNorthing(projected)) <= SOURCE_GRID_TOLERANCE_METRES
-    ? entered
-    : projected;
 }
 
 function mgrsPrecisionOf(value) {
@@ -132,7 +82,7 @@ function gridPointSource(zone, north, easting, northing) {
 /**
  * @param {number | string} latitude
  * @param {number | string} longitude
- * @returns {import("../types.js").CoordinateSource}
+ * @returns {import("../types.js").PointSource}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_NUMBER,
  *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
  */
@@ -146,9 +96,9 @@ export function fromDecimalDegrees(latitude, longitude) {
  * `39'` is 39 minutes. Numbers without marks are degrees, minutes, seconds in
  * that order. A sign and a hemisphere letter together are refused, except a
  * plus with N or E.
- * @param {string} latitude
- * @param {string} longitude
- * @returns {import("../types.js").CoordinateSource}
+ * @param {string | number} latitude a number is decimal degrees
+ * @param {string | number} longitude
+ * @returns {import("../types.js").PointSource}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ANGLE,
  *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
  */
@@ -158,9 +108,11 @@ export function fromDms(latitude, longitude) {
 
 /**
  * Parses degree-decimal-minute text; same rules as {@link fromDms}.
- * @param {string} latitude
- * @param {string} longitude
- * @returns {import("../types.js").CoordinateSource}
+ * @param {string | number} latitude a number is decimal degrees
+ * @param {string | number} longitude
+ * @returns {import("../types.js").PointSource}
+ * @throws {import("../errors.js").ConvertToolsError} INVALID_ANGLE,
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
  */
 export function fromDdm(latitude, longitude) {
   return pointSource(parseCoordinatePair(latitude, longitude));
@@ -170,7 +122,7 @@ export function fromDdm(latitude, longitude) {
  * Parses NMEA 0183 position fields, e.g. fromNmea(`3956.0019N`, `03251.5845E`).
  * @param {string} latitude `ddmm.mmmm` + N/S
  * @param {string} longitude `dddmm.mmmm` + E/W
- * @returns {import("../types.js").CoordinateSource}
+ * @returns {import("../types.js").PointSource}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ANGLE,
  *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
  */
@@ -186,7 +138,7 @@ export function fromNmea(latitude, longitude) {
  * along in `sourceGrid`, so {@link coordinateResults} writes the same digits
  * and zone again at any precision.
  * @param {string} value
- * @returns {import("../types.js").CoordinateSource}
+ * @returns {import("../types.js").MgrsSource}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_MGRS,
  *   MGRS_SQUARE_NOT_IN_BAND, GRID_COORDINATE_OUT_OF_RANGE
  */
@@ -215,7 +167,7 @@ export function fromMgrs(value) {
  * @param {string | number} eastingValue metres; "500,000" is refused, because
  *   the comma can be a decimal or a thousands separator
  * @param {string | number} northingValue metres
- * @returns {import("../types.js").CoordinateSource} with the coordinates
+ * @returns {import("../types.js").GridPointSource} with the coordinates
  *   given in `sourceGrid`, which {@link coordinateResults} writes back as
  *   they are
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ZONE,
@@ -246,7 +198,7 @@ export function fromUtmUps(zoneValue, hemisphereValue, eastingValue, northingVal
  * @param {string} bandValue C … X without I and O
  * @param {string | number} eastingValue metres
  * @param {string | number} northingValue metres
- * @returns {import("../types.js").CoordinateSource} as {@link fromUtmUps}
+ * @returns {import("../types.js").GridPointSource} as {@link fromUtmUps}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ZONE,
  *   INVALID_BAND, INVALID_NUMBER, GRID_COORDINATE_OUT_OF_RANGE
  */
@@ -277,7 +229,7 @@ export function fromUtmBand(zoneValue, bandValue, eastingValue, northingValue) {
 /**
  * Decodes GARS to the centre of its cell.
  * @param {string} value
- * @returns {import("../types.js").CoordinateSource}
+ * @returns {import("../types.js").GarsSource}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_GARS
  */
 export function fromGars(value) {
@@ -293,7 +245,7 @@ export function fromGars(value) {
 /**
  * Decodes GEOREF to the centre of its cell.
  * @param {string} value
- * @returns {import("../types.js").CoordinateSource}
+ * @returns {import("../types.js").GeorefSource}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_GEOREF
  */
 export function fromGeoref(value) {
@@ -315,13 +267,12 @@ export function fromGeoref(value) {
  * beyond 80°S or 84°N). When the point stands for a cell larger than
  * the MGRS square written, `mgrsFinerThanSource` is true: the extra digits are
  * those of the cell's centre, not a more accurate position.
- * @param {import("../types.js").GeoPoint & { sourceKind?: string,
- *   sourceCellMetres?: number, sourceCellDegrees?: number,
- *   sourceGrid?: import("../types.js").GridCoordinate }} point
+ * @param {import("../types.js").CoordinateInput} point
  * @param {number | string} [mgrsPrecision=5] 0 … 5. Call it with one point at
  *   a time: points.map(coordinateResults) would pass the index here.
- * @returns {object} `dd`, `dms`, `ddm`, `mgrs`, `utmUps`, `gars`,
- *   `georef` strings and a `resolution` entry per format
+ * @returns {import("../types.js").CoordinateResults} `dd`, `dms`, `ddm`,
+ *   `mgrs`, `utmUps`, `gars`, `georef` strings and a `resolution` entry per
+ *   format
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ARGUMENT,
  *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE,
  *   INVALID_PRECISION, INVALID_ZONE and GRID_COORDINATE_OUT_OF_RANGE (sourceGrid)
