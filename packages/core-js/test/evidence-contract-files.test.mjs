@@ -39,7 +39,7 @@ test("the hold-out checks are switched on", () => {
 const STRICT = 1e-8; // metres; also for any file not listed here
 const timesB = (factor) => (row) => factor * Number(row.b);
 const CAPS = {
-  // Web Mercator is computed by another formula in the reference (15 nm).
+  // Web Mercator is computed by another formula in the reference (4 nm).
   "coordinate-projections.csv": () => STRICT,
   "geodesic-direct-ellipsoids.csv": () => 1e-7,
   "geodesic-direct.csv": () => 1e-7,

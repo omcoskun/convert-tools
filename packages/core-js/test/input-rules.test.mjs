@@ -90,6 +90,7 @@ test("an MGRS square keeps its digits and zone at every precision (GeoConvert)",
   const rows = readVectors("mgrs-cell.csv", ["source", "p0", "p1", "p2", "p3", "p4", "p5", "utm_ups"]);
   assert.ok(rows.length > 1800);
   const failures = [];
+  const beyondUtm = [];
   for (const row of rows) {
     const source = fromMgrs(row.source);
     for (let precision = 0; precision <= 5; precision += 1) {
@@ -101,9 +102,19 @@ test("an MGRS square keeps its digits and zone at every precision (GeoConvert)",
     const letter = zone.slice(-1).toUpperCase();
     const prefix = zone.length === 1 ? `UPS ${letter}` : `${Number(zone.slice(0, -1))}${letter}`;
     const { utmUps } = coordinateResults(source);
-    if (utmUps !== `${prefix}  ${easting} E  ${northing} N`) failures.push(`${row.source}: ${utmUps}`);
+    // GeoConvert keeps the zone of a square whose centre lies beyond 80°S or
+    // 84°N; UTM ends there, and fromUtmUps would refuse its own library's text.
+    if (zone.length > 1 && (source.latitude < -80 || source.latitude >= 84)) {
+      beyondUtm.push(row.source);
+      if (!utmUps.startsWith("UPS ")) failures.push(`${row.source}: ${utmUps}`);
+    } else if (utmUps !== `${prefix}  ${easting} E  ${northing} N`) failures.push(`${row.source}: ${utmUps}`);
+    const [, written, hemisphere, x, y] = /^(UPS |\d+)([NS]) {2}(\S+) E {2}(\S+) N$/.exec(utmUps);
+    const back = fromUtmUps(written === "UPS " ? 0 : written, hemisphere, x, y);
+    const [a, b] = [source, back].map((point) => geodesy.geodeticToEcef(point.latitude, point.longitude, 0));
+    if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 1e-3) failures.push(`${row.source}: ${utmUps} is read as another place`);
   }
   assert.deepEqual(failures.slice(0, 10), []);
+  assert.deepEqual(beyondUtm, ["36XVV99", "45CVM41"]);
 });
 
 test("a changed point no longer uses the grid coordinates of its MGRS square", () => {
@@ -220,6 +231,18 @@ test("a wrong type is never read as a number, a flag or a text", () => {
     assert.equal(codeOf(() => fromDms(value, "32E")).code, "INVALID_ANGLE");
     assert.equal(codeOf(() => normalizeEpsg(value)).code, "UNSUPPORTED_CRS");
   }
+  // "500,000" is 500 m or 500 km: every metre field refuses it.
+  const place = { latitude: 39.9, longitude: 32.8 };
+  const axes = { ellipsoid: { a: 3, b: 2, c: 1 } };
+  for (const metres of ["500,000", "1,500", "4,114,496"]) {
+    assert.equal(codeOf(() => geodesy.directGeodesic(place, 90, metres)).code, "INVALID_NUMBER", metres);
+    assert.equal(codeOf(() => geodesy.directTriaxialGeodesic({ beta: 1, omega: 2 }, 90, metres, axes)).code, "INVALID_NUMBER", metres);
+    for (const axis of ["x", "y", "z"]) {
+      assert.equal(codeOf(() => geodesy.cartesianToTriaxial({ x: 1, y: 1, z: 1, [axis]: metres }, axes)).code, "INVALID_NUMBER", `${axis} ${metres}`);
+    }
+  }
+  assert.ok(geodesy.directGeodesic(place, 90, "500,5").longitude > 32.8);
+  assert.equal(codeOf(() => geodesy.triaxialToCartesian({ beta: 1, omega: 2 }, { ...axes, elipsoid: 1 })).code, "INVALID_ARGUMENT");
   for (const options of [null, 5, "x", true, ["latitudeLimit"], { latitudelimit: false }, { latitudeLimit: "false" }, { latitudeLimit: 0 }]) {
     assert.equal(codeOf(() => utmUpsInverse(36, true, 5e5, 4e6, options)).code, "INVALID_ARGUMENT", JSON.stringify(options));
   }

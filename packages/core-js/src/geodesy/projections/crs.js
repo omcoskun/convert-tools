@@ -117,7 +117,7 @@ export function normalizeEpsg(value) {
  * @param {string | number} yValue
  * @returns {import("../../types.js").CrsTransformResult}
  * @throws {import("../../errors.js").ConvertToolsError} UNSUPPORTED_CRS,
- *   INVALID_NUMBER, OUTSIDE_CRS_DOMAIN, OUTSIDE_UTM_DOMAIN,
+ *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE, OUTSIDE_CRS_DOMAIN, OUTSIDE_UTM_DOMAIN,
  *   OUTSIDE_UPS_DOMAIN, GRID_COORDINATE_OUT_OF_RANGE
  */
 export function transformCrs(sourceValue, targetValue, xValue, yValue) {

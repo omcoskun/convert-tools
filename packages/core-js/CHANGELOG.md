@@ -16,26 +16,34 @@ sessizce yanlış okunuyordu.
   izdüşürülüyordu; 10 m'lik bir kare 1 m hassasiyetle yazıldığında 10 000
   karenin 6 641'inde (JavaScript) ve 6 613'ünde (Java) son hane 1 m
   düşüyordu. Merkezi komşu zona taşan kareler artık kodun zonunu korur. Aynı
-  kural GeoConvert'indir.
+  kural GeoConvert'indir. Bunun için `fromMgrs` sonucunda da `sourceGrid`
+  bulunur (Java `CoordinateSource`'un beşinci bileşeni artık dolu): nesneyi
+  bütünüyle karşılaştıran testler etkilenir.
 - **Açı metni.** İşareti olan sayı, sırasına değil işaretine göre okunur:
   `39°30"` artık 39°00'30" (önceden 39°30'), `39'` artık 0°39' (önceden
   39°). Tanınmayan karakter, yarım küre harfiyle birlikte eksi, tekrar eden
   veya ters sıralı birim ve birimi belirsiz `39°.5` `INVALID_ANGLE` verir.
-  Yaygın tipografik işaretler (`”`, `´`, `−` …) artık kabul
-  edilir.
+  Önceden doğru okunan şu yazımlar da artık reddedilir: harf derece ile dakika
+  arasında (`39N56`), S veya W ile artı (`+33 S`), sonda kalan iki nokta
+  (`39:56:01:`), doğu anlamında `D` (`32°51'35" D`; `D` derece işaretidir).
+  Yaygın tipografik işaretler (`”`, `´`, `−` …) artık kabul edilir.
+- **Java'da boşluk.** Java ayrıştırıcıları JavaScript'le aynı kuralı kullanır:
+  bölünmez boşluk ve öbür Unicode boşlukları kabul edilir (önceden hata),
+  baştaki ve sondaki denetim karakterleri kabul edilmez (önceden atılırdı).
 - **MGRS ve GEOREF'te eşit olmayan basamak grupları** reddedilir.
   `36S VK 88015 370` önceden boşluk atılıp ikiye bölünerek 53 km ötedeki kare
   olarak okunuyordu. Bölünmüş zon (`3 6SVK8800`) da reddedilir; `6SVK8800`
   kendi başına geçerlidir. Java `Mgrs.format` böyle kodun boşluklarını korur.
-- **Metre alanlarında `500,000`** (`fromUtmUps`, ECEF, metre birimli CRS)
+- **Metre alanlarında `500,000`** (`fromUtmUps`, ECEF, metre birimli CRS,
+  `directGeodesic` ve `directTriaxialGeodesic` mesafesi, `cartesianToTriaxial`)
   `INVALID_NUMBER` verir; önceden 500 m okunuyordu.
 - **JavaScript türleri.** `null`, `""`, `[]`, `true` ve benzerleri artık 0 veya
   1 sayılmaz. `utmUpsInverse` ve `encodeMgrsFromUtmUps` için `north`
   `boolean` olmalıdır; `"S"` metni önceden kuzey sayılıyordu.
   `decodeMgrs(kod, center)` `boolean` olmayan `center` değerini reddeder
   (`codes.map(decodeMgrs)` ilk kodu merkez yerine köşeye çözüyordu).
-- **Birim dönüşümünde boşluk** yalnız üçlü gruplar arasında kabul edilir;
-  `39 32` önceden 3932 okunuyordu.
+- **Birim dönüşümünde boşluk** yalnız üçlü gruplar arasında kabul edilir
+  (`1 852 000`, `1.609 344`); `39 32` önceden 3932 okunuyordu.
 - **Ekvator.** `fromUtmUps(36, "S", x, 10000000)` güney ızgarasında kalır
   (`36 M …`, `36S`); önceden kuzeye geçiyordu.
 - **EPSG:3857.** İleri dönüşüm `a·asinh(tan φ)` ile hesaplanır: ekvatorda tam
@@ -55,8 +63,8 @@ sessizce yanlış okunuyordu.
   meridyeninde kalır; önceden boylam son basamakta kayıyor, zon sınırında UTM
   zonu, MGRS karesi ve D/B harfi değişebiliyordu.
 - **Geodezik seçenekleri (JavaScript).** `options` düz nesne olmalı ve yalnız
-  bilinen adları içermelidir; yanlış yazılan ad önceden yok sayılıyordu.
-  `utmUpsInverse` için de geçerlidir. Elipsoidin `a`, `f`, `b` değerleri `number`
+  bilinen adları içermelidir; yanlış yazılan ad önceden yok sayılıyordu. Üç
+  eksenli işlevler ve `utmUpsInverse` için de geçerlidir. Elipsoidin `a`, `f`, `b` değerleri `number`
   olmalıdır; `null` veya `""` artık küre anlamına gelmez.
 - **Elipsoit (iki dil).** `b`, `a(1 − f)` değerinden 1,6e-7·a'dan (Dünya'da
   yaklaşık 1 m) fazla ayrılıyorsa `INVALID_ARGUMENT` verir.
@@ -75,7 +83,9 @@ sessizce yanlış okunuyordu.
 - **Uzun (prolate) elipsoitte `NaN`.** Boylamları 180° ayrı, enlemleri son
   basamak farkıyla karşılıklı noktalarda mesafe artık `NaN` değildir.
 - **Ham `TypeError` yerine hata kodu.** Sayıları metne dönmüş `sourceGrid` ve
-  `getUnit`'e verilen kategori adı `INVALID_ARGUMENT` verir.
+  `getUnit`'e verilen kategori adı `INVALID_ARGUMENT` verir. Yüksekliği
+  taşan girdide JavaScript `ecefToGeodetic` `Infinity` yerine, Java'daki gibi
+  `INVALID_NUMBER` verir.
 
 ### Bilinen hata (1.1.0)
 
@@ -92,7 +102,7 @@ sessizce yanlış okunuyordu.
 - `contracts/angle-cases.csv`, `input-cases.csv`, `test-vectors/mgrs-cell.csv`
   ve genişletilen `error-cases.csv`: iki çekirdek aynı satırları okur.
 - Vektör dosyalarının SHA-256 özeti ve satır sayısı iki dilde denetlenir;
-  UTM/UPS, MGRS, EPSG ve ECEF toleransı 1 µm yerine 10 nm'dir. Olası 192 772
+  UTM/UPS, MGRS ve EPSG toleransı 1 µm yerine 10 nm'dir. Olası 192 772
   MGRS 100 km karesinin tamamı ve tam yarımda kalan DMS/DDM değerleri sınanır.
 - GitHub sürümlerine `SHA256SUMS` dosyası eklenir; paket Node 20'de de denenir.
 - Java `GeodesicPath`, JavaScript'teki gibi azimut ve alan belirsizliğini de

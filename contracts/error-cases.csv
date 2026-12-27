@@ -129,4 +129,6 @@ mgrs-split-zone,mgrs,3 6SVK8800,,,,INVALID_MGRS
 mgrs-split-zone-spaced,mgrs,3 6S VK 88 00,,,,INVALID_MGRS
 mgrs-ups-uneven-groups,mgrs,YZG 1 234,,,,INVALID_MGRS
 georef-uneven-groups,georef,NJJK 595 6,,,,INVALID_GEOREF
-length-grouped-decimals,length,3.141 592,metre,metre,,INVALID_NUMBER
+length-short-decimal-group,length,1.5 2,metre,metre,,INVALID_NUMBER
+length-long-decimal-group,length,3.141 5926,metre,metre,,INVALID_NUMBER
+length-loose-decimal-groups,length,3.14 159,metre,metre,,INVALID_NUMBER

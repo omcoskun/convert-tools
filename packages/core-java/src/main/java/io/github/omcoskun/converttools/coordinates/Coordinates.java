@@ -258,9 +258,16 @@ public final class Coordinates {
         validateMgrsPrecision(mgrsPrecision);
         CoordinatePoint point = source.point();
         GridCoordinate grid = gridOf(source);
-        String gridPrefix = grid.zone() == 0
-                ? "UPS " + (grid.north() ? "N" : "S")
-                : grid.zone() + (grid.north() ? "N" : "S");
+        // The centre of a coarse square can lie beyond 80°S or 84°N, where UTM
+        // ends: write its UPS coordinates, which fromUtmUps reads back.
+        boolean beyondUtm = grid.zone() != 0
+                && !(point.latitude() >= -80 && point.latitude() < 84);
+        GridCoordinate written = beyondUtm
+                ? UtmUps.forward(point.latitude(), point.longitude())
+                : grid;
+        String gridPrefix = written.zone() == 0
+                ? "UPS " + (written.north() ? "N" : "S")
+                : written.zone() + (written.north() ? "N" : "S");
 
         double ddStepDegrees = Math.pow(10, -DD_DIGITS);
         double dmsStepDegrees =
@@ -339,12 +346,12 @@ public final class Coordinates {
                 gridPrefix
                         + "  "
                         + CoordinateMath.fixed(
-                                grid.easting(),
+                                written.easting(),
                                 GRID_METRE_DIGITS
                         )
                         + " E  "
                         + CoordinateMath.fixed(
-                                grid.northing(),
+                                written.northing(),
                                 GRID_METRE_DIGITS
                         )
                         + " N",

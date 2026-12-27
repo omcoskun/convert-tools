@@ -371,7 +371,9 @@ aynı karar (`rows judged differently in the two languages: 0`) ve aynı
 başlangıç azimutu (1e-6°'den fazla farklı satır yok). Java 500.000 satırı
 153 s'de çözdü. "Alternatif", çözücünün `ambiguous` bildirdiği, veri setinden
 farklı ama aynı uzunlukta ve 2. noktada biten bir hat verdiği satırdır (β = 0
-elipsinde 214, genel blokta 487). 19 Kasım'daki yeniden koşu (bağıl adım
+elipsinde 214, genel blokta 487). 27 Aralık 2026'da, odak ve cut locus
+düzeltmelerinden sonra tam set yeniden koşuldu: iki dilde 0 başarısız satır, 701
+alternatif, ters mesafe 1,87e-14, konum 1,88e-14, M21 6,39e-14. 19 Kasım'daki yeniden koşu (bağıl adım
 ölçütü ve sınırlardan sonra) "Sınırlar" bölümündedir.
 
 İlk koşuda iki dilde de 2 satır kaldı (497448 ve 497603, `|Δα1|·|m12|`

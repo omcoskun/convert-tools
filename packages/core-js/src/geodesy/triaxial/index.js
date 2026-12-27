@@ -7,7 +7,8 @@
  * @module
  */
 import { ConvertToolsError } from "../../errors.js";
-import { parseCoordinateNumber } from "../core/numbers.js";
+import { requireOptions } from "../core/arguments.js";
+import { parseCoordinateNumber, parseMetres } from "../core/numbers.js";
 import { angle, cartToEllip, createTriaxialModel, degreesOf, ellipToCart } from "./ellipsoid3.js";
 import { MAX_AXIS_RATIO, maxDirectDistance, solveTriaxialDirect, solveTriaxialInverse } from "./geodesic3.js";
 
@@ -15,6 +16,7 @@ function readModel(options) {
   if (!options || typeof options !== "object") {
     throw new ConvertToolsError("INVALID_ARGUMENT", "options.ellipsoid { a, b, c } is required.");
   }
+  requireOptions(options, ["ellipsoid"]);
   return createTriaxialModel(options.ellipsoid);
 }
 
@@ -76,9 +78,9 @@ export function cartesianToTriaxial(pointValue, options) {
   if (!pointValue || typeof pointValue !== "object" || Array.isArray(pointValue)) {
     throw new ConvertToolsError("INVALID_ARGUMENT", "point must be an { x, y, z } object.");
   }
-  const x = parseCoordinateNumber(pointValue.x, "point.x");
-  const y = parseCoordinateNumber(pointValue.y, "point.y");
-  const z = parseCoordinateNumber(pointValue.z, "point.z");
+  const x = parseMetres(pointValue.x, "point.x");
+  const y = parseMetres(pointValue.y, "point.y");
+  const z = parseMetres(pointValue.z, "point.z");
   const scale = Math.hypot(x / model.a, y / model.b, z / model.c);
   if (!(scale > 0) || !Number.isFinite(scale)) {
     throw new ConvertToolsError("INVALID_ARGUMENT", "point must not be the centre of the ellipsoid.");
@@ -141,7 +143,7 @@ export function directTriaxialGeodesic(startValue, azimuthDegreesValue, distance
   checkGeodesicShape(model);
   const start = readPoint(startValue, "start");
   const azimuth = parseCoordinateNumber(azimuthDegreesValue, "azimuthDegrees");
-  const distance = parseCoordinateNumber(distanceValue, "distance");
+  const distance = parseMetres(distanceValue, "distance");
   if (distance < 0) {
     throw new ConvertToolsError("INVALID_ARGUMENT", "distance must not be negative.");
   }

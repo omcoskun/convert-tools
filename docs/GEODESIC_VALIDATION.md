@@ -13,7 +13,10 @@ hiçbir değer tahmin edilmemiş veya başka bir kaynaktan aktarılmamıştır.
 
 Her iki çekirdek de Charles Karney'nin "Algorithms for geodesics" (Journal of
 Geodesy 87:43–55, 2013) makalesindeki algoritmayı uygular. Yöntem, GeographicLib
-2.7'nin `Geodesic` ve `GeodesicLine` sınıflarının altıncı derece seri açılımıdır:
+2.7'nin `Geodesic` ve `GeodesicLine` sınıflarının altıncı derece seri açılımıdır.
+Ters çözümün toleransları ve adım sınırları GeographicLib 2.8'dendir (27 Aralık
+2026): 2.7, ekvatora nanometreler uzaklıktaki neredeyse karşılıklı noktalarda
+0,2 mm'ye kadar yanılır.
 
 - **Ters çözüm (inverse).** Başlangıç azimutu için `InverseStart` tahmini, ardından
   boylam farkı üzerinde Newton iterasyonu; Newton yakınsamazsa bisection yedeği.

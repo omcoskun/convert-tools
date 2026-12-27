@@ -61,6 +61,13 @@ kütüphanesi), Python 3.15.2, Apple clang 21.
 | `geodtest-sample.csv` | 1000 | `GeodTest.dat` her 500. satırdan biri (aşağıdaki awk kuralı) | 1e-7 m; azimut `\|m12\|·Δα` 1e-7 m |
 | `triaxial-inverse.csv` | 70 | `Geod3Solve -i -t a b c -p 15`; Cayley, Dünya benzeri, hafif, oblate, prolate | `1e-10 · b` mesafe; azimut `\|m12\|·Δα` aynı |
 | `triaxial-direct.csv` | 80 | `Geod3Solve -t a b c -p 15`; aynı beş elipsoit | `1e-10 · b` konum; son azimut `b·Δα` aynı |
+| `triaxial-shortest.csv` | 10 | `Geod3Solve -i`; kısa hattı bulması zor çiftler | `docs/TRIAXIAL_VALIDATION.md` |
+| `triaxial-caustic.csv` | 16 | `Geod3Solve -i`; kaustik yakını (m12 ≈ 0) | `docs/TRIAXIAL_VALIDATION.md` |
+| `triaxial-cut-locus.csv` | 32 | `Geod3Solve -i`; cut locus üzerindeki çiftlerin simetrik biçimleri | `docs/TRIAXIAL_VALIDATION.md` |
+| `triaxial-umbilic-far.csv` | 100 | `Geod3Solve -i`; umbilikten uzak noktalara | `docs/TRIAXIAL_VALIDATION.md` |
+| `triaxial-conventions.csv` | 212 | `Geod3Solve -i`; eş uzunluk ve umbilik yön kuralları | `docs/TRIAXIAL_VALIDATION.md` |
+| `triaxial-direct-accuracy.csv` | 500 | `Geod3Solve`; doğrudan problem | `docs/TRIAXIAL_VALIDATION.md` |
+| `geod3test-sample.csv` | 1000 | `Geod3Test-v1.txt` (CC0-1.0) örneklemi | `docs/TRIAXIAL_VALIDATION.md` |
 | `gars.csv` | 3072 | GeographicLib `GARS::Forward/Reverse` | birebir metin; merkez 1e-12° |
 | `georef.csv` | 3590 | GeographicLib `Georef::Forward/Reverse` | birebir metin; merkez 1e-12° |
 | `display-formats.csv` | 5416 | GeographicLib `DMS::Encode(açı, SECOND/MINUTE, basamak, LATITUDE/LONGITUDE, ':')`; DMS ve DDM, basamak 0–9; rastgele açılar ve taşma/yarım birim kenarları | birebir metin (bileşenler `:` ile) |
@@ -110,8 +117,8 @@ hesaplar.
 | Dosya | Satır | İçerik |
 |---|---|---|
 | `angle-cases.csv` | 188 | Açı metni, eksen, beklenen derece veya hata kodu. Son sütun GeoConvert 2.7'nin sonucudur: `same`, `refused`, `n/a` (metin GeoConvert'e tek parça verilemez) ya da farklı okuduğu değer |
-| `input-cases.csv` | 25 | Kabul edilen UTM, bant harfli UTM, derece, MGRS, CRS ve uzunluk metinleri; beklenen değerler GeoConvert'ten veya tanımdan |
-| `error-cases.csv` | 131 | Reddedilen girdiler ve hata kodları |
+| `input-cases.csv` | 27 | Kabul edilen UTM, bant harfli UTM, derece, MGRS, CRS ve uzunluk metinleri; beklenen değerler GeoConvert'ten veya tanımdan |
+| `error-cases.csv` | 133 | Reddedilen girdiler ve hata kodları |
 
 Hücrelerde virgül, denetim karakteri ve olağan dışı boşluk `\uXXXX` olarak
 yazılır. GeoConvert'in kabul edip bizim reddettiklerimiz bilinçlidir:
@@ -231,11 +238,16 @@ bir satır, sonuç doğru olsa bile testi düşürür.
 `manifest.json` içindeki `skipped` alanı her atlanan satır sınıfını sayısıyla
 listeler.
 
-- **Zorlanmış UTM zonu.** Kütüphane zorlanmış zonda merkez meridyenden en çok 6°
-  ve 80°G–84°K aralığını kabul eder; GeographicLib ise doğu değeri 0–1000 km
-  olduğu sürece daha geniş alanı kabul eder. Vektörler ±6° ile sınırlıdır.
+- **Zorlanmış UTM zonu.** Kütüphane de GeographicLib gibi yalnız doğu ve kuzey
+  değerinin aralığına bakar; 6° kuralı yoktur. Vektörler ±6° ile sınırlıdır.
   GeoConvert'in 1000 km dışında kaldığı için reddettiği zorlanmış zon satırları
   (78) atlanır.
+- **UTM'nin kutup sınırı.** `fromUtmUps` 80°G–84°K dışındaki UTM değerini
+  reddeder, merkezi bu sınırın dışına düşen iri MGRS karesinin `utmUps` metnini
+  UPS olarak yazar (`48XWU`). GeoConvert ikisinde de UTM zonunu sürdürür.
+- **Geodezik ters problem.** Toleranslar GeographicLib 2.8'dendir. Ekvatora
+  nanometreler uzaklıktaki neredeyse karşılıklı noktalarda sonuç 2.7'den 0,2 mm
+  kadar ayrılır; doğrudan problem yeni değeri doğrular (kapanış 13 nm).
 - **GEOREF hassasiyet 1** (10 dakikalık hücre, eksen başına 1 hane) GeographicLib'de
   yoktur; bu hassasiyet için referans vektör yoktur. GeographicLib'in `prec ≥ 2`
   değeri bu kütüphanedeki hassasiyetle aynı hane sayısıdır.
@@ -247,7 +259,8 @@ listeler.
   satırları atlar. Bu sürümde böyle satır yoktur. Aynı nedenle, derece olarak
   verilen ve tam bir metre çizgisine düşen nokta JavaScript ile Java'da komşu
   1 m karelere yazılabilir: iki dilin `sin`/`cos` sonuçları son bitte ayrılır.
-  UTM/UPS veya MGRS olarak girilen değerde bu olmaz.
+  UTM/UPS veya MGRS olarak girilen değerde MGRS haneleri ayrılmaz; tam bant
+  ya da hücre sınırındaki noktada bant harfi, GARS ve GEOREF ayrılabilir.
 - **`formattedX` / `formattedY`** 8 ondalıkla yazılır; son hane iki dilde
   birkaç birim (birim 10 nm) ayrılabilir. 16 000 km'lik bir değerde `double`'ın
   kendi adımı 1,9 nm'dir.

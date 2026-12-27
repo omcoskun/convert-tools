@@ -39,6 +39,7 @@ public final class InputRulesTest {
         checkMgrsCells(vectors.resolve("mgrs-cell.csv"));
         checkSourceGrid();
         checkFinerThanSource();
+        checkBeyondUtm();
         checkEquator();
         checkWebMercator();
         checkNumbers();
@@ -127,6 +128,7 @@ public final class InputRulesTest {
         List<String> failures = new ArrayList<>();
         List<String[]> rows = rows(file, "source,p0,p1,p2,p3,p4,p5,utm_ups");
         check(rows.size() > 1800, "mgrs-cell.csv is too short");
+        int beyondUtm = 0;
         for (String[] row : rows) {
             CoordinateSource source = Coordinates.fromMgrs(row[0]);
             for (int precision = 0; precision <= 5; precision++) {
@@ -142,11 +144,20 @@ public final class InputRulesTest {
                     ? "UPS " + letter
                     : Integer.parseInt(zone.substring(0, zone.length() - 1)) + letter;
             String utmUps = Coordinates.results(source, 5).utmUps();
-            if (!utmUps.equals(prefix + "  " + grid[1] + " E  " + grid[2] + " N")) {
+            // UTM ends at 80°S and 84°N; GeoConvert keeps the zone of such a
+            // square, but fromUtmUps would refuse its own library's text.
+            double latitude = source.point().latitude();
+            if (zone.length() > 1 && (latitude < -80 || latitude >= 84)) {
+                beyondUtm++;
+                if (!utmUps.startsWith("UPS ")) {
+                    failures.add(row[0] + ": " + utmUps);
+                }
+            } else if (!utmUps.equals(prefix + "  " + grid[1] + " E  " + grid[2] + " N")) {
                 failures.add(row[0] + ": " + utmUps);
             }
         }
         report("mgrs-cell", rows.size(), failures);
+        check(beyondUtm == 2, "squares beyond UTM: " + beyondUtm);
     }
 
     private static void checkSourceGrid() {
@@ -180,6 +191,13 @@ public final class InputRulesTest {
         check(!Coordinates.results(Coordinates.fromGars("574JK19"), 0).mgrsFinerThanSource(), "GARS in 100 km");
         check(Coordinates.results(Coordinates.fromGeoref("NJJK5956"), 2).mgrsFinerThanSource(), "GEOREF");
         check(!Coordinates.results(Coordinates.fromDecimalDegrees("39.9", "32.8"), 5).mgrsFinerThanSource(), "point");
+    }
+
+    private static void checkBeyondUtm() {
+        CoordinateSource square = Coordinates.fromMgrs("48XWU"); // centre at 84.18 degrees
+        equal(Coordinates.results(square, 0).utmUps(), "UPS N  2610001.407 E  2215055.196 N", "square beyond UTM");
+        CoordinatePoint back = Coordinates.fromUtmUps("0", "N", "2610001.407", "2215055.196").point();
+        check(Math.abs(back.latitude() - square.point().latitude()) < 1e-8, "square beyond UTM read back");
     }
 
     private static void checkEquator() {

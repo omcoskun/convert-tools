@@ -143,7 +143,7 @@ dosyalarındadır.
   zaman ondalıktır: `1,852` = 1.852.
 - **Boşluk.** Baştaki ve sondaki boşluk (kopyalanan belgelerdeki bölünmez
   boşluk dahil) atılır. Sayının içinde yalnız birim dönüşümünde ve yalnız
-  üçlü gruplar arasında, ondalık ayırıcıdan önce kabul edilir (`1 852 000`).
+  üçlü gruplar arasında kabul edilir (`1 852 000`, `1.609 344`).
 - **Açılar.** Sayının birimini işareti belirler: `39°30"` 39 derece 30
   saniyedir, `39'` 39 dakikadır. İşaretsiz sayılar sırayla derece, dakika,
   saniyedir. Birimler büyükten küçüğe ve birer kez yazılır; ondalık kısım
@@ -162,7 +162,8 @@ MGRS'ten okunan nokta karenin ızgara koordinatlarını ve zonunu taşır
 (`sourceGrid()`), bu yüzden `Coordinates.results` aynı haneleri geri yazar.
 Kaynaktan daha ince hassasiyet istenirse ek haneler kare merkezinindir ve
 `mgrsFinerThanSource()` `true` döner. Bant harfi kare merkezinin enlemine göre
-yazılır (GeoConvert gibi): `36SVK88` → `36TVK88`, aynı kare.
+yazılır (GeoConvert gibi): `36SVK88` → `36TVK88`, aynı kare. Merkezi
+80°G–84°K dışına düşen iri karenin (`48XWU`) `utmUps` metni UPS'tir.
 
 ## CRS / EPSG dönüşümü
 
@@ -244,8 +245,8 @@ Sonuç etiketleri sözleşmedir:
   `GeodesicResult`, `DirectResult` ve `GeodesicPath` bunları kaydın sonunda
   taşır. Çakışık noktada ve sıfır mesafede 0, 0, 1, 1, 0; tam antipotta kuzey
   kutbu rotasının değerleri (a12 = 180, S12 = c²π).
-- `bearingUncertaintyDegrees()` ve `areaUncertaintySquareMetres()` (yalnız
-  `GeodesicResult`): azimutların ve S12'nin kesin değerden en fazla ne kadar
+- `bearingUncertaintyDegrees()` ve `areaUncertaintySquareMetres()` (`GeodesicResult`
+  ve `GeodesicPath`): azimutların ve S12'nin kesin değerden en fazla ne kadar
   uzak olabileceği, `max(1e-11°, 1e-7 m / |m12|)` (en çok 180°) ve
   `rad(azimut belirsizliği) · min(2 c², s12² / 2) + 1e-14 c²`. Neredeyse antipodal noktalarda
   büyür; azimut tanımsızken `null`.
@@ -345,8 +346,9 @@ sh packages/core-java/scripts/test.sh
 
 Betik kaynakları `javac --release 17 -Xlint:all -Werror` ile derler ve
 `ContractTest`, `CoordinateContractTest`, `EcefTest`, `ReferenceVectorTest`,
-`ErrorContractTest`, `GeodesicLengthsTest`, `TriaxialGeodesicTest` ve
-`HoldoutTest` sınıflarını
+`ErrorContractTest`, `InputRulesTest`, `NmeaContractTest`,
+`GeodesicLengthsTest`, `TriaxialGeodesicTest`, `HoldoutTest` ve `EvidenceTest`
+sınıflarını
 `contracts/` dosyalarına karşı çalıştırır. `HoldoutTest`,
 `contracts/test-vectors/holdout.txt` `enabled` olduğundan (depodaki durum)
 GeodTest ve Geod3Test örneklemlerini denetler; `disabled` yazılırsa

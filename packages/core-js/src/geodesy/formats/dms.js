@@ -279,7 +279,7 @@ export function formatNmea(value, axis, minuteDigits = 4) {
  * @param {"latitude" | "longitude"} axis
  * @returns {number} degrees, negative for S or W
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_ANGLE,
- *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE, INVALID_ARGUMENT (axis)
  */
 export function parseNmea(text, axis) {
   if (axis !== "latitude" && axis !== "longitude") {

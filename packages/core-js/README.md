@@ -217,7 +217,7 @@ import { inverseTriaxialGeodesic, directTriaxialGeodesic } from "@omcoskun/conve
 
 const ellipsoid = { a: Math.SQRT2, b: 1, c: Math.SQRT1_2 };
 inverseTriaxialGeodesic({ beta: 10, omega: 20 }, { beta: -30, omega: 100 }, { ellipsoid });
-// { distance: 1.8183135741369816, initialAzimuthDegrees: 115.365…, finalAzimuthDegrees: 91.142…,
+// { distance: 1.81831357413698…, initialAzimuthDegrees: 115.365…, finalAzimuthDegrees: 91.142…,
 //   reducedLength: 0.842…, geodesicScale12: -0.973…, geodesicScale21: -0.091…, ambiguous: false }
 directTriaxialGeodesic({ beta: 10, omega: 20 }, 45, 1.5, { ellipsoid });
 ```
@@ -253,7 +253,7 @@ dosyalarındadır.
   zaman ondalıktır: `1,852` = 1.852.
 - **Boşluk.** Baştaki ve sondaki boşluk (kopyalanan belgelerdeki bölünmez
   boşluk dahil) atılır. Sayının içinde yalnız birim dönüşümünde ve yalnız
-  üçlü gruplar arasında, ondalık ayırıcıdan önce kabul edilir (`1 852 000`).
+  üçlü gruplar arasında kabul edilir (`1 852 000`, `1.609 344`).
 - **Açılar.** Sayının birimini işareti belirler: `39°30"` 39 derece 30
   saniyedir, `39'` 39 dakikadır. İşaretsiz sayılar sırayla derece, dakika,
   saniyedir. Birimler büyükten küçüğe ve birer kez yazılır; ondalık kısım
@@ -279,9 +279,10 @@ dosyalarındadır.
   taşır; `coordinateResults` aynı haneleri geri yazar. Kaynaktan daha ince
   hassasiyet istenirse yazılan ek haneler kare merkezinindir ve sonuçtaki
   `mgrsFinerThanSource` `true` olur.
-- Bant harfi kare merkezinin enlemine göre yazılır (GeoConvert gibi). Bant
-  sınırını kesen kare bu yüzden komşu harfle dönebilir: `36SVK88` → `36TVK88`,
-  aynı kare.
+- Bant harfi kare merkezinin enlemine göre yazılır (GeoConvert gibi). Kodun
+  harfi başka bir bandınsa düzelir: `36SVK88` karesi T bandındadır, `36TVK88`
+  olarak yazılır.
+- Merkezi 80°G–84°K dışına düşen iri karenin (`48XWU`) `utmUps` metni UPS'tir.
 
 - MGRS basamakları yuvarlanmaz, kesilir: kod noktayı içeren kareyi adlandırır.
   Zon her zaman iki haneyle yazılır (`01HEU`); tek haneli girdi de çözülür.

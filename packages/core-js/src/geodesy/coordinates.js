@@ -323,7 +323,7 @@ export function fromGeoref(value) {
  *   `georef` strings and a `resolution` entry per format
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ARGUMENT,
  *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE,
- *   INVALID_PRECISION
+ *   INVALID_PRECISION, INVALID_ZONE and GRID_COORDINATE_OUT_OF_RANGE (sourceGrid)
  */
 export function coordinateResults(point, mgrsPrecision = 5) {
   if (point === null || typeof point !== "object") {
@@ -336,10 +336,14 @@ export function coordinateResults(point, mgrsPrecision = 5) {
   const precision = mgrsPrecisionOf(mgrsPrecision);
 
   const grid = gridOf(point, latitude, longitude);
+  // The centre of a coarse square can lie beyond 80°S or 84°N, where UTM ends:
+  // write its UPS coordinates, which fromUtmUps reads back.
+  const beyondUtm = grid.zone !== 0 && !(latitude >= -80 && latitude < 84);
+  const written = beyondUtm ? utmUpsForward(latitude, longitude) : grid;
   const gridPrefix =
-    grid.zone === 0
-      ? `UPS ${grid.north ? "N" : "S"}`
-      : `${grid.zone}${grid.north ? "N" : "S"}`;
+    written.zone === 0
+      ? `UPS ${written.north ? "N" : "S"}`
+      : `${written.zone}${written.north ? "N" : "S"}`;
   const ddStepDegrees = 10 ** -DD_DIGITS;
   const dmsStepDegrees = 10 ** -DMS_SECOND_DIGITS / 3600;
   const ddmStepDegrees = 10 ** -DDM_MINUTE_DIGITS / 60;
@@ -354,7 +358,7 @@ export function coordinateResults(point, mgrsPrecision = 5) {
     dms: `${formatDms(latitude, "latitude", DMS_SECOND_DIGITS)}  ${formatDms(longitude, "longitude", DMS_SECOND_DIGITS)}`,
     ddm: `${formatDdm(latitude, "latitude", DDM_MINUTE_DIGITS)}  ${formatDdm(longitude, "longitude", DDM_MINUTE_DIGITS)}`,
     mgrs: formatMgrs(encodeGridAsMgrs(grid, latitude, precision)),
-    utmUps: `${gridPrefix}  ${fixed(grid.easting, GRID_METRE_DIGITS)} E  ${fixed(grid.northing, GRID_METRE_DIGITS)} N`,
+    utmUps: `${gridPrefix}  ${fixed(written.easting, GRID_METRE_DIGITS)} E  ${fixed(written.northing, GRID_METRE_DIGITS)} N`,
     gars: encodeGars(longitude, latitude),
     georef: encodeGeoref(longitude, latitude, GEOREF_PRECISION),
     resolution: {

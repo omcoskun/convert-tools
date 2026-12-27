@@ -1,4 +1,4 @@
-import { normalizeLongitude, parseCoordinateNumber } from "../core/numbers.js";
+import { normalizeLongitude, parseCoordinateNumber, parseMetres } from "../core/numbers.js";
 import { ConvertToolsError } from "../../errors.js";
 import { checkOptions, readEllipsoid, readPoint } from "./arguments.js";
 import { createGeodesicModel } from "./geodesic-series.js";
@@ -204,10 +204,7 @@ export function directGeodesic(
     initialBearingDegreesValue,
     "initialBearingDegrees",
   );
-  const distanceMetres = parseCoordinateNumber(
-    distanceMetresValue,
-    "distanceMetres",
-  );
+  const distanceMetres = parseMetres(distanceMetresValue, "distanceMetres");
   if (distanceMetres < 0) {
     throw new ConvertToolsError("INVALID_ARGUMENT", "distanceMetres must not be negative.");
   }
