@@ -8,9 +8,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces its running checks. Every push to main
+# gets a group of its own, so none of its runs is cancelled, not even one that
+# is still waiting.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   javascript:
@@ -23,10 +26,10 @@ jobs:
         node: ["22.23.4", "24.22.2"]
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -40,8 +43,33 @@ jobs:
       - name: Core tests
         run: npm run test:core
 
+      - name: Contract tool tests
+        run: npm run test:tools
+
       - name: Build core
         run: npm run build
+
+      - name: Package smoke test
+        run: npm run test:pack
+
+  # The package supports Node 20 (engines), but the test script passes globs to
+  # `node --test`, which needs Node 21. So the packed tarball is installed and
+  # loaded here, through import and require.
+  package-node20:
+    name: Packed package (Node 20)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "20.20.2"
+          cache: npm
+
+      - name: Install
+        run: npm ci --ignore-scripts
 
       - name: Package smoke test
         run: npm run test:pack
@@ -51,10 +79,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: "17"
@@ -65,7 +93,14 @@ jobs:
 
       # javac --release 17 -Xlint:all -Werror, then ContractTest,
       # CoordinateContractTest, EcefTest, ReferenceVectorTest, ErrorContractTest,
-      # NmeaContractTest, GeodesicLengthsTest, TriaxialGeodesicTest and
-      # HoldoutTest against contracts/test-vectors.
+      # InputRulesTest, NmeaContractTest, GeodesicLengthsTest, TriaxialGeodesicTest,
+      # HoldoutTest and EvidenceTest against contracts/test-vectors.
       - name: Contract checks
         run: sh packages/core-java/scripts/test.sh
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      # The same random and damaged input through both cores, fixed seed.
+      - name: JavaScript and Java agree
+        run: node contracts/tools/parity.mjs

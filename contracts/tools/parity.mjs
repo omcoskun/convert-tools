@@ -3,8 +3,8 @@
 //
 //   npm run test:parity                      40,000 calls, fixed seed
 //   npm run test:parity -- --count 500000 --seed 7
-//   npm run test:parity -- --geoconvert      also check every accepted angle
-//                                            with GeographicLib's GeoConvert
+//   npm run test:parity -- --geoconvert      also compare angle texts, accepted
+//                                            or not, with GeoConvert
 //
 // Needs a JDK (javac and java on the PATH). Generated input only.
 
@@ -240,10 +240,10 @@ function runJavaScript([operation, ...values]) {
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-function run(command, args, input) {
+function run(command, args, input, statuses = [0]) {
   const result = spawnSync(command, args, { input, encoding: "utf8", maxBuffer: 2 ** 30 });
   if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`${command} failed (${result.status}): ${result.stderr.slice(0, 2000)}`);
+  if (!statuses.includes(result.status)) throw new Error(`${command} failed (${result.status}): ${result.stderr.slice(0, 2000)}`);
   return result.stdout;
 }
 
@@ -317,22 +317,44 @@ for (const operation of Object.keys(OPERATIONS)) {
 }
 
 if (options.geoconvert) {
-  // Decimal commas and the letter m are ours; everything else that is accepted
-  // must have GeographicLib's value.
-  const rows = calls
-    .map((call, index) => ({ call, js: javaScript[index] }))
-    .filter(({ call, js }) => call[0] === "dms" && !js[0].startsWith("!") && !/[,mM]/.test(call[1] + call[2]));
-  const compact = (text) => text.replace(/\s+/g, (_, at, all) => (/\d\s*$/.test(all.slice(0, at)) && /^\s*\d/.test(all.slice(at)) ? ":" : ""));
-  const lines = run("GeoConvert", ["-g", "-p", "9"], rows.map(({ call }) => `${compact(call[1])} ${compact(call[2])}`).join("\n") + "\n").split("\n");
-  let compared = 0;
-  rows.forEach(({ call, js }, index) => {
-    const [latitude, longitude] = lines[index].split(" ").map(Number);
-    compared += 1;
-    if (!(Math.abs(latitude - Number(js[0].slice(1))) <= 1e-12 && Math.abs(longitude - Number(js[1].slice(1))) <= 1e-12)) {
-      failures.push(`${call.map(escape).join(" | ")}\n    js         ${js[0]} ${js[1]}\n    GeoConvert ${lines[index]}`);
+  // One angle a line, without what GeoConvert cannot take: white space, the
+  // decimal comma and the letter m.
+  const angles = [];
+  while (angles.length < COUNT) {
+    const latitude = angles.length % 2 === 0;
+    const text = angle(latitude).trim();
+    if (text !== "" && /^[ -~°º′″’]+$/.test(text) && !/[\s,mM]/.test(text)) angles.push({ text, latitude });
+  }
+  const lines = run(
+    "GeoConvert", ["-g", "-p", "9"],
+    `${angles.map(({ text, latitude }) => (latitude ? `${text} 0E` : `0N ${text}`)).join("\n")}\n`,
+    [0, 1], // 1: it refused a line
+  ).split("\n");
+  const counts = { "same value": 0, "both refuse": 0, "we refuse: out of range": 0, "we refuse: sign and letter": 0, "we refuse: sum": 0 };
+  angles.forEach(({ text, latitude }, index) => {
+    let value;
+    let code;
+    try {
+      const point = latitude ? core.fromDms(text, "0") : core.fromDms("0", text);
+      value = latitude ? point.latitude : point.longitude;
+    } catch (error) {
+      code = error.code;
     }
+    const reference = lines[index].startsWith("ERROR") ? undefined : Number(lines[index].split(" ")[latitude ? 0 : 1]);
+    let result;
+    if (value !== undefined && Math.abs(value - reference) <= 1e-12) result = "same value";
+    else if (value === undefined && reference === undefined) result = "both refuse";
+    else if (/_OUT_OF_RANGE$/.test(code)) result = "we refuse: out of range";
+    else if (code && /[NSEW]/i.test(text) && /[+-]/.test(text)) result = "we refuse: sign and letter";
+    else if (code && /.[+-]/.test(text)) result = "we refuse: sum";
+    else {
+      failures.push(`${escape(text)}\n    js         ${value ?? code}\n    GeoConvert ${lines[index]}`);
+      return;
+    }
+    counts[result] += 1;
   });
-  console.log(`  GeoConvert agrees on ${compared} accepted angle pairs, unless listed below`);
+  console.log(`GeoConvert on ${COUNT} angles`);
+  for (const [name, count] of Object.entries(counts)) console.log(`  ${name.padEnd(26)} ${String(count).padStart(6)}`);
 }
 
 if (failures.length > 0) {

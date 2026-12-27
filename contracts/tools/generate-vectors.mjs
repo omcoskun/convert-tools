@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Regenerates contracts/test-vectors/*.csv (except unit-conversions.csv) from
-// independent reference implementations:
+// Regenerates contracts/test-vectors/*.csv from independent reference
+// implementations (not unit-conversions.csv, the two samples of Karney's data
+// sets and files added with update-manifest.mjs):
 //
 //   GeographicLib GeoConvert   UTM/UPS forward and inverse, MGRS, EPSG:326xx/327xx
 //   GeographicLib GeodSolve    inverse and direct geodesics (WGS 84 and four
@@ -24,6 +25,8 @@ import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { readManifest, writeManifest } from "./lib/manifest.mjs";
 
 const TOOLS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const VECTOR_DIR = path.resolve(TOOLS_DIR, "..", "test-vectors");
@@ -202,7 +205,7 @@ function randomPolarPoints(count, prefix) {
 
 // ------------------------------------------------------- UTM/UPS forward
 
-const UTM_TOLERANCE = "0.000001"; // metres (1 micrometre)
+const UTM_TOLERANCE = "1e-8"; // metres; see contracts/README.md
 
 function utmUpsForward() {
   const header = [
@@ -548,6 +551,58 @@ function mgrsFromGrid(forwardRows) {
   });
 }
 
+// Every 100 km square: each column and row letter the lettering scheme allows,
+// in every zone and band. GeographicLib accepts a UTM square only if it can lie
+// in its band, with exceptions at rows 70, 71, 79 and 80 that random codes
+// rarely meet. A row is one band: how many of its squares GeoConvert accepts,
+// and the SHA-256 of one line per accepted square, "CODE ZONE HEMISPHERE
+// EASTING NORTHING" + newline with the centre in metres, in the order zone,
+// column, row. The columns field lists the letters of zones 1, 2 and 3 (they
+// repeat every three zones); UPS has a single set and no zone.
+function mgrsSquares() {
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const utm = [..."CDEFGHJKLMNPQRSTUVWX"].map((band) => ({
+    band, zones: 60, columns: ["ABCDEFGH", "JKLMNPQR", "STUVWXYZ"], rows: "ABCDEFGHJKLMNPQRSTUV",
+  }));
+  const ups = [
+    { band: "A", zones: 0, columns: ["JKLPQRSTUXYZ"], rows: letters },
+    { band: "B", zones: 0, columns: ["ABCFGHJKLPQR"], rows: letters },
+    { band: "Y", zones: 0, columns: ["RSTUXYZ"], rows: "ABCDEFGHJKLMNP" },
+    { band: "Z", zones: 0, columns: ["ABCFGHJ"], rows: "ABCDEFGHJKLMNP" },
+  ];
+  const squares = (columnSets, rows, band, zones) => {
+    const codes = [];
+    for (let zone = Math.min(1, zones); zone <= zones; zone += 1) {
+      const prefix = zone === 0 ? "" : String(zone).padStart(2, "0");
+      for (const column of columnSets[zone === 0 ? 0 : (zone - 1) % 3]) {
+        for (const row of rows) codes.push(`${prefix}${band}${column}${row}`);
+      }
+    }
+    return codes;
+  };
+  const rows = [...ups.slice(0, 2), ...utm, ...ups.slice(2)].map(({ band, zones, columns, rows: rowLetters }) => {
+    const codes = squares(columns, rowLetters, band, zones);
+    const accepted = geoConvert(["-u", "-p", "0"], codes).flatMap((line, index) => {
+      if (isError(line)) return [];
+      const [zoneToken, easting, northing] = line.split(/\s+/);
+      const { zone, hemisphere } = parseZone(zoneToken);
+      return [`${codes[index]} ${zone} ${hemisphere} ${easting} ${northing}\n`];
+    });
+    const digest = createHash("sha256").update(accepted.join("")).digest("hex");
+    return [band, zones, columns.join("|"), rowLetters, codes.length, accepted.length, digest];
+  });
+  // The letters left out of the UPS sets are refused altogether.
+  for (const { band, columns, rows: rowLetters } of ups) {
+    const others = squares([letters], letters, band, 0)
+      .filter((code) => !columns[0].includes(code[1]) || !rowLetters.includes(code[2]));
+    if (!geoConvert(["-u", "-p", "0"], others).every(isError)) throw new Error(`UPS band ${band}: other letters accepted`);
+  }
+  manifest.files.push({
+    ...writeCsv("mgrs-squares.csv", ["band", "zones", "columns", "rows", "candidates", "accepted", "accepted_sha256"], rows),
+    source: "GeoConvert -u -p 0 for every 100 km square; accepted_sha256 is over the lines 'CODE ZONE HEMISPHERE EASTING NORTHING'",
+  });
+}
+
 // ------------------------------------------------------------------- CRS
 
 function crsVectors() {
@@ -592,7 +647,7 @@ function crsVectors() {
     }
     const [, x, y] = line.split(/\s+/);
     const code = `EPSG:${(north ? 32600 : 32700) + zone}`;
-    rows.push([`crs-utm-${String(index).padStart(4, "0")}`, "CRS", point.lat, point.lon, code, "", "", x, y, "0.000001", "0.000001"]);
+    rows.push([`crs-utm-${String(index).padStart(4, "0")}`, "CRS", point.lat, point.lon, code, "", "", x, y, UTM_TOLERANCE, UTM_TOLERANCE]);
   }
   // Equator in both hemisphere CRSs: the southern CRS keeps its 10 000 km
   // false northing even though latitude 0 is not south.
@@ -607,7 +662,7 @@ function crsVectors() {
         if (isError(line)) throw new Error(`GeoConvert refused equator point ${zone} ${point.lon}`);
         const [, x, y] = line.split(/\s+/);
         const code = `EPSG:${(north ? 32600 : 32700) + zone}`;
-        rows.push([`crs-utm-equator-${zone}${north ? "n" : "s"}-${offset}`, "CRS", point.lat, point.lon, code, "", "", x, y, "0.000001", "0.000001"]);
+        rows.push([`crs-utm-equator-${zone}${north ? "n" : "s"}-${offset}`, "CRS", point.lat, point.lon, code, "", "", x, y, UTM_TOLERANCE, UTM_TOLERANCE]);
       }
     }
   }
@@ -626,7 +681,7 @@ function crsVectors() {
     if (isError(line)) throw new Error(`PolarStereographic refused ${JSON.stringify(polar[index])}`);
     const [x, y] = line.split(/\s+/);
     const point = polar[index];
-    rows.push([`crs-ups-${String(index).padStart(4, "0")}`, "CRS", point.lat, point.lon, point.north ? "EPSG:5041" : "EPSG:5042", "", "", x, y, "0.000001", "0.000001"]);
+    rows.push([`crs-ups-${String(index).padStart(4, "0")}`, "CRS", point.lat, point.lon, point.north ? "EPSG:5041" : "EPSG:5042", "", "", x, y, UTM_TOLERANCE, UTM_TOLERANCE]);
   });
 
   manifest.files.push({
@@ -1047,6 +1102,44 @@ function displayFormatVectors() {
   manifest.files.push({
     ...writeCsv("display-formats.csv", header, rows),
     source: "GeographicLib DMS::Encode(angle, SECOND (dms) or MINUTE (ddm), digits, LATITUDE or LONGITUDE, ':') via geographiclib-helper",
+  });
+}
+
+// Angles whose minute or second value lies exactly halfway between two values
+// with the given digits, as a double too: DMS::Encode rounds those to an even
+// last digit. Minutes: odd multiples of 1/2^(3+digits) degree; seconds:
+// 1/2^(5+digits). Random angles never hit one. Where GeoConvert offers the
+// same digit count its own output must agree.
+function displayTieVectors() {
+  const draw = mulberry32(SEED ^ 0x71e5);
+  const rows = [];
+  for (const [format, component, shift] of [["dms", "second", 5], ["ddm", "minute", 3]]) {
+    for (const digits of [0, 1, 2, 3, 4]) {
+      const steps = 2 ** (shift + digits);
+      const odd = steps <= 32
+        ? Array.from({ length: steps / 2 }, (_, index) => 2 * index + 1)
+        : Array.from({ length: 16 }, () => 2 * Math.floor((draw() * steps) / 2) + 1);
+      for (const [axis, wholes] of [["latitude", [0, 1, 39, 89]], ["longitude", [0, 7, 100, 179]]]) {
+        const values = wholes.flatMap((whole, i) =>
+          odd.map((step, j) => String(((i + j) % 2 === 0 ? 1 : -1) * (whole + step / steps))));
+        const encoded = helper(["dms-encode"], values.map((value) => `${component} ${axis} ${digits} ${value}`));
+        const precision = component === "second" ? digits - 1 : digits - 3;
+        if (component === "second" || digits < 2) {
+          const pairs = values.map((value) => (axis === "latitude" ? `${value} 0` : `0 ${value}`));
+          geoConvert(["-:", "-p", String(precision)], pairs).forEach((line, index) => {
+            const text = line.split(/\s+/)[axis === "latitude" ? 0 : 1];
+            if (text !== encoded[index]) throw new Error(`GeoConvert ${values[index]}: ${text} != ${encoded[index]}`);
+          });
+        }
+        values.forEach((value, index) => {
+          rows.push([`tie-${format}-p${digits}-${axis}-${String(index).padStart(2, "0")}`, format, axis, digits, value, encoded[index]]);
+        });
+      }
+    }
+  }
+  manifest.files.push({
+    ...writeCsv("display-ties.csv", ["id", "format", "axis", "digits", "value", "expected"], rows),
+    source: "GeographicLib DMS::Encode(angle, SECOND (dms) or MINUTE (ddm), digits, LATITUDE or LONGITUDE, ':') via geographiclib-helper; equal to GeoConvert -: for all dms rows and for ddm with 0 and 1 digits",
   });
 }
 
@@ -1696,6 +1789,7 @@ utmUpsInverse(forwardRows);
 const codes = mgrsForward();
 mgrsReverse(codes);
 mgrsFromGrid(forwardRows);
+mgrsSquares();
 crsVectors();
 geodesicInverse();
 geodesicDirect();
@@ -1712,10 +1806,14 @@ triaxialCausticVectors();
 triaxialCutLocusVectors();
 geod3testSample();
 displayFormatVectors();
+displayTieVectors();
 ecefVectors();
 nmeaVectors();
 
 manifest.skipped = skipped;
-manifest.files.sort((a, b) => a.name.localeCompare(b.name));
-writeFileSync(path.join(VECTOR_DIR, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+// Files that this script does not write keep the entry that
+// update-manifest.mjs gave them.
+const written = new Set(manifest.files.map((file) => file.name));
+manifest.files.push(...readManifest(VECTOR_DIR).files.filter((file) => !written.has(file.name)));
+writeManifest(VECTOR_DIR, manifest);
 console.log(JSON.stringify(manifest, null, 2));

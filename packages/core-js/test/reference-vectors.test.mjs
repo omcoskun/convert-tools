@@ -46,7 +46,7 @@ function attempt(failures, id, operation) {
   }
 }
 
-test("UTM/UPS forward matches GeoConvert within 1 micrometre", (t) => {
+test("UTM/UPS forward matches GeoConvert within 10 nanometres", (t) => {
   const rows = readVectors("utm-ups-forward.csv");
   const failures = [];
   const error = new MaxError("UTM/UPS forward", "m");
@@ -80,7 +80,7 @@ test("UTM/UPS forward matches GeoConvert within 1 micrometre", (t) => {
   assertNoFailures(failures, rows.length);
 });
 
-test("UTM/UPS inverse matches GeoConvert within 1 micrometre", (t) => {
+test("UTM/UPS inverse matches GeoConvert within 10 nanometres", (t) => {
   const rows = readVectors("utm-ups-inverse.csv");
   const failures = [];
   const error = new MaxError("UTM/UPS inverse", "m");
