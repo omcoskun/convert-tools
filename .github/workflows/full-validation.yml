@@ -1,16 +1,22 @@
 name: Full validation
 
-# The full GeodTest and Geod3Test sets (500 000 rows each) against both cores,
-# on demand (Actions > Full validation > Run workflow). The data sets are not
-# in the repository: they come from Zenodo and are checked by MD5 (the
-# validators check it again). GeographicLib 2.7 is built from its source
-# archive, pinned by SHA-256 (the one Homebrew's formula pins), so that
-# GeodSolve and Geod3Solve give the reference maxima the limits are set from
-# (docs/GEODESIC_VALIDATION.md, docs/TRIAXIAL_VALIDATION.md). The 1000-row
-# samples of both sets run on every push, in the hold-out tests of CI.
+# The full GeodTest and Geod3Test sets (500 000 rows each) against both cores:
+# every month, for every version tag, and on demand (Actions > Full validation
+# > Run workflow). A tag's run does not hold back its release (release.yml), so
+# look at both. The data sets are not in the repository: they come from Zenodo
+# and are checked by MD5 (the validators check it again). GeographicLib 2.7 is
+# built from its source archive, pinned by SHA-256 (the one Homebrew's formula
+# pins), so that GeodSolve and Geod3Solve give the reference maxima the limits
+# are set from (docs/GEODESIC_VALIDATION.md, docs/TRIAXIAL_VALIDATION.md). The
+# 1000-row samples of both sets run on every push, in the hold-out tests of CI.
 
 on:
   workflow_dispatch:
+  schedule:
+    # 03:17 UTC on the first of the month, on the default branch.
+    - cron: "17 3 1 * *"
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -26,16 +32,16 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.22.2"
           cache: npm
 
       - name: Set up Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: "17"
@@ -85,16 +91,16 @@ jobs:
     timeout-minutes: 300
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.22.2"
           cache: npm
 
       - name: Set up Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: "17"
@@ -142,7 +148,7 @@ jobs:
 
       - name: Keep the outliers
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: geod3-outliers
           path: ${{ runner.temp }}/geod3-outliers.tsv

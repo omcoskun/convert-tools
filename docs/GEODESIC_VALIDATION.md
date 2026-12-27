@@ -13,7 +13,10 @@ hiçbir değer tahmin edilmemiş veya başka bir kaynaktan aktarılmamıştır.
 
 Her iki çekirdek de Charles Karney'nin "Algorithms for geodesics" (Journal of
 Geodesy 87:43–55, 2013) makalesindeki algoritmayı uygular. Yöntem, GeographicLib
-2.7'nin `Geodesic` ve `GeodesicLine` sınıflarının altıncı derece seri açılımıdır:
+2.7'nin `Geodesic` ve `GeodesicLine` sınıflarının altıncı derece seri açılımıdır.
+Ters çözümün toleransları ve adım sınırları GeographicLib 2.8'dendir (27 Aralık
+2026): 2.7, ekvatora nanometreler uzaklıktaki neredeyse karşılıklı noktalarda
+0,2 mm'ye kadar yanılır.
 
 - **Ters çözüm (inverse).** Başlangıç azimutu için `InverseStart` tahmini, ardından
   boylam farkı üzerinde Newton iterasyonu; Newton yakınsamazsa bisection yedeği.
@@ -282,12 +285,13 @@ Kapı `contracts/test-vectors/holdout.txt` dosyasıdır. Bağımsız test aşama
 15–17 Kasım 2026'da bitti ve sonuçları aşağıdadır; o zamandan beri dosyada
 `enabled` durur, yani iki örneklem (`geodtest-sample.csv`,
 `geod3test-sample.csv`, 1000'er satır) her push'ta CI'da iki dilde denetlenir
-(`disabled` yazılırsa testler yalnız bir satır yazar). Artık hold-out değil,
+(`disabled` yazılırsa iki dilin testi de hata verir). Artık hold-out değil,
 gerileme testidir. Tam setler (500.000'er satır) depoda yoktur;
 `.github/workflows/full-validation.yml` onları Zenodo'dan indirip MD5 ile
 denetler, GeographicLib 2.7'yi sabit SHA-256'lı kaynaktan derler ve iki
 doğrulayıcıyı `GeodSolve`/`Geod3Solve` referansıyla, Java çıktısıyla
-birlikte çalıştırır (Actions > Full validation > Run workflow). Eşikler
+birlikte ayda bir, sürüm etiketlerinde ve elle (Actions > Full validation >
+Run workflow) çalıştırır. Eşikler
 önceden sabitlendi ve değiştirilmez: bizim değerimiz ≤ max(2 × referans
 ikili dosyanın en büyük hatası, taban). `validate-geodtest.mjs` ayrıca her
 satırda raporlanan belirsizliğin tuttuğunu denetler (`uncertaintyRatio` ≤ 1,

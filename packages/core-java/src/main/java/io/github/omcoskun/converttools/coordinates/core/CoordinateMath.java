@@ -2,9 +2,11 @@ package io.github.omcoskun.converttools.coordinates.core;
 
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
+import io.github.omcoskun.converttools.TextInput;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 
-import java.util.Locale;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.regex.Pattern;
 
 public final class CoordinateMath {
@@ -16,11 +18,15 @@ public final class CoordinateMath {
             Pattern.CASE_INSENSITIVE
     );
 
+    private static final Pattern COMMA_GROUPS = Pattern.compile(
+            "[+-]?[1-9]\\d{0,2}(?:,\\d{3})+"
+    );
+
     private CoordinateMath() {
     }
 
     public static double parseNumber(String value, String name) {
-        String source = value.trim().replace(',', '.');
+        String source = TextInput.strip(value).replace(',', '.');
         if (!DECIMAL.matcher(source).matches()) {
             throw new ConvertToolsException(ErrorCode.INVALID_NUMBER,
                     name + " is not a valid number."
@@ -31,6 +37,22 @@ public final class CoordinateMath {
             throw new ConvertToolsException(ErrorCode.INVALID_NUMBER, name + " is not finite.");
         }
         return result;
+    }
+
+    /**
+     * {@link #parseNumber} for metres. "500,000" is refused: it is five
+     * hundred metres with a decimal comma and five hundred kilometres with a
+     * thousands comma, and nothing in the text tells which.
+     */
+    public static double parseMetres(String value, String name) {
+        if (COMMA_GROUPS.matcher(TextInput.strip(value)).matches()) {
+            throw new ConvertToolsException(ErrorCode.INVALID_NUMBER,
+                    name + " is ambiguous: the comma can be a decimal or a "
+                            + "thousands separator. Write it without the "
+                            + "comma, or with a decimal point."
+            );
+        }
+        return parseNumber(value, name);
     }
 
     public static CoordinatePoint point(double latitude, double longitude) {
@@ -46,6 +68,11 @@ public final class CoordinateMath {
         return normalized == -180 && longitude > 0 ? 180 : normalized;
     }
 
+    /**
+     * The binary value rounded exactly to {@code digits} decimals, a tie away
+     * from zero, as JavaScript's toFixed does. String.format would round the
+     * shortest decimal text of the value instead.
+     */
     public static String fixed(double value, int digits) {
         if (digits < 0 || digits > 15) {
             throw new ConvertToolsException(ErrorCode.INVALID_PRECISION,
@@ -54,15 +81,23 @@ public final class CoordinateMath {
         }
         double threshold = 0.5 * Math.pow(10, -digits);
         double normalized = Math.abs(value) < threshold ? 0 : value;
-        return String.format(Locale.ROOT, "%." + digits + "f", normalized);
+        return new BigDecimal(normalized)
+                .setScale(digits, RoundingMode.HALF_UP)
+                .toPlainString();
     }
 
     public static String compactNumber(double value, int digits) {
         String result = fixed(value, digits);
-        if (result.indexOf('.') >= 0) {
-            result = result.replaceFirst("(\\.\\d*?)0+$", "$1")
-                    .replaceFirst("\\.$", "");
+        if (result.indexOf('.') < 0) {
+            return result;
         }
-        return result;
+        int end = result.length();
+        while (result.charAt(end - 1) == '0') {
+            end--;
+        }
+        if (result.charAt(end - 1) == '.') {
+            end--;
+        }
+        return result.substring(0, end);
     }
 }

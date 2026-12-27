@@ -1,24 +1,11 @@
-import {
-  parseCoordinateNumber,
-  validatePoint,
-} from "../core/numbers.js";
-import { directGeodesic, inverseGeodesic } from "./geodesic.js";
 import { ConvertToolsError } from "../../errors.js";
+import { checkOptions, readPoint } from "./arguments.js";
+import { directGeodesic, inverseGeodesic } from "./geodesic.js";
 
 const DEFAULT_MAX_SEGMENT_METRES = 25000;
 const DEFAULT_MAX_POINTS = 2049;
 const MAX_POINTS_LIMIT = 10001;
-
-function readPoint(value, name) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new ConvertToolsError("INVALID_ARGUMENT", `${name} must be a { latitude, longitude } object.`);
-  }
-
-  return validatePoint(
-    parseCoordinateNumber(value.latitude, `${name}.latitude`),
-    parseCoordinateNumber(value.longitude, `${name}.longitude`),
-  );
-}
+const PATH_OPTIONS = ["maxSegmentMetres", "maxPoints"];
 
 function freezePoint(point) {
   return Object.freeze({
@@ -28,14 +15,19 @@ function freezePoint(point) {
 }
 
 /**
- * Samples the same shortest WGS 84 geodesic returned by inverseGeodesic.
+ * Samples the same shortest geodesic returned by inverseGeodesic.
  * The vertices are intended for rendering; they never replace the measured
  * distance returned by the inverse solution.
+ * @param {import("../../types.js").GeoPoint} startValue
+ * @param {import("../../types.js").GeoPoint} endValue
+ * @param {import("../../types.js").GeodesicPathOptions} [options] the ellipsoid
+ *   as in inverseGeodesic, with the same accuracy for a large flattening
+ * @returns {import("../../types.js").GeodesicPath}
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_ARGUMENT,
+ *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
  */
 export function sampleGeodesicPath(startValue, endValue, options = {}) {
-  if (!options || typeof options !== "object" || Array.isArray(options)) {
-    throw new ConvertToolsError("INVALID_ARGUMENT", "options must be an object.");
-  }
+  checkOptions(options, PATH_OPTIONS);
 
   const {
     maxSegmentMetres = DEFAULT_MAX_SEGMENT_METRES,

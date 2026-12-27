@@ -2,153 +2,100 @@ package io.github.omcoskun.converttools.coordinates.format;
 
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
+import io.github.omcoskun.converttools.TextInput;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public final class DmsFormat {
-    private static final Pattern HEMISPHERE = Pattern.compile("[NSEW]");
-    private static final Pattern SEPARATORS = Pattern.compile(
-            "[°ºD:'′’\"″]",
-            Pattern.CASE_INSENSITIVE
-    );
-    private static final Pattern NUMBER_TOKEN = Pattern.compile(
-            "[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)"
-    );
-    private static final Pattern TRAILING_SOUTH = Pattern.compile(
-            "S\\s*$",
-            Pattern.CASE_INSENSITIVE
-    );
-    private static final Pattern QUOTED_TRAILING_SOUTH = Pattern.compile(
-            "[\"″]\\s*S\\s*$",
-            Pattern.CASE_INSENSITIVE
-    );
-    private static final Pattern MINUTE_LETTER = Pattern.compile("[mM]");
-    private static final Pattern UNSUPPORTED = Pattern.compile(
-            "[^0-9+\\-.\\s]"
-    );
-    private static final Pattern SIGN = Pattern.compile("^[+-]");
+    private static final int DEGREES = 0;
+    private static final int MINUTES = 1;
+    private static final int SECONDS = 2;
+    // The marks GeographicLib knows, with those that word processors insert.
+    private static final String DEGREE_MARKS = "°º⁰˚∘*dD";
+    private static final String MINUTE_MARKS = "'′‵´‘’‛ʹˊˋ`mM";
+    private static final String SECOND_MARKS = "\"″‶˝“”‟ʺ";
+    // Two of these in a row are a seconds mark.
+    private static final String PRIMES = "'′‵´‘’‛ʹˊˋ`";
+    // Hyphen, minus sign, dashes.
+    private static final String MINUS_SIGNS = "-−‐‑–—";
+    private static final String HEMISPHERES = "NSEWnsew";
 
     private DmsFormat() {
     }
 
+    /**
+     * Parses degree-minute-second text such as {@code 39°56'00.114"N}. A unit
+     * mark decides what its number is: {@code 39°30"} is 39 degrees 30 seconds
+     * and {@code 39'} is 39 minutes. Numbers without marks are degrees,
+     * minutes, seconds in that order. A sign and a hemisphere letter together
+     * are refused, except a plus with N or E.
+     */
     public static double parse(String value, CoordinateAxis axis) {
         Objects.requireNonNull(value, "value");
         Objects.requireNonNull(axis, "axis");
-        String rawSource = value.trim().replace(',', '.');
-        Matcher numberMatcher = NUMBER_TOKEN.matcher(rawSource);
-        int numberCount = 0;
-        while (numberMatcher.find()) {
-            numberCount++;
-        }
-        if (axis == CoordinateAxis.LATITUDE
-                && numberCount >= 3
-                && TRAILING_SOUTH.matcher(rawSource).find()
-                && MINUTE_LETTER.matcher(rawSource).find()
-                && !QUOTED_TRAILING_SOUTH.matcher(rawSource).find()) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
-                    "A trailing S after three components is ambiguous. "
-                            + "Use a seconds quote before S for south."
-            );
-        }
-        String source = rawSource.toUpperCase(Locale.ROOT);
-        if (source.isEmpty()) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ANGLE, "Angle is empty.");
+        String text = TextInput.strip(value).replace(',', '.');
+        if (text.isEmpty()) {
+            throw invalidAngle("Angle is empty.");
         }
 
-        Matcher hemisphereMatcher = HEMISPHERE.matcher(source);
-        List<String> hemispheres = new ArrayList<>();
-        while (hemisphereMatcher.find()) {
-            hemispheres.add(hemisphereMatcher.group());
+        char hemisphere = 0;
+        boolean trailing = false;
+        if (HEMISPHERES.indexOf(text.charAt(0)) >= 0) {
+            hemisphere = TextInput.upperAscii(text.charAt(0));
+            text = TextInput.strip(text.substring(1));
+        } else if (HEMISPHERES.indexOf(text.charAt(text.length() - 1)) >= 0) {
+            hemisphere = TextInput.upperAscii(text.charAt(text.length() - 1));
+            trailing = true;
+            text = TextInput.strip(text.substring(0, text.length() - 1));
         }
-        if (hemispheres.size() > 1) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
-                    "Angle has multiple hemispheres."
-            );
-        }
-        String hemisphere = hemispheres.isEmpty()
-                ? null
-                : hemispheres.get(0);
-        if (hemisphere != null
-                && ((axis == CoordinateAxis.LATITUDE
-                && !"N".equals(hemisphere)
-                && !"S".equals(hemisphere))
-                || (axis == CoordinateAxis.LONGITUDE
-                && !"E".equals(hemisphere)
-                && !"W".equals(hemisphere)))) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
-                    "Hemisphere does not match the coordinate axis."
-            );
-        }
-
-        String cleaned = HEMISPHERE.matcher(source).replaceAll(" ");
-        cleaned = SEPARATORS.matcher(cleaned).replaceAll(" ");
-        cleaned = cleaned.replace('M', ' ').trim();
-        if (UNSUPPORTED.matcher(cleaned).find()) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
-                    "Angle contains unsupported characters."
-            );
-        }
-
-        String[] parts = cleaned.isEmpty()
-                ? new String[0]
-                : cleaned.split("\\s+");
-        if (parts.length < 1 || parts.length > 3) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
-                    "Angle must contain degrees, optional minutes and seconds."
-            );
-        }
-
-        double degrees = parsePart(parts[0]);
-        double minutes = parts.length > 1 ? parsePart(parts[1]) : 0;
-        double seconds = parts.length > 2 ? parsePart(parts[2]) : 0;
-        for (int index = 0; index < parts.length - 1; index++) {
-            if (parts[index].indexOf('.') >= 0) {
-                throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
-                        "A decimal point is allowed only in the last component."
-                );
+        for (int index = 0; index < text.length(); index++) {
+            if (HEMISPHERES.indexOf(text.charAt(index)) >= 0) {
+                throw invalidAngle(hemisphere != 0
+                        ? "Angle has multiple hemispheres."
+                        : "The hemisphere letter must be at the start or at the end.");
             }
         }
-        if (parts.length > 1) {
-            validateSubdegree(parts[1], minutes, "Minutes");
+        if (hemisphere != 0
+                && (axis == CoordinateAxis.LATITUDE ? "NS" : "EW")
+                        .indexOf(hemisphere) < 0) {
+            throw invalidAngle("Hemisphere does not match the coordinate axis.");
         }
-        if (parts.length > 2) {
-            validateSubdegree(parts[2], seconds, "Seconds");
-        }
-        for (int index = 1; index < parts.length; index++) {
-            if (SIGN.matcher(parts[index]).find()) {
-                throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
-                        "Only degrees may have a sign."
-                );
+
+        char explicitSign = 0;
+        if (!text.isEmpty()) {
+            char first = text.charAt(0);
+            explicitSign = first == '+' ? '+' : MINUS_SIGNS.indexOf(first) >= 0 ? '-' : 0;
+            if (explicitSign != 0) {
+                text = text.substring(1);
             }
         }
-
-        boolean negativeZero =
-                Double.doubleToRawLongBits(degrees)
-                        == Double.doubleToRawLongBits(-0.0);
-        int numericSign = degrees < 0 || negativeZero ? -1 : 1;
-        int hemisphereSign = "S".equals(hemisphere)
-                || "W".equals(hemisphere)
-                ? -1
-                : 1;
-        if (hemisphere != null
-                && numericSign < 0
-                && hemisphereSign > 0) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
-                    "The sign conflicts with the hemisphere."
-            );
+        if (text.isEmpty()) {
+            throw invalidAngle("Angle must contain degrees, minutes or seconds.");
+        }
+        Components components = readComponents(text);
+        if (components.ambiguousSeconds() && trailing && hemisphere == 'S') {
+            throw invalidAngle(
+                    "A trailing S after minutes written with m is ambiguous. "
+                            + "Use a seconds quote before S for south.");
         }
 
-        int sign = hemisphere == null ? numericSign : hemisphereSign;
-        double result = sign
-                * (Math.abs(degrees) + minutes / 60 + seconds / 3600);
+        boolean southOrWest = hemisphere == 'S' || hemisphere == 'W';
+        if (hemisphere != 0
+                && (explicitSign == '-' || (explicitSign == '+' && southOrWest))) {
+            // -39S is -39 when the letter only repeats the sign, and +39 for
+            // GeographicLib, which multiplies the two.
+            throw invalidAngle("Use either a sign or a hemisphere letter, not both.");
+        }
+
+        double degrees = componentValue(components.parts()[DEGREES], "Degrees", false);
+        double minutes = componentValue(components.parts()[MINUTES], "Minutes", true);
+        double seconds = componentValue(components.parts()[SECONDS], "Seconds", true);
+        int sign = southOrWest || explicitSign == '-' ? -1 : 1;
+        double result = sign * (degrees + minutes / 60 + seconds / 3600);
         double maximum = axis == CoordinateAxis.LATITUDE ? 90 : 180;
         if (Math.abs(result) > maximum) {
             throw new ConvertToolsException(
@@ -160,6 +107,133 @@ public final class DmsFormat {
             );
         }
         return result;
+    }
+
+    /**
+     * Number text of the degrees, minutes and seconds ("" where absent), and
+     * whether the last number has no mark, stands for seconds and follows
+     * minutes written with the letter m.
+     */
+    private record Components(String[] parts, boolean ambiguousSeconds) {
+    }
+
+    /**
+     * Reads the numbers of an angle without sign and hemisphere. A number
+     * without a mark, or followed by a colon, is the next smaller unit. Units
+     * run from degrees to seconds, each at most once. Same rules as
+     * GeographicLib's DMS::Decode, plus white space and the letter m.
+     */
+    private static Components readComponents(String text) {
+        String[] parts = {"", "", ""};
+        int next = DEGREES;
+        int position = 0;
+        boolean minuteLetter = false;
+        boolean lastIsUnmarked = false;
+        boolean afterColon = false;
+        while (position < text.length()) {
+            if (next > DEGREES && parts[next - 1].indexOf('.') >= 0) {
+                throw invalidAngle("A decimal point is allowed only in the last component.");
+            }
+            boolean bareFraction =
+                    next > DEGREES && !afterColon && text.charAt(position) == '.';
+            int end = numberEnd(text, position);
+            if (end == position) {
+                throw invalidAngle("Angle must be numbers, each with at most one unit mark.");
+            }
+            String number = text.substring(position, end);
+            position = skipSpace(text, end);
+
+            char mark = position < text.length() ? text.charAt(position) : 0;
+            boolean colon = false;
+            boolean marked = true;
+            int unit = next;
+            if (mark == 0) {
+                marked = false;
+            } else if (DEGREE_MARKS.indexOf(mark) >= 0) {
+                unit = DEGREES;
+                position++;
+            } else if (SECOND_MARKS.indexOf(mark) >= 0) {
+                unit = SECONDS;
+                position++;
+            } else if (PRIMES.indexOf(mark) >= 0
+                    && position + 1 < text.length()
+                    && PRIMES.indexOf(text.charAt(position + 1)) >= 0) {
+                unit = SECONDS;
+                position += 2;
+            } else if (MINUTE_MARKS.indexOf(mark) >= 0) {
+                unit = MINUTES;
+                position++;
+                minuteLetter = mark == 'm' || mark == 'M';
+            } else if (mark == ':') {
+                colon = true;
+                position++;
+            } else {
+                marked = false; // another number after white space, or an error above
+            }
+            if (bareFraction && (lastIsUnmarked || !marked)) {
+                // 39°.5 and 39 .5 are 39.5 degrees or 39 degrees and half a minute.
+                throw invalidAngle("A number that starts with a point needs its own unit mark.");
+            }
+            afterColon = colon;
+            position = skipSpace(text, position);
+            if (colon && position == text.length()) {
+                throw invalidAngle("A colon must be followed by a number.");
+            }
+            if (unit < next || unit > SECONDS) {
+                throw invalidAngle("Components must run from degrees to seconds, each at most once.");
+            }
+            parts[unit] = number;
+            next = unit + 1;
+            lastIsUnmarked = !marked;
+        }
+        return new Components(parts, lastIsUnmarked && minuteLetter && next > SECONDS);
+    }
+
+    /** End of the unsigned decimal number at start, or start when there is none. */
+    private static int numberEnd(String text, int start) {
+        int position = skipDigits(text, start);
+        int digits = position - start;
+        if (position < text.length() && text.charAt(position) == '.') {
+            int afterPoint = skipDigits(text, position + 1);
+            digits += afterPoint - position - 1;
+            position = afterPoint;
+        }
+        return digits > 0 ? position : start;
+    }
+
+    private static int skipDigits(String text, int start) {
+        int position = start;
+        while (position < text.length() && TextInput.isDigit(text.charAt(position))) {
+            position++;
+        }
+        return position;
+    }
+
+    private static int skipSpace(String text, int start) {
+        int position = start;
+        while (position < text.length() && TextInput.isSpace(text.charAt(position))) {
+            position++;
+        }
+        return position;
+    }
+
+    private static double componentValue(String text, String name, boolean below60) {
+        if (text.isEmpty()) {
+            return 0;
+        }
+        double value = Double.parseDouble(text);
+        if (!Double.isFinite(value)) {
+            throw invalidAngle("Angle contains an invalid number.");
+        }
+        if (below60 && (text.indexOf('.') >= 0 ? value > 60 : value >= 60)) {
+            throw invalidAngle(name + " must be below 60, or at most 60 when written "
+                    + "with a decimal point.");
+        }
+        return value;
+    }
+
+    private static ConvertToolsException invalidAngle(String message) {
+        return new ConvertToolsException(ErrorCode.INVALID_ANGLE, message);
     }
 
     public static CoordinatePoint parsePair(
@@ -217,38 +291,6 @@ public final class DmsFormat {
                 parts.fraction(),
                 hemisphere(value, axis)
         );
-    }
-
-    private static void validateSubdegree(
-            String text,
-            double value,
-            String name
-    ) {
-        boolean decimal = text.indexOf('.') >= 0;
-        boolean valid = decimal
-                ? value >= 0 && value <= 60
-                : value == Math.rint(value) && value >= 0 && value < 60;
-        if (!valid) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
-                    name + " must be below 60, or at most 60 when written "
-                            + "with a decimal point."
-            );
-        }
-    }
-
-    private static double parsePart(String value) {
-        try {
-            double number = Double.parseDouble(value);
-            if (!Double.isFinite(number)) {
-                throw new NumberFormatException("not finite");
-            }
-            return number;
-        } catch (NumberFormatException error) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
-                    "Angle contains an invalid number.",
-                    error
-            );
-        }
     }
 
     static void validateValue(double value, CoordinateAxis axis) {

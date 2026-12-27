@@ -1,5 +1,6 @@
 import { pointFromValues, validatePoint } from "../core/numbers.js";
 import { ConvertToolsError } from "../../errors.js";
+import { compactCode, hasSplitDigits } from "../../text.js";
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const DEGREE_ALPHABET = ALPHABET.slice(0, 15);
@@ -57,9 +58,9 @@ export function encodeGeoref(longitudeValue, latitudeValue, precision = 4) {
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_GEOREF
  */
 export function decodeGeoref(value) {
-  const source = String(value).toUpperCase().replace(/\s+/g, "");
-  const match = source.match(/^([A-HJ-NP-Z]{4})(\d*)$/);
-  if (!match || match[2].length % 2 !== 0 || match[2].length > 10) {
+  const source = compactCode(value);
+  const match = source == null ? null : source.match(/^([A-HJ-NP-Z]{4})(\d*)$/);
+  if (!match || match[2].length % 2 !== 0 || match[2].length > 10 || hasSplitDigits(value)) {
     throw new ConvertToolsError("INVALID_GEOREF", "Invalid GEOREF coordinate.");
   }
 

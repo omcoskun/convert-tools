@@ -1,7 +1,9 @@
+import { tand } from "../core/angles.js";
 import { DEGREE, RADIAN, WGS84 } from "../core/ellipsoid.js";
 import {
   compactNumber,
   parseCoordinateNumber,
+  parseMetres,
   validatePoint,
 } from "../core/numbers.js";
 import {
@@ -11,30 +13,40 @@ import {
   utmInverse,
 } from "./utm-ups.js";
 import { ConvertToolsError } from "../../errors.js";
+import { upperAscii } from "../../text.js";
 
 const SUPPORTED_FIXED_CODES = new Set([4326, 3857, 5041, 5042]);
 const WEB_MERCATOR_MAX_LATITUDE = 85.0511287798066;
+const WEB_MERCATOR_LIMIT = Math.PI * WGS84.a;
+// The edge of the world is often written rounded, as 20037508.34278925, which
+// is a few nanometres outside. The UTM and UPS grids have the same slack.
+const WEB_MERCATOR_SLACK = 1e-6; // metres
 
 function epsgNumber(value) {
-  const source = String(value).trim().toUpperCase();
-  const normalized = source.startsWith("EPSG:") ? source : `EPSG:${source}`;
-  const match = normalized.match(/^EPSG:(\d+)$/);
+  const source = typeof value === "string" || typeof value === "number"
+    ? upperAscii(String(value).trim())
+    : "";
+  const match = source.match(/^(?:EPSG:)?(\d+)$/);
   if (!match) throw new ConvertToolsError("UNSUPPORTED_CRS", "Use an EPSG code such as EPSG:4326.");
   const number = Number(match[1]);
   const isUtmNorth = number >= 32601 && number <= 32660;
   const isUtmSouth = number >= 32701 && number <= 32760;
   if (!SUPPORTED_FIXED_CODES.has(number) && !isUtmNorth && !isUtmSouth) {
-    throw new ConvertToolsError("UNSUPPORTED_CRS", `Projection definition is not available: ${normalized}.`);
+    throw new ConvertToolsError("UNSUPPORTED_CRS", `Projection definition is not available: EPSG:${match[1]}.`);
   }
-  return { code: normalized, number };
+  return { code: `EPSG:${number}`, number };
+}
+
+function clampToWebMercator(value) {
+  return Math.max(-WEB_MERCATOR_LIMIT, Math.min(WEB_MERCATOR_LIMIT, value));
 }
 
 function toWgs84(definition, x, y) {
   const { number } = definition;
   if (number === 4326) return validatePoint(y, x);
   if (number === 3857) {
-    const maximum = Math.PI * WGS84.a;
-    if (Math.abs(x) > maximum || Math.abs(y) > maximum) {
+    const limit = WEB_MERCATOR_LIMIT + WEB_MERCATOR_SLACK;
+    if (Math.abs(x) > limit || Math.abs(y) > limit) {
       throw new ConvertToolsError("OUTSIDE_CRS_DOMAIN", "X or Y is outside the Web Mercator domain.");
     }
     const longitude = Math.max(
@@ -42,7 +54,7 @@ function toWgs84(definition, x, y) {
       Math.min(180, (x / WGS84.a) * RADIAN),
     );
     const latitude =
-      (2 * Math.atan(Math.exp(y / WGS84.a)) - Math.PI / 2) * RADIAN;
+      (2 * Math.atan(Math.exp(clampToWebMercator(y) / WGS84.a)) - Math.PI / 2) * RADIAN;
     return validatePoint(latitude, longitude);
   }
   if (number >= 32601 && number <= 32660) {
@@ -61,13 +73,11 @@ function fromWgs84(definition, point) {
     if (Math.abs(point.latitude) > WEB_MERCATOR_MAX_LATITUDE) {
       throw new ConvertToolsError("OUTSIDE_CRS_DOMAIN", "Latitude is outside the Web Mercator domain.");
     }
-    const maximum = Math.PI * WGS84.a;
-    const y =
-      WGS84.a *
-      Math.log(Math.tan(Math.PI / 4 + (point.latitude * DEGREE) / 2));
+    // asinh(tan φ) keeps full accuracy at the equator (exactly 0) and near
+    // the edges, where log(tan(π/4 + φ/2)) loses up to 34 nm.
     return [
       WGS84.a * point.longitude * DEGREE,
-      Math.max(-maximum, Math.min(maximum, y)),
+      clampToWebMercator(WGS84.a * Math.asinh(tand(point.latitude))),
     ];
   }
   if (number >= 32601 && number <= 32660) {
@@ -107,14 +117,15 @@ export function normalizeEpsg(value) {
  * @param {string | number} yValue
  * @returns {import("../../types.js").CrsTransformResult}
  * @throws {import("../../errors.js").ConvertToolsError} UNSUPPORTED_CRS,
- *   INVALID_NUMBER, OUTSIDE_CRS_DOMAIN, OUTSIDE_UTM_DOMAIN,
+ *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE, OUTSIDE_CRS_DOMAIN, OUTSIDE_UTM_DOMAIN,
  *   OUTSIDE_UPS_DOMAIN, GRID_COORDINATE_OUT_OF_RANGE
  */
 export function transformCrs(sourceValue, targetValue, xValue, yValue) {
   const source = epsgNumber(sourceValue);
   const target = epsgNumber(targetValue);
-  const x = parseCoordinateNumber(xValue, "X");
-  const y = parseCoordinateNumber(yValue, "Y");
+  const parse = source.number === 4326 ? parseCoordinateNumber : parseMetres;
+  const x = parse(xValue, "X");
+  const y = parse(yValue, "Y");
   const point = toWgs84(source, x, y);
   const [resultX, resultY] = fromWgs84(target, point);
   if (!Number.isFinite(resultX) || !Number.isFinite(resultY)) {

@@ -74,7 +74,7 @@ public final class Geocentric {
         return geodeticToEcef(
                 CoordinateMath.parseNumber(latitude, "Latitude"),
                 CoordinateMath.parseNumber(longitude, "Longitude"),
-                CoordinateMath.parseNumber(height, "Height")
+                CoordinateMath.parseMetres(height, "Height")
         );
     }
 
@@ -199,9 +199,9 @@ public final class Geocentric {
             String z
     ) {
         return ecefToGeodetic(
-                CoordinateMath.parseNumber(x, "X"),
-                CoordinateMath.parseNumber(y, "Y"),
-                CoordinateMath.parseNumber(z, "Z")
+                CoordinateMath.parseMetres(x, "X"),
+                CoordinateMath.parseMetres(y, "Y"),
+                CoordinateMath.parseMetres(z, "Z")
         );
     }
 

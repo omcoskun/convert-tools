@@ -1,5 +1,6 @@
 package io.github.omcoskun.converttools;
 
+import io.github.omcoskun.converttools.coordinates.Coordinates;
 import io.github.omcoskun.converttools.coordinates.format.CoordinateAxis;
 import io.github.omcoskun.converttools.coordinates.format.DmsFormat;
 import io.github.omcoskun.converttools.coordinates.grid.Gars;
@@ -56,6 +57,7 @@ public final class ReferenceVectorTest {
         test.utmUpsForward();
         test.utmUpsInverse();
         test.mgrsForward();
+        test.mgrsFromGrid();
         test.mgrsReverse();
         test.crs();
         test.geodesicInverse();
@@ -144,6 +146,45 @@ public final class ReferenceVectorTest {
             ));
             if (code != null && !code.equals(row.get("expected_mgrs"))) {
                 check.fail(id + ": " + code + " != " + row.get("expected_mgrs"));
+            }
+        }
+        check.finish();
+    }
+
+    private void mgrsFromGrid() throws IOException {
+        Check check = new Check("mgrs-from-grid");
+        for (Map<String, String> row : read("mgrs-from-grid.csv")) {
+            String id = row.get("id");
+            int precision = Integer.parseInt(row.get("precision"));
+            String code = check.attempt(id, () -> Mgrs.encode(
+                    new GridCoordinate(
+                            Integer.parseInt(row.get("zone")),
+                            row.get("hemisphere").equals("N"),
+                            number(row, "easting"),
+                            number(row, "northing")
+                    ),
+                    precision
+            ));
+            if (code != null && !code.equals(row.get("expected_mgrs"))) {
+                check.fail(id + ": " + code + " != " + row.get("expected_mgrs"));
+            }
+            // The whole-metre and millimetre rows lie in their standard zone,
+            // which is the zone Coordinates.results writes; the cell rows may
+            // leave it.
+            if (id.startsWith("cell-")) {
+                continue;
+            }
+            String written = check.attempt(id, () -> Coordinates.results(
+                    Coordinates.fromUtmUps(
+                            row.get("zone"),
+                            row.get("hemisphere"),
+                            row.get("easting"),
+                            row.get("northing")
+                    ),
+                    precision
+            ).mgrs().replace(" ", ""));
+            if (written != null && !written.equals(row.get("expected_mgrs"))) {
+                check.fail(id + ": results " + written + " != " + row.get("expected_mgrs"));
             }
         }
         check.finish();

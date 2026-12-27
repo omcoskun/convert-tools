@@ -1,0 +1,189 @@
+text,axis,expected,geographiclib
+39,latitude,39.0,same
+39.933365,latitude,39.933365,same
+39.,latitude,39.0,same
+.5,latitude,0.5,same
+-39.5,latitude,-39.5,same
++39.5,latitude,39.5,same
+39\u002c933365,latitude,39.933365,refused
+39°56\u002c5'N,latitude,39.94166666666667,refused
+39°,latitude,39.0,same
+39d,latitude,39.0,same
+39D30'N,latitude,39.5,same
+39º30'N,latitude,39.5,same
+39',latitude,0.65,same
+39'N,latitude,0.65,same
+39′S,latitude,-0.65,same
+39m,latitude,0.65,refused
+0.5',latitude,0.008333333333333333,same
+-30',latitude,-0.5,same
+30"N,latitude,0.008333333333333333,same
+30″N,latitude,0.008333333333333333,same
+30''N,latitude,0.008333333333333333,same
+30′′N,latitude,0.008333333333333333,same
+30’’S,latitude,-0.008333333333333333,same
+0.5"W,longitude,-0.0001388888888888889,same
+39°30"N,latitude,39.00833333333333,same
+39°30″N,latitude,39.00833333333333,same
+39d30''N,latitude,39.00833333333333,same
+39°0.5"N,latitude,39.00013888888889,same
+39'30"N,latitude,0.6583333333333333,same
+39'30N,latitude,0.6583333333333333,same
+39°56'00.114"N,latitude,39.933364999999995,same
+39°56′00.114″N,latitude,39.933364999999995,same
+39°56’0.114''N,latitude,39.933364999999995,same
+39d56m00.114"S,latitude,-39.933364999999995,refused
+032°51'35.0712"E,longitude,32.859742000000004,same
+32d51m35.5W,longitude,-32.859861111111115,refused
+39 30 15,latitude,39.50416666666667,n/a
+39 30,latitude,39.5,n/a
+39° 30 15 N,latitude,39.50416666666667,n/a
+39d30,latitude,39.5,same
+39d30'15,latitude,39.50416666666667,same
+39 30' 15" N,latitude,39.50416666666667,n/a
+39 15",latitude,39.00416666666667,n/a
+39:30:15,latitude,39.50416666666667,same
+39:30,latitude,39.5,same
+39 : 30 : 15 S,latitude,-39.50416666666667,n/a
+39d30:15,latitude,39.50416666666667,same
+N39°30',latitude,39.5,same
+n 39 30,latitude,39.5,n/a
+s39,latitude,-39.0,same
+W 32°51',longitude,-32.85,n/a
+39 30 s,latitude,-39.5,n/a
+39d30m S,latitude,-39.5,n/a
+39d30s,latitude,-39.5,same
++39N,latitude,39.0,same
++32°E,longitude,32.0,same
+0S,latitude,-0.0,same
+-0,latitude,-0.0,same
+-0°30',latitude,-0.5,same
+\u0020\u002039°30'N\u0009,latitude,39.5,n/a
+\u00a039°\u00a030'\u202fN\ufeff,latitude,39.5,n/a
+\u200339\u200330\u3000N,latitude,39.5,n/a
+39⁰30'N,latitude,39.5,same
+39˚30'N,latitude,39.5,same
+39∘30'N,latitude,39.5,same
+39*30'N,latitude,39.5,same
+39°30‵N,latitude,39.5,same
+39°30´N,latitude,39.5,same
+39°30‘N,latitude,39.5,same
+39°30‛N,latitude,39.5,same
+39°30ʹN,latitude,39.5,same
+39°30ˊN,latitude,39.5,same
+39°30ˋN,latitude,39.5,same
+39°30`N,latitude,39.5,same
+39°30'36‶N,latitude,39.51,same
+39°30'36˝N,latitude,39.51,same
+39°30'36“N,latitude,39.51,same
+39°30'36”N,latitude,39.51,same
+39°30'36‟N,latitude,39.51,same
+39°30'36ʺN,latitude,39.51,same
+39°30'36’’N,latitude,39.51,same
+39°30´36´´N,latitude,39.51,same
+−39.5,latitude,-39.5,same
+‐39.5,latitude,-39.5,same
+‑39.5,latitude,-39.5,same
+–39.5,latitude,-39.5,same
+—39.5,latitude,-39.5,same
+39°.5',latitude,39.00833333333333,same
+39° .5',latitude,39.00833333333333,n/a
+39:.5,latitude,39.00833333333333,same
+.5,latitude,0.5,same
+5d60.,latitude,6.0,same
+5d59.9999999,latitude,5.999999998333333,same
+5d30'60.0",latitude,5.516666666666667,same
+90°,latitude,90.0,same
+89°59'60.0"S,latitude,-90.0,same
+180W,longitude,-180.0,same
+179°60.0'E,longitude,180.0,same
+,latitude,INVALID_ANGLE,n/a
+\u0020\u0020\u0020,latitude,INVALID_ANGLE,n/a
+N,latitude,INVALID_ANGLE,refused
+-,latitude,INVALID_ANGLE,refused
+°,latitude,INVALID_ANGLE,refused
+abc,latitude,INVALID_ANGLE,refused
+39x,latitude,INVALID_ANGLE,refused
+39°30°N,latitude,INVALID_ANGLE,refused
+39°30d,latitude,INVALID_ANGLE,refused
+39'30'N,latitude,INVALID_ANGLE,refused
+39"30",latitude,INVALID_ANGLE,refused
+39::30N,latitude,INVALID_ANGLE,refused
+39:30:,latitude,INVALID_ANGLE,refused
+:39,latitude,INVALID_ANGLE,refused
+39:30:15:20,latitude,INVALID_ANGLE,refused
+39N30,latitude,INVALID_ANGLE,refused
+39°30"10'N,latitude,INVALID_ANGLE,refused
+39'30°N,latitude,INVALID_ANGLE,refused
+39"30',latitude,INVALID_ANGLE,refused
+30'39°,latitude,INVALID_ANGLE,refused
+39 30 15 20,latitude,INVALID_ANGLE,n/a
+39°30'15"20,latitude,INVALID_ANGLE,refused
+39°30'15"',latitude,INVALID_ANGLE,refused
+39°'N,latitude,INVALID_ANGLE,refused
+39°30'"N,latitude,INVALID_ANGLE,refused
+39°30'''N,latitude,INVALID_ANGLE,refused
+−39N,latitude,INVALID_ANGLE,-39.00000000000000
+39–30,latitude,INVALID_ANGLE,9.00000000000000
+＋39,latitude,INVALID_ANGLE,refused
+39°30„,latitude,INVALID_ANGLE,refused
+39°.5N,latitude,INVALID_ANGLE,39.00833333333333
+39°56'.5N,latitude,INVALID_ANGLE,39.93347222222222
+39°\u002c5,latitude,INVALID_ANGLE,refused
+39 .5',latitude,INVALID_ANGLE,n/a
+39 .5,latitude,INVALID_ANGLE,n/a
+39 \u002c5,latitude,INVALID_ANGLE,n/a
+39°30 .5,latitude,INVALID_ANGLE,n/a
+39.5°30',latitude,INVALID_ANGLE,refused
+39°30.5'10",latitude,INVALID_ANGLE,refused
+39.5 30,latitude,INVALID_ANGLE,n/a
+39\u002c5 30,latitude,INVALID_ANGLE,n/a
+39.5.5,latitude,INVALID_ANGLE,refused
+39..5,latitude,INVALID_ANGLE,refused
+.,latitude,INVALID_ANGLE,refused
+39°-30',latitude,INVALID_ANGLE,38.50000000000000
+39°+30',latitude,INVALID_ANGLE,39.50000000000000
+- 39,latitude,INVALID_ANGLE,n/a
+--39,latitude,INVALID_ANGLE,refused
+39-30-15N,latitude,INVALID_ANGLE,-6.00000000000000
+39+30,latitude,INVALID_ANGLE,69.00000000000000
+-39N,latitude,INVALID_ANGLE,-39.00000000000000
+-39S,latitude,INVALID_ANGLE,39.00000000000000
++39S,latitude,INVALID_ANGLE,-39.00000000000000
+S-39,latitude,INVALID_ANGLE,39.00000000000000
+N-39,latitude,INVALID_ANGLE,-39.00000000000000
++32W,longitude,INVALID_ANGLE,-32.00000000000000
+-32W,longitude,INVALID_ANGLE,32.00000000000000
+-32E,longitude,INVALID_ANGLE,-32.00000000000000
+-N39,latitude,INVALID_ANGLE,refused
+N39N,latitude,INVALID_ANGLE,refused
+39°N S,latitude,INVALID_ANGLE,n/a
+39°E,latitude,INVALID_ANGLE,refused
+32°N,longitude,INVALID_ANGLE,refused
+39d56m00.114sN,latitude,INVALID_ANGLE,refused
+39d56m00.114s,latitude,INVALID_ANGLE,refused
+39d56m00s,latitude,INVALID_ANGLE,refused
+15m30s,latitude,INVALID_ANGLE,refused
+39 56m 00 S,latitude,INVALID_ANGLE,n/a
+39°60'N,latitude,INVALID_ANGLE,refused
+39°61.0',latitude,INVALID_ANGLE,refused
+39°30'60",latitude,INVALID_ANGLE,refused
+39°30'60.5",latitude,INVALID_ANGLE,refused
+90',latitude,INVALID_ANGLE,refused
+60",latitude,INVALID_ANGLE,refused
+1e1,latitude,INVALID_ANGLE,refused
+1E1,longitude,INVALID_ANGLE,refused
+0x10,latitude,INVALID_ANGLE,refused
+39.5ſ,latitude,INVALID_ANGLE,refused
+\u0663\u0669,latitude,INVALID_ANGLE,refused
+\uff13\uff19,latitude,INVALID_ANGLE,refused
+39\u000030,latitude,INVALID_ANGLE,n/a
+\u000039,latitude,INVALID_ANGLE,n/a
+NaN,latitude,INVALID_ANGLE,nan
+Infinity,latitude,INVALID_ANGLE,refused
+9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999,latitude,INVALID_ANGLE,refused
+90°0'1''N,latitude,LATITUDE_OUT_OF_RANGE,refused
+91,latitude,LATITUDE_OUT_OF_RANGE,refused
+90.0000001S,latitude,LATITUDE_OUT_OF_RANGE,refused
+180°0'0.001"E,longitude,LONGITUDE_OUT_OF_RANGE,180.00000027777779
+181,longitude,LONGITUDE_OUT_OF_RANGE,181.00000000000000

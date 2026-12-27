@@ -5,14 +5,14 @@
     "GeodSolve": "/opt/homebrew/bin/GeodSolve: GeographicLib version 2.7",
     "Geod3Solve": "/opt/homebrew/bin/Geod3Solve: GeographicLib version 2.7",
     "CartConvert": "/opt/homebrew/bin/CartConvert: GeographicLib version 2.7",
-    "python": "Python 3.14.7",
-    "cxx": "Apple clang version 21.0.0 (clang-2100.4.1.1)"
+    "python": "Python 3.15.2",
+    "cxx": "Apple clang version 21.0.0 (clang-2100.5.3.3)"
   },
   "files": [
     {
       "name": "coordinate-projections.csv",
       "rows": 1358,
-      "sha256": "48e12c12a358f4c3ed6985602f857659d9bfcfd45267bda6bd456ad626ba59f3",
+      "sha256": "ceb2ef01519ac3ced7cf351c72074d5013477cb46e77df2f3f8faeac1b1d37f2",
       "source": "EPSG:3857 web_mercator.py; EPSG:326xx/327xx GeoConvert -z ZONEh -u -p 9; EPSG:5041/5042 GeographicLib PolarStereographic::UPS() via geographiclib-helper"
     },
     {
@@ -20,6 +20,12 @@
       "rows": 5416,
       "sha256": "63cee2cdbfaafdf6f5a4024033c9064bc0f403ae2ebdd18e19dd13e1ef4d3839",
       "source": "GeographicLib DMS::Encode(angle, SECOND (dms) or MINUTE (ddm), digits, LATITUDE or LONGITUDE, ':') via geographiclib-helper"
+    },
+    {
+      "name": "display-ties.csv",
+      "rows": 2240,
+      "sha256": "d347d4b755414190816a32cbfe3b5568d5bc9409794148eadb4021d6b6a6e43d",
+      "source": "GeographicLib DMS::Encode(angle, SECOND (dms) or MINUTE (ddm), digits, LATITUDE or LONGITUDE, ':') via geographiclib-helper; equal to GeoConvert -: for all dms rows and for ddm with 0 and 1 digits"
     },
     {
       "name": "ecef.csv",
@@ -78,16 +84,40 @@
       "source": "GeographicLib Georef::Forward(lat, lon, PRECISION) and Georef::Reverse(centerp=true) via geographiclib-helper"
     },
     {
+      "name": "holdout.txt",
+      "rows": 1,
+      "sha256": "e056a35db086947e2f5969d747f0a7517bff00c7ffff1f9e7b47b72bfac9d948",
+      "source": "Switch of the hold-out checks: enabled or disabled"
+    },
+    {
+      "name": "mgrs-cell.csv",
+      "rows": 1853,
+      "sha256": "295f53e07ba133c710c95aa1bfd09500df716b7e040f1121be41121d7393974f",
+      "source": "GeoConvert -m -p (precision-5) and GeoConvert -u -p 3 on MGRS input"
+    },
+    {
       "name": "mgrs-forward.csv",
       "rows": 15378,
       "sha256": "bd51f2186dc5b85b17b098854594f375b75984b3f5ff36df98c1f4ac225f74fb",
       "source": "GeoConvert -m -p (PRECISION-5)"
     },
     {
+      "name": "mgrs-from-grid.csv",
+      "rows": 3600,
+      "sha256": "a33a35e6aa8614307e99b0954fc26cfb8d4a99d7a741870d0a7298c6668970dd",
+      "source": "GeoConvert -m -p (PRECISION-5) with input 'ZONEh EASTING NORTHING'"
+    },
+    {
       "name": "mgrs-reverse.csv",
       "rows": 5428,
-      "sha256": "a5928dee24c1cfcd833607c0c7949d96e86c397a7758c9da058e2202f5ac9610",
+      "sha256": "f43a6d7bccd8c481460557172aeaec2fc530f09272fa2e443fcab90ac3f758e3",
       "source": "GeoConvert -u -p 9 and GeoConvert -g -p 9 with MGRS input (cell centre); valid=0 where GeoConvert reports ERROR"
+    },
+    {
+      "name": "mgrs-squares.csv",
+      "rows": 24,
+      "sha256": "6c25480ba2b72170192624c8051cf1b61da762ae44748607c4f54a39d6259216",
+      "source": "GeoConvert -u -p 0 for every 100 km square; accepted_sha256 is over the lines 'CODE ZONE HEMISPHERE EASTING NORTHING'"
     },
     {
       "name": "nmea.csv",
@@ -144,15 +174,21 @@
       "source": "Geod3Solve -i -t a b c -p 15 (alp1, alp2, s12)"
     },
     {
+      "name": "unit-conversions.csv",
+      "rows": 4,
+      "sha256": "5b89ddccb0135562d04820df475f1b9a852a104c03181213b49608a600dba155",
+      "source": "Definitions: 1 international nautical mile = 1852 m, 1 international foot = 0.3048 m (exact)"
+    },
+    {
       "name": "utm-ups-forward.csv",
       "rows": 5809,
-      "sha256": "a3980262ccc6ed6e12520fc6c984f32de766d120a715d90fe8784d19769459b0",
+      "sha256": "4b82fc23006a57a0075ada0015e257efae3a6efd55e69e7f86c3475fea1d1d7b",
       "source": "GeoConvert -s -u -p 9 (standard zones); GeoConvert -z ZONE -u -p 9 (forced zone rows)"
     },
     {
       "name": "utm-ups-inverse.csv",
       "rows": 2966,
-      "sha256": "574238404c3a185673ee1b8f0e74d573a5c3cdf710b40ad92b3199663c3db515",
+      "sha256": "8b269914195b78b3f26d19df128031514225fec3b8507cc22ba33c9723ee45b7",
       "source": "GeoConvert -g -p 9 with input 'ZONEh EASTING NORTHING'"
     }
   ],

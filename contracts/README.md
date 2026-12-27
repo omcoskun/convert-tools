@@ -20,18 +20,39 @@ Girdiler sabit tohumlu (`0x5eedc0de`) bir üreteçten gelir; aynı araç sürüm
 çıktı bayt bayt aynıdır. `test-vectors/manifest.json` her dosyanın satır sayısını,
 SHA-256 özetini, kaynak komutunu, araç sürümlerini ve atlanan satırları kaydeder.
 
+### Bir vektör dosyası değiştiğinde veya eklendiğinde
+
+İki dilin testleri dizindeki her dosyanın satır sayısını ve SHA-256 özetini
+manifest ile karşılaştırır; manifestte olmayan dosya da testi düşürür
+(`evidence-contract-files.test.mjs`, `EvidenceTest.java`). Üreteç dışında
+değişen veya eklenen dosyanın kaydı tek komutla yenilenir; GeographicLib
+gerekmez:
+
+```bash
+node contracts/tools/update-manifest.mjs DOSYA.csv                       # değişen dosya
+node contracts/tools/update-manifest.mjs DOSYA.csv --source "KAYNAK"     # yeni dosya
+```
+
+Komut içeriği denetlemez, yalnız kaydeder: önce dosyanın `git diff` çıktısına
+bakın. `generate-vectors.mjs` kendi üretmediği dosyaların kaydını korur.
+Tolerans sütunu olan yeni bir dosyanın sınırı 1e-8'dir; daha genişi gerekiyorsa
+gerekçesiyle iki testteki sınır tablosuna eklenir.
+
 Bu sürümdeki üretim ortamı: GeographicLib 2.7 (`GeoConvert`, `GeodSolve`, C++
-kütüphanesi), Python 3.14.7, Apple clang 21.
+kütüphanesi), Python 3.15.2, Apple clang 21.
 
 ## Dosyalar
 
 | Dosya | Satır | Kaynak | Tolerans |
 |---|---:|---|---|
-| `utm-ups-forward.csv` | 5809 | `GeoConvert -s -u -p 9` (standart zon); `GeoConvert -z ZON -u -p 9` (zorlanmış zon) | 1 µm |
-| `utm-ups-inverse.csv` | 2966 | `GeoConvert -g -p 9`, girdi `ZONh DOĞU KUZEY` | 1 µm (yer mesafesi) |
+| `utm-ups-forward.csv` | 5809 | `GeoConvert -s -u -p 9` (standart zon); `GeoConvert -z ZON -u -p 9` (zorlanmış zon) | 1e-8 m |
+| `utm-ups-inverse.csv` | 2966 | `GeoConvert -g -p 9`, girdi `ZONh DOĞU KUZEY` | 1e-8 m (yer mesafesi) |
 | `mgrs-forward.csv` | 15378 | `GeoConvert -m -p (HASSASİYET-5)` | birebir metin |
-| `mgrs-reverse.csv` | 5428 | `GeoConvert -u -p 9` ve `-g -p 9`, MGRS girdisi (hücre merkezi); `valid=0` GeoConvert'in reddettiği kodlar | 1 µm; geçersizde hata zorunlu |
-| `coordinate-projections.csv` | 1358 | EPSG:3857 `web_mercator.py`; EPSG:326xx/327xx `GeoConvert -z ZONh`; EPSG:5041/5042 GeographicLib `PolarStereographic::UPS()` | 1 µm; gidiş-dönüş 1 µm |
+| `mgrs-from-grid.csv` | 3600 | `GeoConvert -m -p (HASSASİYET-5)`, girdi `ZONh DOĞU KUZEY`; tam metre, hücrenin tam katı (10 m–100 km) ve milimetrelik ızgara değerleri | birebir metin |
+| `mgrs-cell.csv` | 1853 | `GeoConvert -m -p (HASSASİYET-5)` ve `-u -p 3`, MGRS girdisi: her kare altı hassasiyette yeniden yazılır; zon ve bant sınırları, Norveç, Svalbard, ekvator ve kutuplar dahil | birebir metin; merkezi 80°G–84°K dışındaki iki satırda `utmUps` UPS'tir |
+| `mgrs-reverse.csv` | 5428 | `GeoConvert -u -p 9` ve `-g -p 9`, MGRS girdisi (hücre merkezi); `valid=0` GeoConvert'in reddettiği kodlar | 1e-8 m; geçersizde hata zorunlu |
+| `mgrs-squares.csv` | 24 | `GeoConvert -u -p 0`; harf düzeninin izin verdiği 192 772 adet 100 km karenin tümü, bant başına bir satır | birebir: kabul sayısı ve kabul listesinin SHA-256 özeti |
+| `coordinate-projections.csv` | 1358 | EPSG:3857 `web_mercator.py`; EPSG:326xx/327xx `GeoConvert -z ZONh`; EPSG:5041/5042 GeographicLib `PolarStereographic::UPS()` | 1e-8 m; gidiş-dönüş aynı |
 | `ecef.csv` | 2444 | `CartConvert -p 9` (ileri) ve `CartConvert -r -p 9` (ters); 1 172 ileri, 1 272 ters | ileri 1e-8 m/bileşen; ters 1e-11° enlem/boylam, 1e-8 m yükseklik; uzaklığı 1e9 m’yi aşan satırlarda yükseklik için 1e-15·\|h\| |
 | `geodesic-wgs84.csv` | 2533 | `GeodSolve -i -f -p 9` | 1e-7 m; azimut `\|m12\|·Δα` 1e-7 m; a12, m12, M12, M21, S12 aşağıda |
 | `geodesic-direct.csv` | 1005 | `GeodSolve -f -p 9` | 1e-7 m; son azimut 1e-6°; a12, m12, M12, M21, S12 aşağıda |
@@ -40,11 +61,20 @@ kütüphanesi), Python 3.14.7, Apple clang 21.
 | `geodtest-sample.csv` | 1000 | `GeodTest.dat` her 500. satırdan biri (aşağıdaki awk kuralı) | 1e-7 m; azimut `\|m12\|·Δα` 1e-7 m |
 | `triaxial-inverse.csv` | 70 | `Geod3Solve -i -t a b c -p 15`; Cayley, Dünya benzeri, hafif, oblate, prolate | `1e-10 · b` mesafe; azimut `\|m12\|·Δα` aynı |
 | `triaxial-direct.csv` | 80 | `Geod3Solve -t a b c -p 15`; aynı beş elipsoit | `1e-10 · b` konum; son azimut `b·Δα` aynı |
+| `triaxial-shortest.csv` | 10 | `Geod3Solve -i`; kısa hattı bulması zor çiftler | `docs/TRIAXIAL_VALIDATION.md` |
+| `triaxial-caustic.csv` | 16 | `Geod3Solve -i`; kaustik yakını (m12 ≈ 0) | `docs/TRIAXIAL_VALIDATION.md` |
+| `triaxial-cut-locus.csv` | 32 | `Geod3Solve -i`; cut locus üzerindeki çiftlerin simetrik biçimleri | `docs/TRIAXIAL_VALIDATION.md` |
+| `triaxial-umbilic-far.csv` | 100 | `Geod3Solve -i`; umbilikten uzak noktalara | `docs/TRIAXIAL_VALIDATION.md` |
+| `triaxial-conventions.csv` | 212 | `Geod3Solve -i`; eş uzunluk ve umbilik yön kuralları | `docs/TRIAXIAL_VALIDATION.md` |
+| `triaxial-direct-accuracy.csv` | 500 | `Geod3Solve`; doğrudan problem | `docs/TRIAXIAL_VALIDATION.md` |
+| `geod3test-sample.csv` | 1000 | `Geod3Test-v1.txt` (CC0-1.0) örneklemi | `docs/TRIAXIAL_VALIDATION.md` |
 | `gars.csv` | 3072 | GeographicLib `GARS::Forward/Reverse` | birebir metin; merkez 1e-12° |
 | `georef.csv` | 3590 | GeographicLib `Georef::Forward/Reverse` | birebir metin; merkez 1e-12° |
 | `display-formats.csv` | 5416 | GeographicLib `DMS::Encode(açı, SECOND/MINUTE, basamak, LATITUDE/LONGITUDE, ':')`; DMS ve DDM, basamak 0–9; rastgele açılar ve taşma/yarım birim kenarları | birebir metin (bileşenler `:` ile) |
+| `display-ties.csv` | 2240 | GeographicLib `DMS::Encode`, `display-formats.csv` ile aynı biçim; gösterilen son hanesi tam yarımda kalan açılar (1/8°–1/512° katları), basamak 0–4. DMS satırları ve 0–1 basamaklı DDM satırları `GeoConvert -:` çıktısıyla da aynıdır | birebir metin (yarım, çift haneye) |
 | `nmea.csv` | 5416 | GeographicLib `DMS::Encode(açı, MINUTE, basamak, LATITUDE/LONGITUDE, ':')`, `:` kaldırılarak; çözümleme beklentisi tam tamsayı aritmetiğiyle `derece + dakika/60` | birebir metin; çözümlemede yarım son hane |
 | `unit-conversions.csv` | 4 | Tanımlar: 1 uluslararası deniz mili = 1852 m, 1 uluslararası ayak = 0,3048 m (kesin) | birebir kesir |
+| `holdout.txt` | 1 | Ayrılmış örneklerin anahtarı; `enabled` olmalıdır | birebir |
 
 `geodtest-sample.csv`, Karney'nin 500.000 satırlık resmî `GeodTest.dat`
 kümesinden (DOI 10.5281/zenodo.32156, CC0-1.0, MD5
@@ -65,12 +95,39 @@ uygulamasını sağlar; tam set ölçümü `docs/GEODESIC_VALIDATION.md` içinde
 `generate-vectors.mjs` bu dosyayı yeniden üretmez (kaynak veri seti depoda
 tutulmaz), yalnız manifest kaydını korur.
 
+`mgrs-squares.csv` her bant için bir satırdır: `zones` zon sayısı (UPS'te 0),
+`columns` zon 1, 2 ve 3'ün sütun harfleri (`|` ile ayrılır, üç zonda bir
+yinelenir), `rows` satır harfleri. Adaylar zon, sütun, satır sırasıyla denenir;
+`candidates` ve `accepted` aday ve kabul sayısıdır. `accepted_sha256`, kabul
+edilen her kare için bir `KOD ZON YARIMKÜRE DOĞU KUZEY` satırının (kare merkezi,
+metre; satır sonu `\n`) birleşiminin özetidir; yani hangi karelerin kabul
+edildiğini ve nereye düştüğünü birlikte sabitler. Toplam 192 772 adayın 98 692'si
+geçerlidir (97 920 UTM, 772 UPS).
+
 `contracts/tools/geographiclib-helper.cpp`, GeoConvert'in komut satırından
 sunmadığı işlemler (GARS, GEOREF ve GeographicLib'in UPS politika aralığı olan
 yaklaşık 83,5°K / 79,5°G dışındaki kutup stereografik) için aynı GeographicLib
-sınıflarını doğrudan çağırır. `web_mercator.py`, EPSG:3857'yi Python'un C matematik
-kütüphanesiyle ve çekirdeklerdekinden farklı bir formül biçimiyle
-(`asinh(tan φ)`; çekirdekler `ln tan(π/4 + φ/2)` kullanır) hesaplar.
+sınıflarını doğrudan çağırır. `web_mercator.py`, EPSG:3857'yi 60 basamaklı ondalık
+aritmetikle ve çekirdeklerdekinden farklı bir formül biçimiyle
+(`ln((1 + sin φ) / cos φ)`; çekirdekler çift duyarlıkta `asinh(tan φ)` kullanır)
+hesaplar.
+
+### Girdi okuma tabloları
+
+| Dosya | Satır | İçerik |
+|---|---|---|
+| `angle-cases.csv` | 188 | Açı metni, eksen, beklenen derece veya hata kodu. Son sütun GeoConvert 2.7'nin sonucudur: `same`, `refused`, `n/a` (metin GeoConvert'e tek parça verilemez) ya da farklı okuduğu değer |
+| `input-cases.csv` | 28 | Kabul edilen UTM, bant harfli UTM, derece, MGRS, CRS ve uzunluk metinleri; beklenen değerler GeoConvert'ten veya tanımdan |
+| `error-cases.csv` | 133 | Reddedilen girdiler ve hata kodları |
+
+Hücrelerde virgül, denetim karakteri ve olağan dışı boşluk `\uXXXX` olarak
+yazılır. GeoConvert'in kabul edip bizim reddettiklerimiz bilinçlidir:
+yarım küre harfiyle birlikte işaret, toplam biçimi (`39+30`, `39–30`), `39°.5`, `NaN`, 180°'yi
+aşan boylam, görünmeyen karakterler (U+200B, U+2063, U+2064) ve `➕` `➖`. Bizim kabul edip onun reddettikleri: ondalık virgül ve `m` harfi.
+
+`npm run test:parity` iki çekirdeği sabit tohumlu 40 000 rastgele ve bozuk
+girdiyle karşılaştırır; `-- --count N --seed S` ile büyütülür, `--geoconvert`
+aynı açıları GeoConvert'e de sorar.
 
 ### Kapsanan kenar durumları
 
@@ -110,9 +167,14 @@ doludur.
 
 ## Tolerans gerekçeleri
 
+Tolerans sütunları CSV'dedir, üst sınırları ise testlerin içindedir: sınırı aşan
+bir satır, sonuç doğru olsa bile testi düşürür.
+
 - **Üç eksenli geodezik: `1e-10 · b`.** Geod3Solve yakın umbilik noktalarda
   kendi hesabında 1e-11 · b düzeyinde hata yapar (docs/TRIAXIAL_VALIDATION.md);
   tolerans bunu kapsar, diğer satırlarda farklar 5e-14 · b altındadır.
+  `triaxial-shortest` 1e-13 · b, `triaxial-umbilic-far` ve
+  `triaxial-direct-accuracy` 5e-14 · b ile sınanır.
   Geod3Solve m12, M12, M21 yazmaz; bunlar testlerde sonlu farklarla, oblate
   sınırda iki eksenli çözücüyle ve kürede kapalı formlarla denetlenir. Tam
   antipodlar dosyada yoktur: Geod3Solve `-i` orada geçersiz hat verebilir.
@@ -127,10 +189,12 @@ doludur.
   değişmez. Ölçülen en büyük mutlak fark iki dilde 7,45e-9 m, en büyük
   enlem/boylam farkı 2,84e-14°'dir. 1e-11° sınırı yuvarlanmış CartConvert
   çıktısındaki 1e-14° çözünürlüğün üstündedir.
-- **UTM/UPS/MGRS: 1 µm.** GeographicLib 6. derece Krüger serisini kullanır
+- **UTM/UPS/MGRS: 1e-8 m.** GeographicLib 6. derece Krüger serisini kullanır
   (Karney 2011; merkez meridyenden 3900 km içinde 5 nm doğruluk). Çekirdekler aynı
-  seriyi uygular; 1 µm sınırı tüm yuvarlama farklarını kapsar ama herhangi bir
-  formül hatasını yakalar. Enlem/boylam farkları, yerel küresel ölçekle (1°≈111,32
+  seriyi uygular; ölçülen en büyük fark iki dilde 4,8 nm'dir. Eski 1 µm sınırı
+  seri katsayısı hatalarını kaçırıyordu: denenen üç yanlış katsayı noktayı 42, 78 ve 196 nm
+  kaydırıyordu ve artık yakalanır. n⁶ terimlerindeki ve bazı n⁵ ters dönüşüm
+  terimlerindeki hatanın etkisi 8 nm'nin altındadır, bu sınırla görülmez. Aynı sınır EPSG:3857 için de geçerlidir. Enlem/boylam farkları, yerel küresel ölçekle (1°≈111,32
   km) metreye çevrilir; bu çevrimin %1'lik yaklaşıklığı hata miktarının kendisine
   uygulanır, sonuca değil.
 - **Jeodezik: 1e-7 m.** Çekirdekler Karney'nin (2013) algoritmasını uygular:
@@ -176,11 +240,18 @@ doludur.
 `manifest.json` içindeki `skipped` alanı her atlanan satır sınıfını sayısıyla
 listeler.
 
-- **Zorlanmış UTM zonu.** Kütüphane zorlanmış zonda merkez meridyenden en çok 6°
-  ve 80°G–84°K aralığını kabul eder; GeographicLib ise doğu değeri 0–1000 km
-  olduğu sürece daha geniş alanı kabul eder. Vektörler ±6° ile sınırlıdır.
+- **Zorlanmış UTM zonu.** Kütüphane de GeographicLib gibi 6° kuralı uygulamaz,
+  doğu ve kuzey değerinin aralığına bakar; ayrıca 80°G–84°K sınırını uygular
+  (sonraki madde). Vektörler ±6° ile sınırlıdır.
   GeoConvert'in 1000 km dışında kaldığı için reddettiği zorlanmış zon satırları
   (78) atlanır.
+- **UTM'nin kutup sınırı.** İleri ve ters dönüşüm 80°G–84°K dışındaki UTM
+  değerini reddeder (terste 1 mm pay: metin milimetreye yuvarlanır). Merkezi bu
+  sınırın dışına düşen iri MGRS karesinin `utmUps` metnini UPS olarak yazar
+  (`48XWU`). GeoConvert ikisinde de UTM zonunu sürdürür.
+- **Geodezik ters problem.** Toleranslar GeographicLib 2.8'dendir. Ekvatora
+  nanometreler uzaklıktaki neredeyse karşılıklı noktalarda sonuç 2.7'den 0,2 mm
+  kadar ayrılır; doğrudan problem yeni değeri doğrular (kapanış 13 nm).
 - **GEOREF hassasiyet 1** (10 dakikalık hücre, eksen başına 1 hane) GeographicLib'de
   yoktur; bu hassasiyet için referans vektör yoktur. GeographicLib'in `prec ≥ 2`
   değeri bu kütüphanedeki hassasiyetle aynı hane sayısıdır.
@@ -189,7 +260,14 @@ listeler.
   hücreye koyar (GARS ve MGRS'teki GeographicLib davranışıyla tutarlı).
 - **MGRS kesme kenarı.** Bir kesme sınırına 1 µm'den yakın (ama tam üstünde
   olmayan) noktaların beklenen hanesi 1 µm doğrulukta belirsizdir; üretici bu tür
-  satırları atlar. Bu sürümde böyle satır yoktur.
+  satırları atlar. Bu sürümde böyle satır yoktur. Aynı nedenle, derece olarak
+  verilen ve tam bir metre çizgisine düşen nokta JavaScript ile Java'da komşu
+  1 m karelere yazılabilir: iki dilin `sin`/`cos` sonuçları son bitte ayrılır.
+  UTM/UPS veya MGRS olarak girilen değerde MGRS haneleri ayrılmaz; tam bant
+  ya da hücre sınırındaki noktada bant harfi, GARS ve GEOREF ayrılabilir.
+- **`formattedX` / `formattedY`** 8 ondalıkla yazılır; son hane iki dilde
+  birkaç birim (birim 10 nm) ayrılabilir. 16 000 km'lik bir değerde `double`'ın
+  kendi adımı 1,9 nm'dir.
 
 ## Kesin uzunluk sözleşmesi
 

@@ -3,10 +3,22 @@ import { ConvertToolsError } from "../../errors.js";
 export const DEGREE = Math.PI / 180;
 export const RADIAN = 180 / Math.PI;
 
+const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+const COMMA_GROUPS = /^[+-]?[1-9]\d{0,2}(?:,\d{3})+$/;
+
+/**
+ * Reads a number or a decimal text; the text may use a decimal comma. Any
+ * other type is refused, so null, "", [] and booleans never become 0 or 1.
+ */
 export function parseCoordinateNumber(value, name) {
-  if (typeof value === "number" && Object.is(value, -0)) return -0;
-  const source = String(value).trim().replace(",", ".");
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(source)) {
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) {
+      throw new ConvertToolsError("INVALID_NUMBER", `${name} is not finite.`);
+    }
+    return value;
+  }
+  const source = typeof value === "string" ? value.trim().replace(",", ".") : "";
+  if (!DECIMAL.test(source)) {
     throw new ConvertToolsError("INVALID_NUMBER", `${name} is not a valid number.`);
   }
 
@@ -15,6 +27,20 @@ export function parseCoordinateNumber(value, name) {
     throw new ConvertToolsError("INVALID_NUMBER", `${name} is not finite.`);
   }
   return result;
+}
+
+/**
+ * {@link parseCoordinateNumber} for metres. "500,000" is refused: it is five
+ * hundred metres with a decimal comma and five hundred kilometres with a
+ * thousands comma, and nothing in the text tells which.
+ */
+export function parseMetres(value, name) {
+  if (typeof value === "string" && COMMA_GROUPS.test(value.trim())) {
+    throw new ConvertToolsError("INVALID_NUMBER",
+      `${name} is ambiguous: the comma can be a decimal or a thousands separator. Write it without the comma, or with a decimal point.`,
+    );
+  }
+  return parseCoordinateNumber(value, name);
 }
 
 export function validatePoint(latitude, longitude) {

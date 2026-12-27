@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  coordinateResults,
   decodeGars,
   decodeGeoref,
   decodeMgrs,
@@ -13,6 +14,8 @@ import {
   encodeGars,
   encodeGeoref,
   encodeMgrs,
+  encodeMgrsFromUtmUps,
+  fromUtmUps,
   inverseGeodesic,
   transformCrs,
   utmUpsForward,
@@ -43,7 +46,7 @@ function attempt(failures, id, operation) {
   }
 }
 
-test("UTM/UPS forward matches GeoConvert within 1 micrometre", (t) => {
+test("UTM/UPS forward matches GeoConvert within 10 nanometres", (t) => {
   const rows = readVectors("utm-ups-forward.csv");
   const failures = [];
   const error = new MaxError("UTM/UPS forward", "m");
@@ -77,7 +80,7 @@ test("UTM/UPS forward matches GeoConvert within 1 micrometre", (t) => {
   assertNoFailures(failures, rows.length);
 });
 
-test("UTM/UPS inverse matches GeoConvert within 1 micrometre", (t) => {
+test("UTM/UPS inverse matches GeoConvert within 10 nanometres", (t) => {
   const rows = readVectors("utm-ups-inverse.csv");
   const failures = [];
   const error = new MaxError("UTM/UPS inverse", "m");
@@ -112,6 +115,45 @@ test("MGRS encoding matches GeoConvert exactly at every precision", () => {
   for (const row of rows) {
     const code = attempt(failures, row.id, () =>
       encodeMgrs(Number(row.latitude), Number(row.longitude), Number(row.precision)),
+    );
+    if (code !== null && code !== row.expected_mgrs) {
+      failures.push(`${row.id}: ${code} != ${row.expected_mgrs}`);
+    }
+  }
+  assertNoFailures(failures, rows.length);
+});
+
+test("MGRS from UTM/UPS grid coordinates matches GeoConvert exactly at every precision", () => {
+  const rows = readVectors("mgrs-from-grid.csv");
+  const failures = [];
+  for (const row of rows) {
+    const code = attempt(failures, row.id, () =>
+      encodeMgrsFromUtmUps(
+        Number(row.zone),
+        row.hemisphere === "N",
+        Number(row.easting),
+        Number(row.northing),
+        Number(row.precision),
+      ),
+    );
+    if (code !== null && code !== row.expected_mgrs) {
+      failures.push(`${row.id}: ${code} != ${row.expected_mgrs}`);
+    }
+  }
+  assertNoFailures(failures, rows.length);
+});
+
+test("coordinateResults writes the MGRS of the UTM/UPS coordinates it was given", () => {
+  // The whole-metre and millimetre rows lie in their standard zone, which is
+  // the zone coordinateResults writes; the cell rows may leave it.
+  const rows = readVectors("mgrs-from-grid.csv").filter((row) => !row.id.startsWith("cell-"));
+  const failures = [];
+  for (const row of rows) {
+    const code = attempt(failures, row.id, () =>
+      coordinateResults(
+        fromUtmUps(row.zone, row.hemisphere, row.easting, row.northing),
+        Number(row.precision),
+      ).mgrs.replaceAll(" ", ""),
     );
     if (code !== null && code !== row.expected_mgrs) {
       failures.push(`${row.id}: ${code} != ${row.expected_mgrs}`);

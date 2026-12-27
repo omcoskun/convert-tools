@@ -2,6 +2,7 @@ package io.github.omcoskun.converttools.coordinates.grid;
 
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
+import io.github.omcoskun.converttools.TextInput;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 import io.github.omcoskun.converttools.coordinates.model.GridCell;
 import io.github.omcoskun.converttools.coordinates.model.GridCoordinate;
@@ -177,7 +178,46 @@ public final class Mgrs {
             int precision
     ) {
         validatePrecision(precision);
-        GridCoordinate grid = UtmUps.forward(latitude, longitude);
+        return encode(UtmUps.forward(latitude, longitude), latitude, precision);
+    }
+
+    /**
+     * Encodes UTM or UPS coordinates as MGRS without a detour through
+     * latitude and longitude, so the digits are those of the easting and
+     * northing given: 491359 m is written 91359, where the detour can come
+     * back a few nanometres short and truncate to 91358. The zone is kept as
+     * given, and MGRS's own limits apply instead of the 80°S…84°N limit of
+     * the UTM inverse (as in GeographicLib's MGRS::Forward with grid
+     * coordinates).
+     */
+    public static String encode(GridCoordinate grid, int precision) {
+        validatePrecision(precision);
+        CoordinatePoint point = UtmUps.inverse(
+                grid.zone(),
+                grid.north(),
+                grid.easting(),
+                grid.northing(),
+                false
+        );
+        return encode(grid, point.latitude(), precision);
+    }
+
+    /**
+     * Port of GeographicLib MGRS::Forward(zone, northp, x, y, lat, prec): the
+     * letters and digits of grid coordinates whose latitude is already known.
+     * The latitude only selects the band letter.
+     */
+    public static String encode(
+            GridCoordinate grid,
+            double latitude,
+            int precision
+    ) {
+        validatePrecision(precision);
+        if (!(latitude >= -90 && latitude <= 90)) {
+            throw new ConvertToolsException(ErrorCode.LATITUDE_OUT_OF_RANGE,
+                    "Latitude must be between -90 and 90."
+            );
+        }
         GridCoordinate checked = checkCoords(grid);
         boolean north = checked.north();
         double easting = checked.easting();
@@ -267,6 +307,12 @@ public final class Mgrs {
      */
     public static GridCell decode(String value, boolean center) {
         String source = normalize(value);
+        if (TextInput.hasSplitDigits(value)) {
+            throw new ConvertToolsException(ErrorCode.INVALID_MGRS,
+                    "MGRS zone, easting and northing must not be split; "
+                            + "easting and northing need the same number of digits."
+            );
+        }
         int position = 0;
         int zone = 0;
         while (position < source.length()
@@ -403,9 +449,13 @@ public final class Mgrs {
 
     /**
      * Inserts spaces between MGRS parts for display: "38 S LC 39187 01405".
-     * Returns the normalised input unchanged if it is not MGRS-shaped.
+     * Returns the normalised input unchanged if it is not MGRS-shaped, and
+     * keeps the spaces of a code that {@link #decode} refuses because of them.
      */
     public static String format(String value) {
+        if (TextInput.hasSplitDigits(value)) {
+            return TextInput.upperAscii(TextInput.strip(value));
+        }
         String source = normalize(value);
         Matcher utm = UTM_FORMAT.matcher(source);
         if (utm.matches()) {
@@ -437,7 +487,7 @@ public final class Mgrs {
     }
 
     private static String normalize(String value) {
-        return value.toUpperCase(Locale.ROOT).replaceAll("\\s+", "");
+        return TextInput.compactCode(value);
     }
 
     private static void validatePrecision(int precision) {

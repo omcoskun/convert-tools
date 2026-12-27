@@ -88,9 +88,15 @@ System.out.println(result.resolution().get(CoordinateFormat.MGRS));
 ```
 
 Girdi için `fromDecimalDegrees`, `fromDms`, `fromDdm`, `fromNmea`, `fromMgrs`,
-`fromUtmUps`, `fromGars` ve `fromGeoref` kullanılabilir. MGRS, GARS ve GEOREF
+`fromUtmUps`, `fromUtmBand`, `fromGars` ve `fromGeoref` kullanılabilir. MGRS, GARS ve GEOREF
 bir nokta yerine hücre tanımlar; çözümleme hücre merkezini ve hücre
 çözünürlüğünü birlikte döndürür.
+
+`fromUtmUps` girilen doğu ve kuzey değerini kaynakta taşır (`sourceGrid()`);
+`results` MGRS ve UTM/UPS metnini bu değerden yazar, böylece tam metre
+girdinin haneleri korunur. Izgara değerinden doğrudan MGRS için:
+`Mgrs.encode(new GridCoordinate(35, true, 491359, 3990835), 5)` →
+`35SMV9135990835` (zon 0 = UPS).
 
 NMEA 0183 konum alanları `NmeaFormat.formatNmea` / `parse` ile de doğrudan
 kullanılabilir: `NmeaFormat.formatNmea(39.933365, CoordinateAxis.LATITUDE)` →
@@ -117,6 +123,47 @@ GeodesicResult distance = Geodesic.inverse(
 
 Hücre tabanlı kaynaklarda ölçüm, format sözleşmesi gereği hücre merkezleri
 arasında yapılır.
+
+## Girdi kuralları
+
+Yanlış okunan bir girdi, hesap hatasından çok daha büyük sapma üretir. Bu
+yüzden belirsiz metin ve yanlış tür tahmin edilmez, hata koduyla reddedilir.
+İki dil aynı metni aynı biçimde okur; kuralların tamamı satır satır
+`contracts/angle-cases.csv`, `input-cases.csv` ve `error-cases.csv`
+dosyalarındadır.
+
+- **UTM'de S harfi.** `fromUtmUps` yarım küre harfi alır: `S` güneydir.
+  Haritadaki `36S 500000 4420370` yazımında `S` enlem bandıdır (32°–40° K) ve
+  `fromUtmBand` ile okunur; nokta verilen bantta değilse (yaklaşık 1 m pay
+  ile) `INVALID_BAND` verir.
+- **Virgül.** Ondalık ayırıcı olarak kabul edilir (`39,93`). Metre alanlarında
+  `500,000` biçimi (üçlü gruplar) reddedilir: hem 500 m hem 500 km
+  okunabilir. `500000,123` ve `0,123` kabul edilir. **Nokta her zaman ondalık
+  ayırıcıdır:** `500.000` beş yüz metredir. Birim dönüşümünde virgül de her
+  zaman ondalıktır: `1,852` = 1.852.
+- **Boşluk.** Baştaki ve sondaki boşluk (kopyalanan belgelerdeki bölünmez
+  boşluk dahil) atılır. Sayının içinde yalnız birim dönüşümünde ve yalnız
+  üçlü gruplar arasında kabul edilir (`1 852 000`, `1.609 344`).
+- **Açılar.** Sayının birimini işareti belirler: `39°30"` 39 derece 30
+  saniyedir, `39'` 39 dakikadır. İşaretsiz sayılar sırayla derece, dakika,
+  saniyedir. Birimler büyükten küçüğe ve birer kez yazılır; ondalık kısım
+  yalnız son sayıda olabilir. İşaret ile yarım küre harfi bir arada
+  reddedilir (`-39S`), `+` ile `N`/`E` dışında. `39°.5` ve `39 .5`
+  reddedilir: 39,5° ya da 39° 0,5' okunabilir. Belge düzenleyicilerin koyduğu
+  `’ ” ´ −` gibi işaretler kabul edilir.
+- **Kare kodları.** MGRS ve GEOREF basamakları boşlukla ayrılmışsa iki eşit
+  grup olmalıdır. `36S VK 88015 370` reddedilir; birleştirilseydi 53 km
+  ötedeki kareyi gösterirdi. Doğrusu `36S VK 88015 00370`.
+  Zon numarası da bölünemez (`3 6SVK8800`).
+- **null.** Metin parametrelerinde `null` hata kodu değil
+  `NullPointerException` verir.
+
+MGRS'ten okunan nokta karenin ızgara koordinatlarını ve zonunu taşır
+(`sourceGrid()`), bu yüzden `Coordinates.results` aynı haneleri geri yazar.
+Kaynaktan daha ince hassasiyet istenirse ek haneler kare merkezinindir ve
+`mgrsFinerThanSource()` `true` döner. Bant harfi kare merkezinin enlemine göre
+yazılır (GeoConvert gibi): `36SVK88` → `36TVK88`, aynı kare. Merkezi
+80°G–84°K dışına düşen iri karenin (`48XWU`) `utmUps` metni UPS'tir.
 
 ## CRS / EPSG dönüşümü
 
@@ -198,8 +245,8 @@ Sonuç etiketleri sözleşmedir:
   `GeodesicResult`, `DirectResult` ve `GeodesicPath` bunları kaydın sonunda
   taşır. Çakışık noktada ve sıfır mesafede 0, 0, 1, 1, 0; tam antipotta kuzey
   kutbu rotasının değerleri (a12 = 180, S12 = c²π).
-- `bearingUncertaintyDegrees()` ve `areaUncertaintySquareMetres()` (yalnız
-  `GeodesicResult`): azimutların ve S12'nin kesin değerden en fazla ne kadar
+- `bearingUncertaintyDegrees()` ve `areaUncertaintySquareMetres()` (`GeodesicResult`
+  ve `GeodesicPath`): azimutların ve S12'nin kesin değerden en fazla ne kadar
   uzak olabileceği, `max(1e-11°, 1e-7 m / |m12|)` (en çok 180°) ve
   `rad(azimut belirsizliği) · min(2 c², s12² / 2) + 1e-14 c²`. Neredeyse antipodal noktalarda
   büyür; azimut tanımsızken `null`.
@@ -299,18 +346,19 @@ sh packages/core-java/scripts/test.sh
 
 Betik kaynakları `javac --release 17 -Xlint:all -Werror` ile derler ve
 `ContractTest`, `CoordinateContractTest`, `EcefTest`, `ReferenceVectorTest`,
-`ErrorContractTest`, `GeodesicLengthsTest`, `TriaxialGeodesicTest` ve
-`HoldoutTest` sınıflarını
+`ErrorContractTest`, `InputRulesTest`, `NmeaContractTest`,
+`GeodesicLengthsTest`, `TriaxialGeodesicTest`, `HoldoutTest` ve `EvidenceTest`
+sınıflarını
 `contracts/` dosyalarına karşı çalıştırır. `HoldoutTest`,
 `contracts/test-vectors/holdout.txt` `enabled` olduğundan (depodaki durum)
-GeodTest ve Geod3Test örneklemlerini denetler; `disabled` iken yalnız bir
-satır yazar.
+GeodTest ve Geod3Test örneklemlerini denetler; `disabled` yazılırsa
+`EvidenceTest` hata verir.
 `ReferenceVectorTest` ayrıca `contracts/test-vectors/geodtest-sample.csv`
 dosyasını 1e-7 m toleransla doğrular.
 
 Karney'in tam `GeodTest.dat` seti (500.000 satır) isteğe bağlı bir ölçüm
 aracıyla çalıştırılabilir; GitHub'da `.github/workflows/full-validation.yml`
-(elle tetiklenir) aynısını yapar:
+(ayda bir, sürüm etiketinde ve elle çalışır) aynısını yapar:
 
 ```bash
 OUT=$(mktemp -d)

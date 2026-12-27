@@ -78,9 +78,13 @@ export function createTriaxialModel(ellipsoid) {
   if (!(a >= b && b >= c && c > 0)) {
     throw new ConvertToolsError("INVALID_ARGUMENT", "ellipsoid semiaxes must satisfy a >= b >= c > 0.");
   }
-  const s = (a - c) * (a + c);
-  const kp2 = s === 0 ? 0 : ((a - b) * (a + b)) / s;
-  const k2 = s === 0 ? 1 : ((b - c) * (b + c)) / s;
+  // The squares of extreme axes leave the double range; a power of two moves
+  // them back without rounding.
+  const scale = a > 1e100 ? 2 ** -600 : a < 1e-100 ? 2 ** 600 : 1;
+  const [A, B, C] = [a * scale, b * scale, c * scale];
+  const s = (A - C) * (A + C);
+  const kp2 = s === 0 ? 0 : ((A - B) * (A + B)) / s;
+  const k2 = s === 0 ? 1 : ((B - C) * (B + C)) / s;
   return Object.freeze({ a, b, c, k2, kp2, k: Math.sqrt(k2), kp: Math.sqrt(kp2) });
 }
 

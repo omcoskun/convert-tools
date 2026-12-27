@@ -1,5 +1,6 @@
 import { pointFromValues, validatePoint } from "../core/numbers.js";
 import { ConvertToolsError } from "../../errors.js";
+import { compactCode } from "../../text.js";
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 
@@ -44,8 +45,8 @@ export function encodeGars(longitudeValue, latitudeValue) {
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_GARS
  */
 export function decodeGars(value) {
-  const source = String(value).toUpperCase().replace(/\s+/g, "");
-  if (!/^\d{3}[A-HJ-NP-Z]{2}(?:[1-4](?:[1-9])?)?$/.test(source)) {
+  const source = compactCode(value);
+  if (!/^\d{3}[A-HJ-NP-Z]{2}(?:[1-4](?:[1-9])?)?$/.test(source == null ? "" : source)) {
     throw new ConvertToolsError("INVALID_GARS", "Invalid GARS coordinate.");
   }
 

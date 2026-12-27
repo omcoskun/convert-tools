@@ -2,6 +2,7 @@ package io.github.omcoskun.converttools.units;
 
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
+import io.github.omcoskun.converttools.TextInput;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
@@ -13,6 +14,10 @@ public record Rational(BigInteger numerator, BigInteger denominator) {
     private static final int MAX_DECIMAL_EXPONENT = 1000;
     private static final int MAX_INPUT_DIGITS = 4096;
     private static final int MAX_RATIONAL_DIGITS = 8192;
+    private static final Pattern SPACE_GROUPS = Pattern.compile(
+            "[+-]?(?:\\d{1,3}(?: \\d{3})+|\\d*)"
+                    + "(?:[.,](?:\\d{3}(?: \\d{3})* \\d{1,3}|\\d*))?(?:[eE][+-]?\\d+)?"
+    );
     private static final Pattern DECIMAL_PATTERN = Pattern.compile(
             "[+-]?(?:(?:\\d+(?:\\.\\d*)?)|(?:\\.\\d+))"
                     + "(?:[eE]([+-]?\\d+))?"
@@ -56,11 +61,34 @@ public record Rational(BigInteger numerator, BigInteger denominator) {
         );
     }
 
+    /**
+     * Parses an exact decimal such as "1852", "-0,25" or "3e-4". White space
+     * inside the number is accepted only between groups of three digits
+     * ("1 852 000"), so that "39 32" is not read as 3932.
+     */
     public static Rational parse(String input) {
-        String normalized = Objects.requireNonNull(input, "input")
-                .trim()
-                .replaceAll("\\s+", "")
-                .replace(',', '.');
+        String normalized = TextInput.strip(
+                Objects.requireNonNull(input, "input")
+        );
+        StringBuilder spaced = new StringBuilder(normalized.length());
+        for (int index = 0; index < normalized.length(); index++) {
+            char c = normalized.charAt(index);
+            spaced.append(TextInput.isSpace(c) ? ' ' : c);
+        }
+        boolean hasSpace = spaced.indexOf(" ") >= 0;
+        if (hasSpace && !SPACE_GROUPS.matcher(spaced).matches()) {
+            throw new ConvertToolsException(ErrorCode.INVALID_NUMBER,
+                    "White space is accepted only between groups of three digits."
+            );
+        }
+        normalized = spaced.toString().replace(" ", "").replace(',', '.');
+        if (normalized.length() > MAX_INPUT_DIGITS + 16) {
+            throw new ConvertToolsException(ErrorCode.INPUT_LIMIT_EXCEEDED,
+                    "Decimal values must contain at most "
+                            + MAX_INPUT_DIGITS
+                            + " digits."
+            );
+        }
         Matcher matcher = DECIMAL_PATTERN.matcher(normalized);
         if (!matcher.matches()) {
             throw new ConvertToolsException(ErrorCode.INVALID_NUMBER, "Enter a valid decimal number.");

@@ -24,6 +24,7 @@ import {
   conformalTangent,
   inverseConformalTangent,
 } from "../core/ellipsoid.js";
+import { gridMetres, requireHemisphereFlag, requireOptions } from "../core/arguments.js";
 import { validatePoint } from "../core/numbers.js";
 import { ConvertToolsError } from "../../errors.js";
 
@@ -31,6 +32,8 @@ const UTM_FALSE_EASTING = 500000;
 const UTM_FALSE_NORTHING = 10000000;
 const UPS_FALSE_ORIGIN = 2000000;
 const UTM_LATITUDE_SLACK = 1e-9; // degrees
+// A point at 80°S or 84°N written with millimetres lies up to 0.5 mm beyond it.
+const UTM_INVERSE_SLACK = 1e-8; // degrees
 const UTM_GRID_SLACK = 1e-6; // metres
 
 const n = WGS84_DERIVED.n;
@@ -287,8 +290,8 @@ export function utmInverse(zone, north, easting, northing, options = {}) {
   );
   if (
     options.latitudeLimit !== false &&
-    (point.latitude < -80 - UTM_LATITUDE_SLACK ||
-      point.latitude > 84 + UTM_LATITUDE_SLACK)
+    (point.latitude < -80 - UTM_INVERSE_SLACK ||
+      point.latitude > 84 + UTM_INVERSE_SLACK)
   ) {
     throw new ConvertToolsError("GRID_COORDINATE_OUT_OF_RANGE", "UTM grid point is outside 80°S to 84°N.");
   }
@@ -378,14 +381,25 @@ export function utmUpsForward(latitude, longitude) {
 /**
  * Inverse of {@link utmUpsForward}.
  * @param {number} zone 0 for UPS, otherwise 1–60
- * @param {boolean} north
- * @param {number} easting
- * @param {number} northing
+ * @param {boolean} north true or false; a letter is refused. In fromUtmUps,
+ *   which takes "N" or "S", S means south, not latitude band S.
+ * @param {number | string} easting metres
+ * @param {number | string} northing metres
  * @param {UtmInverseOptions} [options] passed on to {@link utmInverse}
  * @returns {{latitude: number, longitude: number}}
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_ZONE,
+ *   INVALID_HEMISPHERE, INVALID_NUMBER, GRID_COORDINATE_OUT_OF_RANGE,
+ *   INVALID_ARGUMENT
  */
 export function utmUpsInverse(zone, north, easting, northing, options = {}) {
+  requireHemisphereFlag(north);
+  const x = gridMetres(easting, "Easting");
+  const y = gridMetres(northing, "Northing");
+  requireOptions(options, ["latitudeLimit"]);
+  if (options.latitudeLimit !== undefined && typeof options.latitudeLimit !== "boolean") {
+    throw new ConvertToolsError("INVALID_ARGUMENT", "options.latitudeLimit must be true or false.");
+  }
   return zone === 0
-    ? upsInverse(north, easting, northing)
-    : utmInverse(zone, north, easting, northing, options);
+    ? upsInverse(north, x, y)
+    : utmInverse(zone, north, x, y, options);
 }

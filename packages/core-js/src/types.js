@@ -214,10 +214,13 @@
 
 /**
  * Point produced by a `from*` parser, with what the input could resolve.
+ * `sourceGrid` holds the UTM/UPS coordinates a point was entered with, or the
+ * centre of the MGRS square it was decoded from.
  * @typedef {NumericGeoPoint & {
  *   sourceKind: "point" | "cell" | "area",
  *   sourceCellMetres?: number,
  *   sourceCellDegrees?: number,
+ *   sourceGrid?: GridCoordinate,
  * }} CoordinateSource
  */
 

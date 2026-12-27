@@ -7,7 +7,9 @@
 // a 100 km square is accepted only if it can lie in the stated latitude band.
 
 import { latitudeBandIndex, utmUpsForward, utmUpsInverse } from "../projections/utm-ups.js";
+import { gridMetres } from "../core/arguments.js";
 import { ConvertToolsError } from "../../errors.js";
+import { compactCode, hasSplitDigits, upperAscii } from "../../text.js";
 
 const TILE = 100000;
 const MICROMETRES_PER_METRE = 1e6;
@@ -140,7 +142,48 @@ function digitText(micrometres, tileIndex, precision) {
  */
 export function encodeMgrs(latitude, longitude, precision = 5) {
   validatePrecision(precision);
-  const grid = utmUpsForward(latitude, longitude);
+  return encodeGridAsMgrs(utmUpsForward(latitude, longitude), latitude, precision);
+}
+
+/**
+ * Encodes UTM or UPS coordinates as MGRS without a detour through latitude
+ * and longitude, so the digits are those of the easting and northing given:
+ * 491359 m is written 91359, where the detour can come back a few nanometres
+ * short and truncate to 91358. The zone is kept as given, and MGRS's own
+ * limits apply instead of the 80°S…84°N limit of the UTM inverse (as in
+ * GeographicLib's MGRS::Forward with grid coordinates).
+ * @param {number} zone 0 for UPS, otherwise 1–60
+ * @param {boolean} north hemisphere of the false northing
+ * @param {number | string} easting metres
+ * @param {number | string} northing metres
+ * @param {number} [precision=5] digits per axis: 0 (100 km) … 5 (1 m)
+ * @returns {string} e.g. "35SMV9135990835"
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_PRECISION,
+ *   INVALID_ZONE, INVALID_HEMISPHERE, INVALID_NUMBER,
+ *   GRID_COORDINATE_OUT_OF_RANGE, OUTSIDE_MGRS_DOMAIN
+ */
+export function encodeMgrsFromUtmUps(zone, north, easting, northing, precision = 5) {
+  validatePrecision(precision);
+  const grid = {
+    zone,
+    north,
+    easting: gridMetres(easting, "Easting"),
+    northing: gridMetres(northing, "Northing"),
+  };
+  const { latitude } = utmUpsInverse(zone, north, grid.easting, grid.northing, { latitudeLimit: false });
+  return encodeGridAsMgrs(grid, latitude, precision);
+}
+
+/**
+ * Port of GeographicLib MGRS::Forward(zone, northp, x, y, lat, prec): the
+ * letters and digits of grid coordinates whose latitude is already known. The
+ * latitude only selects the band letter.
+ * @param {{zone: number, north: boolean, easting: number, northing: number}} grid
+ * @param {number} latitude degrees
+ * @param {number} precision 0 … 5, already validated
+ * @returns {string}
+ */
+export function encodeGridAsMgrs(grid, latitude, precision) {
   const { north, easting, northing } = checkCoords(grid);
   const x = Math.floor(easting * MICROMETRES_PER_METRE);
   const y = Math.floor(northing * MICROMETRES_PER_METRE);
@@ -193,12 +236,20 @@ function lookup(alphabet, character) {
  * is the centre of the square, otherwise its south-west corner.
  * Throws when the square cannot lie in the stated zone and latitude band.
  * @param {string} value e.g. "38SLC3918701405" or "38S LC 39187 01405"
- * @param {boolean} [center=true]
+ * @param {boolean} [center=true] any other type is refused, so that
+ *   codes.map(decodeMgrs) fails instead of taking the index for `center`
  * @returns {{latitude: number, longitude: number, zone: number, north: boolean,
  *   easting: number, northing: number, precision: number, cellMetres: number}}
  */
 export function decodeMgrs(value, center = true) {
-  const source = String(value).toUpperCase().replace(/\s+/g, "");
+  if (typeof center !== "boolean") {
+    throw new ConvertToolsError("INVALID_ARGUMENT", "center must be true or false.");
+  }
+  const source = compactCode(value);
+  if (source === null) throw new ConvertToolsError("INVALID_MGRS", "MGRS must be a text.");
+  if (hasSplitDigits(value)) {
+    throw new ConvertToolsError("INVALID_MGRS", "MGRS zone, easting and northing must not be split; easting and northing need the same number of digits.");
+  }
   let position = 0;
   let zone = 0;
   while (position < source.length && /\d/.test(source[position])) {
@@ -290,7 +341,9 @@ export function decodeMgrs(value, center = true) {
  * @returns {string}
  */
 export function formatMgrs(value) {
-  const source = String(value).toUpperCase().replace(/\s+/g, "");
+  const text = String(value);
+  if (hasSplitDigits(text)) return upperAscii(text).trim();
+  const source = compactCode(text);
   const utm = source.match(/^(\d{1,2})([C-HJ-NP-X])([A-HJ-NP-Z]{2})(\d*)$/);
   const ups = source.match(/^([ABYZ])([A-HJ-NP-Z]{2})(\d*)$/);
   const match = utm || ups;

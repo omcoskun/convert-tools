@@ -29,9 +29,14 @@
 
 package io.github.omcoskun.converttools.geodesy;
 
+import io.github.omcoskun.converttools.ConvertToolsException;
+import io.github.omcoskun.converttools.ErrorCode;
 import io.github.omcoskun.converttools.coordinates.core.Angles;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -66,14 +71,49 @@ final class TriaxialEngine {
     private static final int RAYS = 180;
     private static final int REFINE_RAYS = 16;
     private static final int NEWTON_ITERATIONS = 40;
+    // Point 2 is near a focus when every ray of the coarse fan passes this
+    // close to it (unit b): ten times the seed tracer's largest error (2.1e-4
+    // at a/c = 10), below which the fan says nothing about the lines through
+    // point 2.
+    private static final double FOCUS = 2e-3;
+    // Near a focus, more Newton starts than this are the tracer's noise and
+    // give way to focalLines; a pair whose starts mean something has at most
+    // about 16.
+    private static final int MANY_STARTS = 24;
+    // Newton stops at this miss (unit a) and accepts a line up to CLOSURE
+    // (unit b).
+    private static final double NEWTON_MISS = 1e-14;
+    private static final double CLOSURE = 1e-12;
     // Newton switches from the cheap to the accurate integrator below this
     // miss (unit b); the cheap integrator's error is about 1e-5.
     private static final double CHEAP_MISS = 1e-4;
-    // Two converged lines of the same length are different geodesics only
-    // when their initial headings differ by more than this (degrees); two
-    // Newton runs that end on the same short or near-conjugate line can differ
-    // by ~1e-8.
+    // Converged lines whose initial headings agree within this (degrees) are
+    // one geodesic; two Newton runs that end on the same line can differ by
+    // ~1e-8, and by more on a short or near-conjugate one (see
+    // differentLines).
     private static final double AMBIGUOUS_HEADING = 1e-6;
+    // Lines whose lengths agree within this (unit b) are equally short.
+    private static final double EQUAL_LENGTH = 1e-13;
+    // The pair search of the inverse stops being useful once this many
+    // distinct lines are equally short: isolated geodesics come in twos and
+    // fours.
+    private static final int MANY_EQUAL = 16;
+
+    // A reduced length below minus this (unit b) is not round-off: the line has
+    // passed its conjugate point. Down to the second value the shorter lines
+    // beside it cannot be told from it, and are shorter by less than round-off.
+    private static final double CONJUGATE = 1e-10;
+    private static final double UNRESOLVED = 1e-8;
+
+    // Below this reduced length (unit b) other lines through point 2 can leave
+    // close by; addNearbyLines looks for them between these offsets in degrees,
+    // around at most so many lines. The nearest offset has to tell apart the
+    // outer lines of a middle one at UNRESOLVED on the most curved shapes
+    // (0.0005 degrees at a/c = 10).
+    private static final double NEARLY_CONJUGATE = 1e-3;
+    private static final double NEAREST_LINE = 1e-4;
+    private static final double FARTHEST_LINE = 33;
+    private static final int MOST_CENTRES = 4;
 
     /** Semiaxes with the shape constants of Ellipsoid3::Ellipsoid3(a, b, c). */
     static final class Shape {
@@ -105,9 +145,15 @@ final class TriaxialEngine {
         }
 
         static Shape of(double a, double b, double c) {
-            double s = (a - c) * (a + c);
-            double kp2 = s == 0 ? 0 : (a - b) * (a + b) / s;
-            double k2 = s == 0 ? 1 : (b - c) * (b + c) / s;
+            // The squares of extreme axes leave the double range; a power of
+            // two moves them back without rounding.
+            double scale = a > 1e100 ? 0x1p-600 : a < 1e-100 ? 0x1p600 : 1;
+            double A = a * scale;
+            double B = b * scale;
+            double C = c * scale;
+            double s = (A - C) * (A + C);
+            double kp2 = s == 0 ? 0 : (A - B) * (A + B) / s;
+            double k2 = s == 0 ? 1 : (B - C) * (B + C) / s;
             return new Shape(a, b, c, k2, kp2);
         }
 
@@ -143,6 +189,24 @@ final class TriaxialEngine {
     }
 
     private record Solution(double alpha, double s, End end, double miss) {
+        Solution at(double heading) {
+            return new Solution(heading, s, end, miss);
+        }
+    }
+
+    /** A line at its closest approach to P2; side is the offset of P2 along n x V. */
+    private record Approach(Solution line, double side) {
+        double alpha() {
+            return line.alpha();
+        }
+
+        double s() {
+            return line.s();
+        }
+
+        Approach at(double heading) {
+            return new Approach(line.at(heading), side);
+        }
     }
 
     private TriaxialEngine() {
@@ -400,13 +464,30 @@ final class TriaxialEngine {
         return null;
     }
 
+    /**
+     * For a result beyond the range of a double: m12 and the scales grow
+     * exponentially along an unstable line.
+     */
+    private static ConvertToolsException overflow() {
+        return new ConvertToolsException(ErrorCode.INPUT_LIMIT_EXCEEDED,
+                "A length or scale of this geodesic exceeds the range of a double.");
+    }
+
     private static double[] step(Shape u, double[] y, double H, int depth) {
         double[] result = extrapolatedStep(u, y, H);
         if (result != null) {
             return result;
         }
         if (depth >= MAX_SPLIT) {
-            return midpoint(u, y, H, SEQUENCE[SEQUENCE.length - 1]);
+            double[] last = midpoint(u, y, H, SEQUENCE[SEQUENCE.length - 1]);
+            for (double value : last) {
+                // An overflow never recovers, and every later step would split
+                // to the end.
+                if (!Double.isFinite(value)) {
+                    throw overflow();
+                }
+            }
+            return last;
         }
         return step(u, step(u, y, H / 2, depth + 1), H / 2, depth + 1);
     }
@@ -474,7 +555,11 @@ final class TriaxialEngine {
         End end = finish(u, integrate(u, initialState(u, bet1, omg1, alp1), s / model.b));
         double[][] position = cartToEllip(u, end.R());
         double[] alp2 = directionToHeading(u, position[0], position[1], end.V());
-        return new Direct(position[0], position[1], alp2, end.m() * model.b, end.M(), end.dm());
+        double m12 = end.m() * model.b;
+        if (!(Double.isFinite(m12) && Double.isFinite(end.M()) && Double.isFinite(end.dm()))) {
+            throw overflow();
+        }
+        return new Direct(position[0], position[1], alp2, m12, end.M(), end.dm());
     }
 
     // ---------------------------------------------------------------- inverse
@@ -622,6 +707,135 @@ final class TriaxialEngine {
         return new Seeds(minima, brackets);
     }
 
+    /**
+     * The nearest approach to point 2 of every coarse ray when all of them pass
+     * within FOCUS of it, else null. Point 2 is then near a focus of the lines
+     * from point 1: the opposite umbilic, or the opposite pole of a surface of
+     * revolution.
+     */
+    private static List<Seed> focalRays(List<Row> coarseRows) {
+        List<Seed> rays = new ArrayList<>();
+        for (Row row : coarseRows) {
+            Event nearest = null;
+            for (Event event : row.events()) {
+                if (nearest == null || event.miss() < nearest.miss()) {
+                    nearest = event;
+                }
+            }
+            if (nearest == null || nearest.miss() > FOCUS) {
+                return null;
+            }
+            rays.add(new Seed(rays.size(), nearest, row.alpha(), nearest.s()));
+        }
+        return rays;
+    }
+
+    /**
+     * The lines through point 2 near a focus that known (converged lines)
+     * lacks. There the seed tracer's error is larger than the offsets it should
+     * tell apart: the fan starts Newton on almost every ray, or not near the
+     * shortest line. The coarse rays are therefore followed with the accurate
+     * integrator. A line through point 2 lies wherever point 2 changes sides
+     * between neighbouring rays (side as in traceRaySeed). When every ray meets
+     * point 2 within CLOSURE, every heading is a solution.
+     */
+    private static final class Focus {
+        private final Shape u;
+        private final double[] bet1;
+        private final double[] omg1;
+        private final double[] P2;
+        private final double period;
+        private final List<Solution> known;
+        private final double exact;
+        private final List<Solution> found = new ArrayList<>();
+
+        Focus(Shape u, double[] bet1, double[] omg1, double[] P2, double period, List<Solution> known) {
+            this.u = u;
+            this.bet1 = bet1;
+            this.omg1 = omg1;
+            this.P2 = P2;
+            this.period = period;
+            this.known = known;
+            this.exact = 1e-15 * u.a;
+        }
+
+        private Approach lineAt(double alpha, double guess, double tolerance) {
+            return approach(u, bet1, omg1, P2, alpha, guess, tolerance);
+        }
+
+        List<Solution> lines(List<Seed> rays) {
+            List<Approach> lines = new ArrayList<>();
+            double drift = 0; // of the seed tracer along the line, nearly the same on all rays
+            boolean all = true;
+            for (Seed ray : rays) {
+                Approach line = lineAt(ray.alpha(), ray.s() + drift, 1e-7);
+                drift = line.s() - ray.s();
+                lines.add(line);
+                all = all && Math.abs(line.side()) <= CLOSURE;
+            }
+            if (all) {
+                double shortest = Double.POSITIVE_INFINITY;
+                for (Solution line : known) {
+                    shortest = Math.min(shortest, line.s());
+                }
+                for (Approach ray : lines) {
+                    Solution line = lineAt(ray.alpha(), ray.s(), exact).line();
+                    if (line.miss() < CLOSURE && line.s() < shortest - EQUAL_LENGTH) {
+                        found.add(line);
+                    }
+                }
+                return found;
+            }
+            int n = lines.size();
+            for (int k = 0; k < n; k++) {
+                Approach left = lines.get(k);
+                Approach right = k + 1 < n ? lines.get(k + 1) : lines.get(0).at(lines.get(0).alpha() + period);
+                // Two lines can hide between rays where the offset is smallest;
+                // the refinement fan has looked there when it was used.
+                boolean closer = known.isEmpty() && (smallest(lines, k) || smallest(lines, k + 1));
+                search(left, right, closer ? 4 : 0, 40);
+            }
+            return found;
+        }
+
+        private static boolean smallest(List<Approach> lines, int k) {
+            int n = lines.size();
+            double size = Math.abs(lines.get(k % n).side());
+            return size <= Math.abs(lines.get((k + n - 1) % n).side()) && size <= Math.abs(lines.get((k + 1) % n).side());
+        }
+
+        /**
+         * Halves an interval levels times, and further while the lines at its
+         * ends arrive in directions more than 30 degrees apart: from an umbilic
+         * a small range of headings can cover most directions at the opposite
+         * one.
+         */
+        private void search(Approach left, Approach right, int levels, int depth) {
+            if (depth > 0 && (levels > 0 || dot(left.line().end().V(), right.line().end().V()) < 0.87)) {
+                Approach middle = lineAt((left.alpha() + right.alpha()) / 2, (left.s() + right.s()) / 2, 1e-7);
+                search(left, middle, levels - 1, depth - 1);
+                search(middle, right, levels - 1, depth - 1);
+            } else if (left.side() == 0) {
+                add(left);
+            } else if (left.side() * right.side() < 0) {
+                add(lineBetween(u, bet1, omg1, P2, left, right));
+            }
+        }
+
+        private void add(Approach approach) {
+            Solution line = lineAt(approach.alpha(), approach.s(), exact).line();
+            if (!(line.miss() < CLOSURE)) {
+                return;
+            }
+            for (Solution other : known) {
+                if (!differentLines(u, other, line, period)) {
+                    return;
+                }
+            }
+            found.add(line);
+        }
+    }
+
     /** The shortest geodesic, or null if no Newton iteration converged. */
     static Inverse inverse(Shape model, double[] bet1, double[] omg1, double[] bet2, double[] omg2) {
         Shape u = model.unit();
@@ -713,9 +927,17 @@ final class TriaxialEngine {
                 }
             }
         }
+        double period = umb1 ? 180 : 360;
+        List<Seed> focal = focalRays(coarseRows);
+        boolean crowded = focal != null && starts.size() > MANY_STARTS;
         List<Solution> solutions = new ArrayList<>();
+        if (crowded) {
+            solutions.addAll(new Focus(u, bet1, omg1, P2, period, List.of()).lines(focal));
+            starts = List.of();
+        }
+        List<Solution> stalled = new ArrayList<>();
         for (Start start : starts) {
-            Solution solution = newton(u, bet1, omg1, P2, start.alpha(), start.s(), start.step());
+            Solution solution = newton(u, bet1, omg1, P2, start.alpha(), start.s(), start.step(), stalled);
             if (solution != null) {
                 solutions.add(solution);
             }
@@ -726,8 +948,10 @@ final class TriaxialEngine {
         // fan resolves. Every two distinct converged lines less than two coarse
         // spacings apart seed Newton at the reflection of each about the other,
         // with their separation as step limit: when the pair is the middle line
-        // and one outer line, the other outer line lies there.
-        double period = umb1 ? 180 : 360;
+        // and one outer line, the other outer line lies there. With many equally
+        // short lines point 2 is (within round-off) a focus, as opposite poles
+        // of a surface of revolution are: a line between two of them has the
+        // same length again, and the pairs run into the tens of thousands.
         List<Solution> distinct = new ArrayList<>();
         for (Solution solution : solutions) {
             boolean isNew = true;
@@ -741,8 +965,19 @@ final class TriaxialEngine {
                 distinct.add(solution);
             }
         }
-        for (Solution a : distinct) {
-            for (Solution b : distinct) {
+        double shortestSeed = Double.POSITIVE_INFINITY;
+        for (Solution solution : solutions) {
+            shortestSeed = Math.min(shortestSeed, solution.s());
+        }
+        int equal = 0;
+        for (Solution solution : distinct) {
+            if (solution.s() - shortestSeed <= EQUAL_LENGTH) {
+                equal++;
+            }
+        }
+        List<Solution> paired = equal < MANY_EQUAL ? distinct : List.of();
+        for (Solution a : paired) {
+            for (Solution b : paired) {
                 double d = (b.alpha() - a.alpha()) % period;
                 if (d > period / 2) {
                     d -= period;
@@ -753,13 +988,30 @@ final class TriaxialEngine {
                 if (!(gap > AMBIGUOUS_HEADING && gap <= 2 * spacing)) {
                     continue;
                 }
-                Solution solution = newton(u, bet1, omg1, P2, b.alpha() + d, a.s(), gap);
+                Solution solution = newton(u, bet1, omg1, P2, b.alpha() + d, a.s(), gap, new ArrayList<>());
                 if (solution != null) {
                     solutions.add(solution);
                 }
             }
         }
+        if (focal != null && !crowded) {
+            solutions.addAll(new Focus(u, bet1, omg1, P2, period, List.copyOf(solutions)).lines(focal));
+        }
+        if (!umb1 && !umb2) {
+            addNearbyLines(u, bet1, omg1, P2, period, solutions, stalled);
+        }
         if (solutions.isEmpty()) {
+            return null;
+        }
+        // A line past its conjugate point is never the shortest. Without a line
+        // at least as short beside it the shortest one was missed: better no
+        // answer than that one.
+        Solution least = shortestOf(solutions);
+        List<Solution> proper = new ArrayList<>(solutions);
+        proper.removeIf(solution -> !(solution.end().m() >= -CONJUGATE));
+        if (!proper.isEmpty() && shortestOf(proper).s() <= least.s() + EQUAL_LENGTH) {
+            solutions = proper;
+        } else if (least.end().m() < -UNRESOLVED) {
             return null;
         }
         // The shortest line; between lines whose lengths agree within 1e-13 and
@@ -767,15 +1019,10 @@ final class TriaxialEngine {
         // below) the one with the larger cos(alp1), then the larger sin(alp1),
         // so that round-off does not decide which one is returned. Umbilical
         // ends keep the shortest line: rules R2 and R3 below fix their labels.
-        Solution shortest = solutions.get(0);
-        for (Solution solution : solutions) {
-            if (solution.s() < shortest.s()) {
-                shortest = solution;
-            }
-        }
+        Solution shortest = shortestOf(solutions);
         Solution best = shortest;
         for (Solution solution : solutions) {
-            if (umb1 || umb2 || !(Math.abs(solution.s() - shortest.s()) <= 1e-13)) {
+            if (umb1 || umb2 || !(Math.abs(solution.s() - shortest.s()) <= EQUAL_LENGTH)) {
                 continue;
             }
             if (!(headingGap(solution.alpha(), best.alpha(), period) > AMBIGUOUS_HEADING)) {
@@ -794,8 +1041,13 @@ final class TriaxialEngine {
         // (docs/TRIAXIAL_VALIDATION.md). The mirror image in the plane z = 0
         // and the heading label leave s12, m12, M12 and M21 unchanged.
         boolean opposite = umb1 && umb2 && bet1[0] == -bet2[0] && omg1[1] == -omg2[1];
+        // The largest Gaussian curvature is a²/(b² c²), so every line shorter
+        // than pi b c / a is the only shortest one (Klingenberg's bound of the
+        // injectivity radius); 3 instead of pi leaves room for round-off.
+        boolean unique = best.s() < 3 * u.c / u.a;
         // A line leaving the plane bet = 0 has an equally short mirror image.
-        boolean ambiguous = bet1[0] == 0 && bet2[0] == 0 && Math.abs(alp1[1]) > 1e-9;
+        boolean ambiguous = !unique && bet1[0] == 0 && bet2[0] == 0 && Math.abs(alp1[1]) > 1e-9
+                && differentLines(u, best, best.at(180 - best.alpha()), period);
         // R1: both points on the ellipse bet = 0; leave towards negative bet.
         if (bet1[0] == 0 && bet2[0] == 0 && alp1[1] > 0) {
             alp1 = new double[] {alp1[0], -alp1[1]};
@@ -816,21 +1068,22 @@ final class TriaxialEngine {
         if (opposite) {
             ambiguous = true;
         }
-        // Two converged lines of the same length with different headings are
-        // equally short geodesics.
-        if (!ambiguous && solutions.size() > 1) {
+        // Two different converged lines of the same length are equally short
+        // geodesics.
+        if (!ambiguous && !unique) {
             for (Solution solution : solutions) {
-                if (solution == best || !(Math.abs(solution.s() - best.s()) <= 1e-13)) {
-                    continue;
-                }
-                if (headingGap(solution.alpha(), best.alpha(), period) > AMBIGUOUS_HEADING) {
+                if (Math.abs(solution.s() - best.s()) <= EQUAL_LENGTH && differentLines(u, solution, best, period)) {
                     ambiguous = true;
                     break;
                 }
             }
         }
-        return new Inverse(best.s() * model.b, alp1, alp2, best.end().m() * model.b, best.end().M(),
-                best.end().dm(), ambiguous);
+        double s12 = best.s() * model.b;
+        double m12 = best.end().m() * model.b;
+        if (!(Double.isFinite(s12) && Double.isFinite(m12))) {
+            throw overflow();
+        }
+        return new Inverse(s12, alp1, alp2, m12, best.end().M(), best.end().dm(), ambiguous);
     }
 
     /** True when the point lies on the plane y = 0, which carries the umbilics. */
@@ -843,10 +1096,149 @@ final class TriaxialEngine {
         return omg[0] < 0 ? -1 : 1;
     }
 
+    /** The shortest of some converged lines, or null when there is none. */
+    private static Solution shortestOf(List<Solution> solutions) {
+        Solution least = null;
+        for (Solution solution : solutions) {
+            if (least == null || solution.s() < least.s()) {
+                least = solution;
+            }
+        }
+        return least;
+    }
+
+    /**
+     * The line at heading alpha, followed with the accurate integrator to its
+     * closest approach to point 2 near s = guess; side as in traceRaySeed.
+     */
+    private static Approach approach(Shape u, double[] bet1, double[] omg1, double[] P2,
+                                     double alpha, double guess, double tolerance) {
+        double[] start = initialState(u, bet1, omg1, angle(alpha));
+        double s = guess;
+        for (int pass = 0; ; pass++) {
+            End end = finish(u, integrate(u, start, s));
+            double[] r = {P2[0] - end.R()[0], P2[1] - end.R()[1], P2[2] - end.R()[2]};
+            double ds = dot(r, end.V());
+            if (pass == 3 || Math.abs(ds) <= tolerance) {
+                return new Approach(new Solution(alpha, s, end, Math.sqrt(dot(r, r))),
+                        dot(r, cross(unitNormal(u, end.R()), end.V())));
+            }
+            s += ds;
+        }
+    }
+
+    /**
+     * The line through point 2 between two that pass it on opposite sides: the
+     * secant, with a bisection every third time.
+     */
+    private static Approach lineBetween(Shape u, double[] bet1, double[] omg1, double[] P2,
+                                        Approach left, Approach right) {
+        Approach a = left;
+        Approach b = right;
+        Approach best = Math.abs(a.side()) < Math.abs(b.side()) ? a : b;
+        for (int i = 0; i < 80 && Math.abs(best.side()) > NEWTON_MISS * u.a; i++) {
+            double t = i % 3 == 2 ? 0.5 : a.side() / (a.side() - b.side());
+            Approach middle = approach(u, bet1, omg1, P2,
+                    a.alpha() + t * (b.alpha() - a.alpha()), a.s() + t * (b.s() - a.s()), 1e-7);
+            if (!(middle.alpha() > a.alpha() && middle.alpha() < b.alpha())) {
+                break;
+            }
+            if (Math.abs(middle.side()) < Math.abs(best.side())) {
+                best = middle;
+            }
+            if (a.side() * middle.side() > 0) {
+                a = middle;
+            } else {
+                b = middle;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Adds the lines that leave close to a shortest line whose reduced length is
+     * small or negative. Near the ends of the cut locus of point 1 up to three
+     * lines through point 2 leave within a few degrees: the two outer ones, one
+     * of which is the shortest, and a middle one past its conjugate point, which
+     * never is. Their offsets from point 2 are far below the error of the seed
+     * tracer, so the fans can miss any of them, and Newton can stall beside the
+     * turning point of the offset where there is no line (stalled). Lines at
+     * growing distances on both sides are therefore followed with the accurate
+     * integrator; a line through point 2 lies wherever point 2 changes sides.
+     */
+    private static void addNearbyLines(Shape u, double[] bet1, double[] omg1, double[] P2, double period,
+                                       List<Solution> solutions, List<Solution> stalled) {
+        List<Solution> centres = new ArrayList<>(solutions);
+        centres.addAll(stalled);
+        centres.removeIf(line -> !(line.end().m() < NEARLY_CONJUGATE));
+        centres.sort(Comparator.comparingDouble(Solution::s));
+        List<double[]> searched = new ArrayList<>(); // middle and half width
+        for (Solution centre : centres) {
+            Solution shortest = shortestOf(solutions);
+            if (searched.size() == MOST_CENTRES || (shortest != null && centre.s() > shortest.s() + 1e-6)) {
+                break;
+            }
+            boolean done = false;
+            for (double[] range : searched) {
+                done |= headingGap(range[0], centre.alpha(), period) <= range[1];
+            }
+            if (done) {
+                continue;
+            }
+            // To both sides until the fans see the offset themselves.
+            Deque<Approach> around = new ArrayDeque<>();
+            around.add(approach(u, bet1, omg1, P2, centre.alpha(), centre.s(), 1e-7));
+            for (int side = -1; side <= 1; side += 2) {
+                for (double d = NEAREST_LINE; d <= FARTHEST_LINE; d *= 2) {
+                    Approach line = approach(u, bet1, omg1, P2, centre.alpha() + side * d, centre.s(), 1e-7);
+                    if (side < 0) {
+                        around.addFirst(line);
+                    } else {
+                        around.addLast(line);
+                    }
+                    if (Math.abs(line.side()) > CHEAP_MISS) {
+                        break;
+                    }
+                }
+            }
+            double first = around.getFirst().alpha();
+            double last = around.getLast().alpha();
+            searched.add(new double[] {(first + last) / 2, (last - first) / 2});
+            Approach left = null;
+            for (Approach right : around) {
+                if (left != null && left.side() * right.side() <= 0) {
+                    Approach best = lineBetween(u, bet1, omg1, P2, left, right);
+                    Solution line = approach(u, bet1, omg1, P2, best.alpha(), best.s(), 1e-15 * u.a).line();
+                    if (line.miss() < CLOSURE) {
+                        solutions.add(line);
+                    }
+                }
+                left = right;
+            }
+        }
+    }
+
     /** The angle between two headings in degrees, headings being periodic. */
     private static double headingGap(double alpha, double other, double period) {
         double wrapped = Math.abs(alpha - other) % period;
         return Math.min(wrapped, period - wrapped);
+    }
+
+    /**
+     * Whether two converged lines are different geodesics rather than two
+     * Newton runs on one. Lines leaving at an angle d arrive about |m12| d
+     * apart, and each run ends within its miss of point 2; near a conjugate
+     * point (m12 close to 0) the heading is therefore loose and an angle alone
+     * proves nothing. Lines more than a degree apart are different even where
+     * all of them meet.
+     */
+    private static boolean differentLines(Shape u, Solution x, Solution y, double period) {
+        double gap = headingGap(x.alpha(), y.alpha(), period);
+        if (!(gap > AMBIGUOUS_HEADING)) {
+            return false;
+        }
+        double apart = gap * (Math.PI / 180) * Math.max(Math.abs(x.end().m()), Math.abs(y.end().m()));
+        return gap > 1 || apart > x.miss() + y.miss() + 1e-13 * u.a;
     }
 
     /** Whether heading alpha wins the tie with heading other (both in degrees). */
@@ -875,10 +1267,11 @@ final class TriaxialEngine {
      * follows the line with the cheap RK4 integrator (error about 1e-5 b)
      * until it passes within CHEAP_MISS of P2; the second phase finishes with
      * the accurate integrator. Each phase has up to NEWTON_ITERATIONS
-     * iterations and stops after three iterations without a smaller miss.
+     * iterations and stops after three iterations without a smaller miss. A run
+     * that ends close to P2 but not at it goes to stalled.
      */
     private static Solution newton(Shape u, double[] bet1, double[] omg1, double[] P2,
-                                   double alpha0, double s0, double spacing) {
+                                   double alpha0, double s0, double spacing, List<Solution> stalled) {
         // dV1/dalp: the heading turned by 90 degrees (by 45 at an umbilical
         // point, where the direction depends on 2 alp, with twice the speed).
         boolean umbilic = u.umbilical && bet1[1] == 0 && omg1[0] == 0;
@@ -914,7 +1307,7 @@ final class TriaxialEngine {
                 // converges slowly: keep going until the miss itself is well
                 // below the distance tolerance, or for three iterations after
                 // the last improvement.
-                if (accurate && miss <= 1e-14 * u.a) {
+                if (accurate && miss <= NEWTON_MISS * u.a) {
                     break;
                 }
                 if (iteration - lastBest >= 3) {
@@ -937,7 +1330,10 @@ final class TriaxialEngine {
                 return null;
             }
             if (accurate) {
-                return best.miss() < 1e-12 ? best : null;
+                if (best.miss() < CLOSURE) {
+                    return best;
+                }
+                stalled.add(best);
             }
         }
         return null;

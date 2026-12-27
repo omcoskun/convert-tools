@@ -2,11 +2,11 @@ package io.github.omcoskun.converttools.coordinates.format;
 
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
+import io.github.omcoskun.converttools.TextInput;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 
 import java.util.Locale;
 import java.util.Objects;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -17,9 +17,6 @@ import java.util.regex.Pattern;
  * count, so both produce the same digits.
  */
 public final class NmeaFormat {
-    private static final Pattern SINGLE = Pattern.compile(
-            "^(\\d+(?:\\.\\d+)?)\\s*([A-Za-z])$"
-    );
     private static final Pattern NUMBER = Pattern.compile(
             "^\\d+(?:\\.\\d+)?$"
     );
@@ -74,7 +71,7 @@ public final class NmeaFormat {
     public static double parse(String value, CoordinateAxis axis) {
         Objects.requireNonNull(value, "value");
         Objects.requireNonNull(axis, "axis");
-        String source = value.trim();
+        String source = TextInput.strip(value);
         if (source.isEmpty()) {
             throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
                     "NMEA angle is empty."
@@ -89,19 +86,20 @@ public final class NmeaFormat {
         String numberText;
         String hemisphereText;
         if (fields.length == 2) {
-            numberText = fields[0].trim();
-            hemisphereText = fields[1].trim();
+            numberText = TextInput.strip(fields[0]);
+            hemisphereText = TextInput.strip(fields[1]);
         } else {
-            Matcher match = SINGLE.matcher(source);
-            if (!match.matches()) {
+            int last = source.length() - 1;
+            numberText = TextInput.strip(source.substring(0, last));
+            hemisphereText = source.substring(last);
+            char letter = TextInput.upperAscii(source.charAt(last));
+            if (letter < 'A' || letter > 'Z' || !NUMBER.matcher(numberText).matches()) {
                 throw new ConvertToolsException(ErrorCode.INVALID_ANGLE,
                         "NMEA angle has no hemisphere letter or has a sign."
                 );
             }
-            numberText = match.group(1);
-            hemisphereText = match.group(2);
         }
-        String hemisphere = hemisphereText.toUpperCase(Locale.ROOT);
+        String hemisphere = TextInput.upperAscii(hemisphereText);
         boolean validHemisphere = axis == CoordinateAxis.LATITUDE
                 ? "N".equals(hemisphere) || "S".equals(hemisphere)
                 : "E".equals(hemisphere) || "W".equals(hemisphere);

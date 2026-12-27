@@ -54,6 +54,24 @@ encodeMgrs(39.933365, 32.859742);   // "36SVK8801520370"
 decodeMgrs("36SVK8801520370");      // karenin merkezi + zone, easting, northing, cellMetres
 ```
 
+UTM/UPS değerinden MGRS, enlem/boylama uğramadan yazılır; girilen metrenin
+haneleri korunur (zon 0 = UPS):
+
+```js
+import { coordinateResults, encodeMgrsFromUtmUps, fromUtmUps } from "@omcoskun/convert-tools/geodesy";
+
+encodeMgrsFromUtmUps(35, true, 491359, 3990835);                // "35SMV9135990835"
+coordinateResults(fromUtmUps(35, "N", 491359, 3990835)).mgrs;   // "35 S MV 91359 90835"
+```
+
+Haritadaki veya GPS alıcısındaki bant harfli yazım:
+
+```js
+import { fromUtmBand } from "@omcoskun/convert-tools/geodesy";
+
+fromUtmBand(36, "S", 500000, 4420370);      // 39.9334° K; fromUtmUps'ta "S" güney demektir
+```
+
 NMEA 0183 konum alanları (`ddmm.mmmm` + N/S, `dddmm.mmmm` + E/W):
 
 ```js
@@ -126,7 +144,7 @@ ESM ve CommonJS kopyaları aynı uygulamada birlikte yüklenirse iki ayrı
 | UTM/UPS ileri ve ters | GeoConvert 2.7 | 4,8 nm |
 | MGRS kodlama (birebir metin) / kare merkezi | GeoConvert 2.7 | 0 / 3,2 nm |
 | EPSG:326xx, 327xx, 5041, 5042 | GeoConvert, PolarStereographic | 3,3 nm |
-| EPSG:3857 | tanım formülü (Python) | 15 nm |
+| EPSG:3857 | tanım formülü (60 basamaklı aritmetik) | 4,2 nm |
 | WGS 84 geodetik ↔ ECEF | CartConvert 2.7 | 7,5 nm (ileri/ters) |
 | Geodezik ters (mesafe) / doğrudan (konum) | GeodSolve 2.7, GeodTest 500.000 satır | 1,1e-8 m / 1,0e-8 m |
 | GARS, GEOREF (birebir metin) / hücre merkezi | GeographicLib | 0 / 1,4e-14° |
@@ -199,7 +217,7 @@ import { inverseTriaxialGeodesic, directTriaxialGeodesic } from "@omcoskun/conve
 
 const ellipsoid = { a: Math.SQRT2, b: 1, c: Math.SQRT1_2 };
 inverseTriaxialGeodesic({ beta: 10, omega: 20 }, { beta: -30, omega: 100 }, { ellipsoid });
-// { distance: 1.8183135741369816, initialAzimuthDegrees: 115.365…, finalAzimuthDegrees: 91.142…,
+// { distance: 1.81831357413698…, initialAzimuthDegrees: 115.365…, finalAzimuthDegrees: 91.142…,
 //   reducedLength: 0.842…, geodesicScale12: -0.973…, geodesicScale21: -0.091…, ambiguous: false }
 directTriaxialGeodesic({ beta: 10, omega: 20 }, 45, 1.5, { ellipsoid });
 ```
@@ -216,7 +234,55 @@ azimut etiketi arasındaki seçimi uygulanır (bkz. doğrulama belgesi).
 `INPUT_LIMIT_EXCEEDED` verir. Yöntem ve doğrulama:
 [docs/TRIAXIAL_VALIDATION.md](../../docs/TRIAXIAL_VALIDATION.md).
 
+## Girdi kuralları
+
+Yanlış okunan bir girdi, hesap hatasından çok daha büyük sapma üretir. Bu
+yüzden belirsiz metin ve yanlış tür tahmin edilmez, hata koduyla reddedilir.
+İki dil aynı metni aynı biçimde okur; kuralların tamamı satır satır
+`contracts/angle-cases.csv`, `input-cases.csv` ve `error-cases.csv`
+dosyalarındadır.
+
+- **UTM'de S harfi.** `fromUtmUps` yarım küre harfi alır: `S` güneydir.
+  Haritadaki `36S 500000 4420370` yazımında `S` enlem bandıdır (32°–40° K) ve
+  `fromUtmBand` ile okunur; nokta verilen bantta değilse (yaklaşık 1 m pay
+  ile) `INVALID_BAND` verir.
+- **Virgül.** Ondalık ayırıcı olarak kabul edilir (`39,93`). Metre alanlarında
+  `500,000` biçimi (üçlü gruplar) reddedilir: hem 500 m hem 500 km
+  okunabilir. `500000,123` ve `0,123` kabul edilir. **Nokta her zaman ondalık
+  ayırıcıdır:** `500.000` beş yüz metredir. Birim dönüşümünde virgül de her
+  zaman ondalıktır: `1,852` = 1.852.
+- **Boşluk.** Baştaki ve sondaki boşluk (kopyalanan belgelerdeki bölünmez
+  boşluk dahil) atılır. Sayının içinde yalnız birim dönüşümünde ve yalnız
+  üçlü gruplar arasında kabul edilir (`1 852 000`, `1.609 344`).
+- **Açılar.** Sayının birimini işareti belirler: `39°30"` 39 derece 30
+  saniyedir, `39'` 39 dakikadır. İşaretsiz sayılar sırayla derece, dakika,
+  saniyedir. Birimler büyükten küçüğe ve birer kez yazılır; ondalık kısım
+  yalnız son sayıda olabilir. İşaret ile yarım küre harfi bir arada
+  reddedilir (`-39S`), `+` ile `N`/`E` dışında. `39°.5` ve `39 .5`
+  reddedilir: 39,5° ya da 39° 0,5' okunabilir. Belge düzenleyicilerin koyduğu
+  `’ ” ´ −` gibi işaretler kabul edilir.
+- **Kare kodları.** MGRS ve GEOREF basamakları boşlukla ayrılmışsa iki eşit
+  grup olmalıdır. `36S VK 88015 370` reddedilir; birleştirilseydi 53 km
+  ötedeki kareyi gösterirdi. Doğrusu `36S VK 88015 00370`.
+  Zon numarası da bölünemez (`3 6SVK8800`).
+- **Türler.** Sayı alanları `number` veya metin ister; `null`, `""`, dizi,
+  `boolean` ve `BigInt` sıfıra ya da bire çevrilmez, `INVALID_NUMBER` verir.
+  `north` gerçek bir `boolean` olmalıdır (`"S"` verilirse
+  `INVALID_HEMISPHERE`). `codes.map(decodeMgrs)` dizi sırasını ikinci
+  parametre olarak geçireceği için hata verir; `codes.map((code) =>
+  decodeMgrs(code))` yazın. Aynı durum `coordinateResults` için sessizdir:
+  dizi sırası MGRS hassasiyeti sayılır.
+
 ## Biçim kuralları
+
+- MGRS'ten okunan nokta karenin ızgara koordinatlarını (`sourceGrid`) ve zonunu
+  taşır; `coordinateResults` aynı haneleri geri yazar. Kaynaktan daha ince
+  hassasiyet istenirse yazılan ek haneler kare merkezinindir ve sonuçtaki
+  `mgrsFinerThanSource` `true` olur.
+- Bant harfi kare merkezinin enlemine göre yazılır (GeoConvert gibi). Kodun
+  harfi başka bir bandınsa düzelir: `36SVK88` karesi T bandındadır, `36TVK88`
+  olarak yazılır.
+- Merkezi 80°G–84°K dışına düşen iri karenin (`48XWU`) `utmUps` metni UPS'tir.
 
 - MGRS basamakları yuvarlanmaz, kesilir: kod noktayı içeren kareyi adlandırır.
   Zon her zaman iki haneyle yazılır (`01HEU`); tek haneli girdi de çözülür.

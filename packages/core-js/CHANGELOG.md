@@ -2,6 +2,151 @@
 
 Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-tools` (Java) için ortaktır; iki çekirdek aynı sürüm numarasını taşır.
 
+## Yayımlanmamış
+
+### Çıktısı veya kabulü değişenler
+
+Beklenen değerlerini bu kütüphaneyle üreten dış test setleri yeniden
+üretilmelidir. Önceki sürümün kabul edip artık reddedilen girdiler çoğunlukla
+sessizce yanlış okunuyordu.
+
+- **MGRS'ten okunan noktanın çıktıları.** `coordinateResults(fromMgrs(…))` /
+  `Coordinates.results(Coordinates.fromMgrs(…))` MGRS ve UTM/UPS metnini
+  karenin kendi ızgara değerinden yazar. Önceden merkez yeniden
+  izdüşürülüyordu; 10 m'lik bir kare 1 m hassasiyetle yazıldığında 10 000
+  karenin 6 641'inde (JavaScript) ve 6 613'ünde (Java) son hane 1 m
+  düşüyordu. Merkezi komşu zona taşan kareler artık kodun zonunu korur. Aynı
+  kural GeoConvert'indir. Bunun için `fromMgrs` sonucunda da `sourceGrid`
+  bulunur (Java `CoordinateSource`'un beşinci bileşeni artık dolu): nesneyi
+  bütünüyle karşılaştıran testler etkilenir. Merkezi 80°G–84°K dışına düşen
+  karenin (`48XWU`) UTM/UPS metni, UTM orada bittiği için UPS'tir.
+- **Açı metni.** İşareti olan sayı, sırasına değil işaretine göre okunur:
+  `39°30"` artık 39°00'30" (önceden 39°30'), `39'` artık 0°39' (önceden
+  39°). Tanınmayan karakter, yarım küre harfiyle birlikte eksi, tekrar eden
+  veya ters sıralı birim ve birimi belirsiz `39°.5` `INVALID_ANGLE` verir.
+  Önceden doğru okunan şu yazımlar da artık reddedilir: harf derece ile dakika
+  arasında (`39N56`), S veya W ile artı (`+33 S`), sonda kalan iki nokta
+  (`39:56:01:`), doğu anlamında `D` (`32°51'35" D`; `D` derece işaretidir).
+  Yaygın tipografik işaretler (`”`, `´`, `−` …) artık kabul edilir.
+- **Java'da boşluk.** Java ayrıştırıcıları JavaScript'le aynı kuralı kullanır:
+  bölünmez boşluk ve öbür Unicode boşlukları kabul edilir (önceden hata),
+  baştaki ve sondaki U+0000 gibi görünmez denetim karakterleri kabul edilmez
+  (önceden atılırdı); sekme ve satır sonu yine atılır.
+- **MGRS ve GEOREF'te eşit olmayan basamak grupları** reddedilir.
+  `36S VK 88015 370` önceden boşluk atılıp ikiye bölünerek 53 km ötedeki kare
+  olarak okunuyordu. Bölünmüş zon (`3 6SVK8800`) da reddedilir; `6SVK8800`
+  kendi başına geçerlidir. Java `Mgrs.format` böyle kodun boşluklarını korur.
+- **Metre alanlarında `500,000`** (`fromUtmUps`, ECEF, metre birimli CRS,
+  `directGeodesic` ve `directTriaxialGeodesic` mesafesi, `cartesianToTriaxial`)
+  `INVALID_NUMBER` verir; önceden 500 m okunuyordu.
+- **JavaScript türleri.** `null`, `""`, `[]`, `true` ve benzerleri artık 0 veya
+  1 sayılmaz. `utmUpsInverse` ve `encodeMgrsFromUtmUps` için `north`
+  `boolean` olmalıdır; `"S"` metni önceden kuzey sayılıyordu.
+  `decodeMgrs(kod, center)` `boolean` olmayan `center` değerini reddeder
+  (`codes.map(decodeMgrs)` ilk kodu merkez yerine köşeye çözüyordu).
+- **Birim dönüşümünde boşluk** yalnız üçlü gruplar arasında kabul edilir
+  (`1 852 000`, `1.609 344`); `39 32` önceden 3932 okunuyordu.
+- **Ekvator.** `fromUtmUps(36, "S", x, 10000000)` güney ızgarasında kalır
+  (`36 M …`, `36S`); önceden kuzeye geçiyordu.
+- **EPSG:3857.** İleri dönüşüm `a·asinh(tan φ)` ile hesaplanır: ekvatorda tam
+  0 (önceden -7e-10 m), kenarlarda 34 nm'ye varan hata kalkar. Dünya kenarının
+  yuvarlanmış yazımı (`20037508.34278925`) 1 µm pay ile kabul edilir. EPSG
+  kodu baştaki sıfırlar olmadan döner.
+- **Java metin yuvarlaması** (`CoordinateMath.fixed`) sayının tam ikili
+  değerini yuvarlar; JavaScript ile aynı metni verir. `sincosd` 30° ve 45°
+  katlarında tam değer üretir. `UnitConverter` hataları JavaScript ile aynı
+  sırayla denetler. `CoordinateResult.resolution()` sabit sırayla dolaşılır.
+
+- **Geodezik ters problem.** Ekvatora birkaç on nanometre uzaklıktaki, neredeyse
+  karşılıklı noktalarda mesafe WGS 84'te 0,2 mm'ye kadar yanlıştı. Çözücü artık
+  GeographicLib 2.8'in toleranslarını ve adım sınırını kullanır. Diğer noktalarda
+  mesafe en çok 4 nm değişir; `iterations` farklı olabilir.
+- **Java `Geodesic.direct` ve `samplePath`.** Tam kuzey/güney hattı başlangıç
+  meridyeninde kalır; önceden boylam son basamakta kayıyor, zon sınırında UTM
+  zonu, MGRS karesi ve D/B harfi değişebiliyordu.
+- **Geodezik seçenekleri (JavaScript).** `options` düz nesne olmalı ve yalnız
+  bilinen adları içermelidir; yanlış yazılan ad önceden yok sayılıyordu. Üç
+  eksenli işlevler ve `utmUpsInverse` için de geçerlidir. Elipsoidin `a`, `f`, `b` değerleri `number`
+  olmalıdır; `null` veya `""` artık küre anlamına gelmez.
+- **Elipsoit (iki dil).** `b`, `a(1 − f)` değerinden 1,6e-7·a'dan (Dünya'da
+  yaklaşık 1 m) fazla ayrılıyorsa `INVALID_ARGUMENT` verir.
+- **Çoklu çizgi.** `measureGeodesicPolyline` tek noktayı ve seçenekleri de
+  denetler; Java `measurePolyline` tek `null` noktalı listeyi reddeder.
+- **Üç eksenli doğrudan problem.** İndirgenmiş uzunluğu `double` sınırını aşan
+  hat `INPUT_LIMIT_EXCEEDED` verir; önceden dakikalarca hesaplayıp `NaN`
+  dönebiliyordu.
+- **Üç eksenli ters problem.** Karşılıklı ya da neredeyse karşılıklı noktalar
+  saniyeler, bazen bir dakikadan uzun sürüyordu; şimdi ölçülen en uzun süre 2
+  saniyenin altındadır. Karşı umbilikin yakınında `NO_CONVERGENCE` ya da daha
+  uzun hat artık dönmez.
+- **Üç eksenli ters problem, cut locus'un ucunda** (90° azimutlu hattın eşlenik
+  noktasının birkaç metre yakını) 1.1.0'da bütünüyle yanlış bir hat (WGS84
+  biçiminde 134 km uzun; 3, 3, 1 yarı eksenlerinde 3,14 yerine 15,03) ya da
+  `NO_CONVERGENCE` dönebiliyordu: (0°, 0°) → (0,000000001°, 179,396494°). Artık
+  en kısa hat bulunur.
+- **Üç eksenli `ambiguous`** kısa hatlarda yanlışlıkla `true` olmaz, cut
+  locus'un ucunda da iki eş hattı görür. 1e100'den büyük ve 1e-100'den küçük
+  yarı eksenler doğru hesaplanır.
+- **Uzun (prolate) elipsoitte `NaN`.** Boylamları 180° ayrı, enlemleri son
+  basamak farkıyla karşılıklı noktalarda mesafe artık `NaN` değildir.
+- **Ham `TypeError` yerine hata kodu.** Sayıları metne dönmüş `sourceGrid` ve
+  `getUnit`'e verilen kategori adı `INVALID_ARGUMENT` verir. Yüksekliği
+  taşan girdide JavaScript `ecefToGeodetic` `Infinity` yerine, Java'daki gibi
+  `INVALID_NUMBER` verir.
+- **80°G ve 84°K'deki noktanın UTM metni** milimetreye yuvarlanınca sınırı en çok
+  0,5 mm aşıyor, `fromUtmUps` kütüphanenin kendi metnini reddediyordu; ters
+  dönüşümün payı 1 mm'dir.
+
+### Bilinen hata (1.1.0)
+
+- Tam metrelik UTM/UPS girdisinin ve MGRS karesinin MGRS'e geri yazımında son
+  hane 1 m eksik olabilir (yukarıdaki ve aşağıdaki düzeltmeler bu sürümdedir).
+
+### Eklenenler
+
+- **Bant harfli UTM.** `fromUtmBand(zone, band, easting, northing)` /
+  `Coordinates.fromUtmBand`: haritadaki `36S 500000 4420370` yazımı. Bant
+  yarım küreyi verir ve nokta o bantta değilse yeni `INVALID_BAND` kodu döner.
+- `mgrsFinerThanSource` / `CoordinateResult.mgrsFinerThanSource()`: istenen
+  MGRS hassasiyeti kaynak hücreden inceyse `true`.
+- `contracts/angle-cases.csv`, `input-cases.csv`, `test-vectors/mgrs-cell.csv`
+  ve genişletilen `error-cases.csv`: iki çekirdek aynı satırları okur.
+- Vektör dosyalarının SHA-256 özeti ve satır sayısı iki dilde denetlenir;
+  UTM/UPS, MGRS ve EPSG toleransı 1 µm yerine 10 nm'dir. Olası 192 772
+  MGRS 100 km karesinin tamamı ve tam yarımda kalan DMS/DDM değerleri sınanır.
+- GitHub sürümlerine `SHA256SUMS` dosyası eklenir; paket Node 20'de de denenir.
+- Java `GeodesicPath`, JavaScript'teki gibi azimut ve alan belirsizliğini de
+  taşır (kaydın sonuna iki bileşen eklendi).
+- `npm run test:parity`: rastgele ve bozuk girdilerde iki çekirdeği
+  karşılaştırır.
+- **UTM/UPS'ten doğrudan MGRS.** JavaScript'te `encodeMgrsFromUtmUps(zone,
+  north, easting, northing, precision = 5)`, Java'da
+  `Mgrs.encode(GridCoordinate, int)`: enlem/boylama uğramadan, verilen doğu
+  ve kuzey değerinin kendi haneleriyle kodlar. Zon verildiği gibi korunur ve
+  UTM ters dönüşümünün 80°G–84°K sınırı yerine MGRS'in kendi sınırları
+  uygulanır (GeographicLib 2.7 `MGRS::Forward(zone, northp, x, y, …)`).
+- `fromUtmUps` / `Coordinates.fromUtmUps` girilen ızgara değerlerini kaynakta
+  taşır: JavaScript'te `sourceGrid` alanı, Java'da
+  `CoordinateSource.sourceGrid()` (kaydın yeni beşinci bileşeni; dört
+  bileşenli kurucu korunur, yeni fabrika `CoordinateSource.gridPoint`).
+- `contracts/test-vectors/mgrs-from-grid.csv`: GeoConvert 2.7'ye ızgara metni
+  verilerek üretilen 3 600 satır (1 200 tam metre; 10 m–100 km hücrelerin tam
+  katı olan 1 200 değer, hassasiyet 4–0; 1 200 milimetrelik değer). İki
+  çekirdek de birebir metin eşitliğiyle geçer.
+
+### Düzeltilenler
+
+- **Tam metrelik UTM/UPS girdisinde MGRS son hanesi.**
+  `coordinateResults(fromUtmUps(…))` /
+  `Coordinates.results(Coordinates.fromUtmUps(…))` MGRS'i artık girilen doğu
+  ve kuzey değerinden yazar. Önceden değer enlem/boylama çevrilip yeniden
+  izdüşürülüyor, birkaç nanometre eksik dönen tam metre kırpılınca son hane
+  1 m düşüyordu (UPS kuzey 1898801 D, 2612839 K → `Y YP 98801 12838`;
+  doğrusu `…12839`). Tam metrelik girdilerin yaklaşık yarısında görülüyordu. Girilen
+  değerler yalnız noktanın standart zonundaysa ve izdüşümle 1 µm içinde
+  tutuyorsa kullanılır; aksi halde önceki davranış sürer. `utmUps` metni de
+  girilen değeri yazar. `encodeMgrs(enlem, boylam)` değişmedi.
+
 ## 1.1.0 — 2026-12-04
 
 ### Eklenenler

@@ -27,7 +27,8 @@ Kütüphaneyi kullanan harita uygulaması ayrı bir repodadır:
 ## Kurulum
 
 Paketler GitHub Packages'ta yayımlanır. Kurmak için `read:packages` yetkili bir GitHub token'ı
-(classic PAT) gerekir. Güncel sürüm **1.1.0**'dır (ECEF, NMEA ve son düzeltmeler bu sürümde).
+(classic PAT) gerekir. Güncel sürüm **1.1.0**'dır (ECEF ve NMEA bu sürümde; sonraki
+düzeltmeler henüz yayımlanmadı, bkz. [değişiklik günlüğü](packages/core-js/CHANGELOG.md)).
 Paketler şu an herkese açıktır; repo gizli yapılınca kurulum için repoya erişim de gerekecek.
 
 **JavaScript (npm).** Node.js 20 veya üstü.
@@ -93,8 +94,8 @@ Bütün fonksiyonlar ve kurallar: [JavaScript](packages/core-js/README.md),
 
 **Her commit'te** (JS ve Java, CI): GeographicLib 2.7 ile üretilmiş sözleşme vektörleri
 ([`contracts/`](contracts/README.md)). Metin çıktıları (MGRS, DMS, NMEA, GARS…) birebir aynı;
-sayısal farklar nanometre düzeyinde (UTM/UPS 4,8 nm, ECEF 7,5 nm, geodezik 11 nm, en büyüğü
-EPSG:3857'de 15 nm).
+sayısal farklar nanometre düzeyinde (UTM/UPS 4,8 nm, ECEF 7,5 nm, geodezik 11 nm,
+EPSG:3857 4,2 nm).
 
 **Bağımsız veri setleriyle** (Kasım–Aralık 2026; veri dosyaları lisans ve boyut nedeniyle depoya
 konmadı):
@@ -134,6 +135,12 @@ Ayrıntılı raporlar: [UTM/MGRS](docs/UTM_MGRS_VALIDATION.md), [geodezik](docs/
 - Mesafe, WGS 84 elipsoidi üzerindeki yüzey mesafesidir; harita (EPSG:3857) üzerindeki düz çizgi
   veya küre üzerindeki mesafe değildir.
 - MGRS, GARS ve GEOREF bir kareyi adlandırır: okunduğunda karenin merkezi döner, özgün nokta değil.
+- UTM'de `36S` iki anlama gelir. `fromUtmUps` içindeki `S` **güney yarım küredir**; haritadan
+  okunan `36S 500000 4420370` ise enlem bandıdır (Türkiye S ve T bantlarındadır) ve
+  `fromUtmBand` ile okunmalıdır.
+- Belirsiz metin tahmin edilmez, hata verir: metre olarak `500,000`, işaretle harf bir arada
+  (`-39S`), `39 .5`. Kurallar: [JavaScript](packages/core-js/README.md#girdi-kuralları),
+  [Java](packages/core-java/README.md#girdi-kuralları).
 - ECEF yüksekliği elipsoit yüksekliğidir (WGS 84), deniz seviyesinden yükseklik değildir.
 - Hesap doğruluğu, ölçülen koordinatın veya cihazın doğruluğunu artırmaz.
 

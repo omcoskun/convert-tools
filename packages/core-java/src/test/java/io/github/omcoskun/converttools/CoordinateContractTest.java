@@ -46,6 +46,7 @@ public final class CoordinateContractTest {
         testNegativeZero();
         testAnkaraUtmRoundTrip();
         testRamadiMgrs();
+        testMgrsFromGridCoordinates();
         testPolarUpsAndMgrs();
         testAntimeridian();
         testGars();
@@ -289,6 +290,12 @@ public final class CoordinateContractTest {
                 Mgrs.format(encoded).equals("38 S LC 39187 01405"),
                 "Formatted MGRS mismatch"
         );
+        // Joining these digits would make a valid code for another square.
+        require(
+                Mgrs.format(" 36s VK 88015 370").equals("36S VK 88015 370")
+                        && Mgrs.format("3 6SVK8800").equals("3 6SVK8800"),
+                "Formatting hid an ambiguous split"
+        );
         GridCell decoded = Mgrs.decode(encoded);
         require(decoded.precision() == 5, "MGRS precision mismatch");
         closeTo(decoded.cellMetres(), 1, 0, "MGRS cell size");
@@ -306,6 +313,107 @@ public final class CoordinateContractTest {
                     "MGRS round trip mismatch at precision " + precision
             );
         }
+    }
+
+    private static void testMgrsFromGridCoordinates() {
+        // GeoConvert 2.7: "35n 491359 3990835" -> 35SMV9135990835,
+        // "n 1898801 2612839" -> YYP9880112839.
+        CoordinateSource utm =
+                Coordinates.fromUtmUps("35", "N", "491359", "3990835");
+        GridCoordinate entered =
+                new GridCoordinate(35, true, 491359, 3990835);
+        require(
+                entered.equals(utm.sourceGrid()),
+                "UTM source must keep its grid: " + utm.sourceGrid()
+        );
+        CoordinateResult written = Coordinates.results(utm, 5);
+        require(
+                written.mgrs().replace(" ", "").equals("35SMV9135990835"),
+                "Whole-metre UTM lost an MGRS digit: " + written.mgrs()
+        );
+        require(
+                written.utmUps().equals("35N  491359.000 E  3990835.000 N"),
+                "Whole-metre UTM was not written back: " + written.utmUps()
+        );
+        String ups = Coordinates.results(
+                Coordinates.fromUtmUps("0", "N", "1898801", "2612839"),
+                5
+        ).mgrs().replace(" ", "");
+        require(
+                ups.equals("YYP9880112839"),
+                "Whole-metre UPS lost an MGRS digit: " + ups
+        );
+        require(
+                Mgrs.encode(entered, 5).equals("35SMV9135990835"),
+                "MGRS from UTM grid mismatch"
+        );
+        require(
+                Mgrs.encode(new GridCoordinate(0, true, 1898801, 2612839), 5)
+                        .equals("YYP9880112839"),
+                "MGRS from UPS grid mismatch"
+        );
+
+        // GeoConvert 2.7: "35n 850000 1000" -> 35NRA5000001000 (standard
+        // zone 36), "8s 549348 10000000" -> 08MNE4934899999,
+        // "35n 500000 9350000" -> 35XNP0000050000.
+        GridCoordinate wide = new GridCoordinate(35, true, 850000, 1000);
+        require(
+                Mgrs.encode(wide, 5).equals("35NRA5000001000"),
+                "MGRS from grid must keep the given zone"
+        );
+        require(
+                Mgrs.encode(new GridCoordinate(8, false, 549348, 10000000), 5)
+                        .equals("08MNE4934899999"),
+                "MGRS from grid must keep the equator in the south"
+        );
+        require(
+                Mgrs.encode(new GridCoordinate(35, true, 500000, 9350000), 5)
+                        .equals("35XNP0000050000"),
+                "MGRS from grid must follow MGRS limits beyond 84N"
+        );
+        expectErrorCode(
+                () -> Mgrs.encode(entered, 6),
+                ErrorCode.INVALID_PRECISION,
+                "MGRS from grid accepted precision 6"
+        );
+        expectErrorCode(
+                () -> Mgrs.encode(
+                        new GridCoordinate(35, true, 50000, 3990835),
+                        5
+                ),
+                ErrorCode.OUTSIDE_MGRS_DOMAIN,
+                "MGRS from grid accepted an easting outside MGRS"
+        );
+
+        // Grid coordinates that are not the point's own are ignored.
+        CoordinatePoint moved = new CoordinatePoint(
+                utm.point().latitude() + 0.001,
+                utm.point().longitude()
+        );
+        require(
+                Coordinates.results(
+                        new CoordinateSource(
+                                moved,
+                                CoordinateSource.Kind.POINT,
+                                null,
+                                null,
+                                entered
+                        ),
+                        5
+                ).mgrs().equals(Coordinates.results(moved, 5).mgrs()),
+                "A stale source grid changed the MGRS"
+        );
+        // A non-standard zone is written in the standard zone, as before.
+        CoordinateSource wideSource =
+                Coordinates.fromUtmUps("35", "N", "850000", "1000");
+        String wideMgrs = Coordinates.results(wideSource, 5).mgrs();
+        require(
+                wideMgrs.equals(
+                        Coordinates.results(wideSource.point(), 5).mgrs()
+                ) && wideMgrs.replace(" ", "").startsWith("36N"),
+                "A non-standard zone must be written in the standard zone: "
+                        + wideMgrs
+        );
     }
 
     private static void testPolarUpsAndMgrs() {

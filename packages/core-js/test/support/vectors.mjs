@@ -27,6 +27,11 @@ export function readCsv(url, expectedHeader, name = String(url)) {
   });
 }
 
+/** Turns \uXXXX in a contract cell into the character (commas, white space). */
+export function unescapeCell(cell) {
+  return cell.replace(/\\u([0-9a-f]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+}
+
 const METRES_PER_DEGREE = (6378137 * Math.PI) / 180;
 
 /** Signed longitude difference in (-180, 180]. */
