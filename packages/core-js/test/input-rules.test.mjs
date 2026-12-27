@@ -219,8 +219,11 @@ test("a wrong type is never read as a number, a flag or a text", () => {
   for (const value of [null, undefined, true, ["39"], {}, Object.create(null), 5n]) {
     assert.equal(codeOf(() => fromDms(value, "32E")).code, "INVALID_ANGLE");
     assert.equal(codeOf(() => normalizeEpsg(value)).code, "UNSUPPORTED_CRS");
-    if (value !== undefined) assert.equal(codeOf(() => utmUpsInverse(36, true, 5e5, 4e6, value)).code, Array.isArray(value) || (typeof value === "object" && value !== null) ? undefined : "INVALID_ARGUMENT");
   }
+  for (const options of [null, 5, "x", true, ["latitudeLimit"], { latitudelimit: false }, { latitudeLimit: "false" }, { latitudeLimit: 0 }]) {
+    assert.equal(codeOf(() => utmUpsInverse(36, true, 5e5, 4e6, options)).code, "INVALID_ARGUMENT", JSON.stringify(options));
+  }
+  assert.ok(utmUpsInverse(36, true, 5e5, 4e6, { latitudeLimit: false }).latitude > 36);
   for (const value of [null, undefined, 5, "39,32"]) {
     assert.equal(codeOf(() => coordinateResults(value)).code, "INVALID_ARGUMENT");
   }

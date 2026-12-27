@@ -46,6 +46,26 @@ sessizce yanlış okunuyordu.
   katlarında tam değer üretir. `UnitConverter` hataları JavaScript ile aynı
   sırayla denetler. `CoordinateResult.resolution()` sabit sırayla dolaşılır.
 
+- **Geodezik ters problem.** Ekvatora birkaç on nanometre uzaklıktaki, neredeyse
+  karşılıklı noktalarda mesafe WGS 84'te 0,2 mm'ye kadar yanlıştı. Çözücü artık
+  GeographicLib 2.8'in toleranslarını ve adım sınırını kullanır. Diğer noktalarda
+  mesafe en çok 4 nm değişir; `iterations` farklı olabilir.
+- **Java `Geodesic.direct` ve `samplePath`.** Tam kuzey/güney hattı başlangıç
+  meridyeninde kalır; önceden boylam son basamakta kayıyor, zon sınırında UTM
+  zonu, MGRS karesi ve D/B harfi değişebiliyordu.
+- **Geodezik seçenekleri (JavaScript).** `options` düz nesne olmalı ve yalnız
+  bilinen adları içermelidir; yanlış yazılan ad önceden yok sayılıyordu.
+  `utmUpsInverse` için de geçerlidir. Elipsoidin `a`, `f`, `b` değerleri `number`
+  olmalıdır; `null` veya `""` artık küre anlamına gelmez.
+- **Elipsoit (iki dil).** `b`, `a(1 − f)` değerinden 1,6e-7·a'dan (Dünya'da
+  yaklaşık 1 m) fazla ayrılıyorsa `INVALID_ARGUMENT` verir.
+- **Çoklu çizgi.** `measureGeodesicPolyline` tek noktayı ve seçenekleri de
+  denetler; Java `measurePolyline` tek `null` noktalı listeyi reddeder.
+- **Uzun (prolate) elipsoitte `NaN`.** Boylamları 180° ayrı, enlemleri son
+  basamak farkıyla karşılıklı noktalarda mesafe artık `NaN` değildir.
+- **Ham `TypeError` yerine hata kodu.** Sayıları metne dönmüş `sourceGrid` ve
+  `getUnit`'e verilen kategori adı `INVALID_ARGUMENT` verir.
+
 ### Bilinen hata (1.1.0)
 
 - Tam metrelik UTM/UPS girdisinin ve MGRS karesinin MGRS'e geri yazımında son
@@ -60,6 +80,10 @@ sessizce yanlış okunuyordu.
   MGRS hassasiyeti kaynak hücreden inceyse `true`.
 - `contracts/angle-cases.csv`, `input-cases.csv`, `test-vectors/mgrs-cell.csv`
   ve genişletilen `error-cases.csv`: iki çekirdek aynı satırları okur.
+- Vektör dosyalarının SHA-256 özeti ve satır sayısı iki dilde denetlenir;
+  UTM/UPS, MGRS, EPSG ve ECEF toleransı 1 µm yerine 10 nm'dir. Olası 192 772
+  MGRS 100 km karesinin tamamı ve tam yarımda kalan DMS/DDM değerleri sınanır.
+- GitHub sürümlerine `SHA256SUMS` dosyası eklenir; paket Node 20'de de denenir.
 - `npm run test:parity`: rastgele ve bozuk girdilerde iki çekirdeği
   karşılaştırır.
 - **UTM/UPS'ten doğrudan MGRS.** JavaScript'te `encodeMgrsFromUtmUps(zone,

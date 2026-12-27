@@ -24,7 +24,7 @@ import {
   conformalTangent,
   inverseConformalTangent,
 } from "../core/ellipsoid.js";
-import { gridMetres, requireHemisphereFlag } from "../core/arguments.js";
+import { gridMetres, requireHemisphereFlag, requireOptions } from "../core/arguments.js";
 import { validatePoint } from "../core/numbers.js";
 import { ConvertToolsError } from "../../errors.js";
 
@@ -393,8 +393,9 @@ export function utmUpsInverse(zone, north, easting, northing, options = {}) {
   requireHemisphereFlag(north);
   const x = gridMetres(easting, "Easting");
   const y = gridMetres(northing, "Northing");
-  if (options === null || typeof options !== "object") {
-    throw new ConvertToolsError("INVALID_ARGUMENT", "Options must be an object.");
+  requireOptions(options, ["latitudeLimit"]);
+  if (options.latitudeLimit !== undefined && typeof options.latitudeLimit !== "boolean") {
+    throw new ConvertToolsError("INVALID_ARGUMENT", "options.latitudeLimit must be true or false.");
   }
   return zone === 0
     ? upsInverse(north, x, y)

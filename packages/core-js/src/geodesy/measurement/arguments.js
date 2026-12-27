@@ -1,4 +1,5 @@
 // Internal module: argument checks shared by the biaxial geodesic functions.
+import { requireOptions } from "../core/arguments.js";
 import { WGS84 } from "../core/ellipsoid.js";
 import { parseCoordinateNumber, validatePoint } from "../core/numbers.js";
 import { ConvertToolsError } from "../../errors.js";
@@ -9,34 +10,14 @@ const GEODESIC_OPTIONS = ["ellipsoid", "tolerance", "maxIterations"];
 // the Earth, so that a b rounded to the metre in a table still passes.
 const SEMI_MINOR_AXIS_TOLERANCE = 1.6e-7;
 
-function isPlainObject(value) {
-  if (value === null || typeof value !== "object") return false;
-  const prototype = Object.getPrototypeOf(value);
-  // The second test recognises Object.prototype of another realm (an iframe)
-  // too. Options inherited from any other prototype would be easy to miss.
-  return (
-    prototype === null ||
-    Object.prototype.hasOwnProperty.call(prototype, "hasOwnProperty")
-  );
-}
-
 /**
- * Refuses anything but a plain object with known keys: an option that is
- * misspelt or put at the wrong level would otherwise be ignored and give a
- * result for another ellipsoid.
+ * Refuses unknown options: one that is misspelt or put at the wrong level would
+ * otherwise be ignored and give a result for another ellipsoid.
  * @param {unknown} options
  * @param {readonly string[]} [extraKeys] keys known besides GeodesicOptions
  */
 export function checkOptions(options, extraKeys = []) {
-  if (!isPlainObject(options)) {
-    throw new ConvertToolsError("INVALID_ARGUMENT", "options must be a plain object.");
-  }
-  const unknown = Object.keys(options).find(
-    (key) => !GEODESIC_OPTIONS.includes(key) && !extraKeys.includes(key),
-  );
-  if (unknown !== undefined) {
-    throw new ConvertToolsError("INVALID_ARGUMENT", `options.${unknown} is not a known option.`);
-  }
+  requireOptions(options, GEODESIC_OPTIONS.concat(extraKeys));
 }
 
 export function readPoint(value, name) {
