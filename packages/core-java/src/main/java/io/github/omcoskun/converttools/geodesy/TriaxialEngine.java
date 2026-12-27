@@ -107,9 +107,11 @@ final class TriaxialEngine {
 
     // Below this reduced length (unit b) other lines through point 2 can leave
     // close by; addNearbyLines looks for them between these offsets in degrees,
-    // around at most so many lines.
+    // around at most so many lines. The nearest offset has to tell apart the
+    // outer lines of a middle one at UNRESOLVED on the most curved shapes
+    // (0.0005 degrees at a/c = 10).
     private static final double NEARLY_CONJUGATE = 1e-3;
-    private static final double NEAREST_LINE = 1e-3;
+    private static final double NEAREST_LINE = 1e-4;
     private static final double FARTHEST_LINE = 33;
     private static final int MOST_CENTRES = 4;
 

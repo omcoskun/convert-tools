@@ -81,9 +81,9 @@ sessizce yanlış okunuyordu.
   uzun hat artık dönmez.
 - **Üç eksenli ters problem, cut locus'un ucunda** (90° azimutlu hattın eşlenik
   noktasının birkaç metre yakını) 1.1.0'da bütünüyle yanlış bir hat (WGS84
-  biçiminde 134 km, a/c = 3'te 5 b kadar uzun) ya da `NO_CONVERGENCE`
-  dönebiliyordu: (0°, 0°) → (0,000000001°, 179,396494°). Artık en kısa hat
-  bulunur.
+  biçiminde 134 km uzun; 3, 3, 1 yarı eksenlerinde 3,14 yerine 15,03) ya da
+  `NO_CONVERGENCE` dönebiliyordu: (0°, 0°) → (0,000000001°, 179,396494°). Artık
+  en kısa hat bulunur.
 - **Üç eksenli `ambiguous`** kısa hatlarda yanlışlıkla `true` olmaz, cut
   locus'un ucunda da iki eş hattı görür. 1e100'den büyük ve 1e-100'den küçük
   yarı eksenler doğru hesaplanır.

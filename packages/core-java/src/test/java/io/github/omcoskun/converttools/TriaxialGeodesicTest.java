@@ -725,7 +725,7 @@ public final class TriaxialGeodesicTest {
 
     /**
      * Lengths from GeodSolve -E and Geod3Solve (CAYLEY). The solver used to
-     * return a line longer by up to 3.8 a here, or none, or a different one each
+     * return a line longer by up to 3.97 a here, or none, or a different one each
      * way.
      */
     private static void offTheOppositeLatitude() {
@@ -749,6 +749,21 @@ public final class TriaxialGeodesicTest {
                 String label = axes + " " + pair + ": " + result;
                 check(Math.abs(result.distance() - (Double) row[5]) <= 1e-13 * axes.b(), label);
                 check(result.reducedLength() > 0 && !result.ambiguous(), label);
+            }
+        }
+        // Two equal lines 0.0008 degrees on either side of a middle one (Geod3Solve).
+        for (double[] row : new double[][] {
+                {10, 3, 1, 0, 60, 0, 120.535933, 10.12620287043572},
+                {10, 1, 1, 10, 90, -10, -177.9914809, 10.19568890967229},
+        }) {
+            Axes axes = new Axes(row[0], row[1], row[2]);
+            Point first = new Point(row[3], row[4]);
+            Point second = new Point(row[5], row[6]);
+            for (List<Point> pair : List.of(List.of(first, second), List.of(second, first))) {
+                TriaxialGeodesic.InverseResult result = TriaxialGeodesic.inverse(pair.get(0), pair.get(1), axes);
+                String label = axes + " " + pair + ": " + result;
+                check(Math.abs(result.distance() - row[7]) <= 1e-13 * axes.b(), label);
+                check(result.reducedLength() > 0 && result.ambiguous(), label);
             }
         }
     }

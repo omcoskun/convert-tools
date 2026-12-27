@@ -72,9 +72,10 @@ const CONJUGATE = 1e-10;
 const UNRESOLVED = 1e-8;
 // Below this reduced length (unit b) other lines through point 2 can leave close
 // by; addNearbyLines looks for them between these offsets in degrees, around at
-// most so many lines.
+// most so many lines. The nearest offset has to tell apart the outer lines of a
+// middle one at UNRESOLVED on the most curved shapes (0.0005 degrees at a/c = 10).
 const NEARLY_CONJUGATE = 1e-3;
-const NEAREST_LINE = 1e-3;
+const NEAREST_LINE = 1e-4;
 const FARTHEST_LINE = 33;
 const MOST_CENTRES = 4;
 

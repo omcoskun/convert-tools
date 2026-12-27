@@ -571,7 +571,7 @@ test("both equally short lines are found right past the end of a cut locus", () 
 
 test("the shortest line is found near the end of a cut locus, off the opposite latitude too", () => {
   // Lengths from GeodSolve -E and Geod3Solve (CAYLEY). The solver used to return
-  // a line longer by up to 3.8 a here, or none, or a different one each way.
+  // a line longer by up to 3.97 a here, or none, or a different one each way.
   const WGS84 = { a: 6378137, b: 6378137, c: 6356752.314245179 };
   const OBLATE = { a: 3, b: 3, c: 1 };
   for (const [ellipsoid, beta1, omega1, beta2, omega2, distance] of [
@@ -589,6 +589,20 @@ test("the shortest line is found near the end of a cut locus, off the opposite l
       const result = inverseTriaxialGeodesic(start, end, { ellipsoid });
       assert.ok(Math.abs(result.distance - distance) <= 1e-13 * ellipsoid.b, `${label}: ${result.distance}`);
       assert.ok(result.reducedLength > 0 && !result.ambiguous, label);
+    }
+  }
+  // Two equal lines 0.0008 degrees on either side of a middle one (Geod3Solve).
+  for (const [a, b, c, beta1, omega1, beta2, omega2, distance] of [
+    [10, 3, 1, 0, 60, 0, 120.535933, 10.12620287043572],
+    [10, 1, 1, 10, 90, -10, -177.9914809, 10.19568890967229],
+  ]) {
+    const first = { beta: beta1, omega: omega1 };
+    const second = { beta: beta2, omega: omega2 };
+    for (const [start, end] of [[first, second], [second, first]]) {
+      const label = JSON.stringify([a, b, c, start, end]);
+      const result = inverseTriaxialGeodesic(start, end, { ellipsoid: { a, b, c } });
+      assert.ok(Math.abs(result.distance - distance) <= 1e-13 * b, `${label}: ${result.distance}`);
+      assert.ok(result.reducedLength > 0 && result.ambiguous, label);
     }
   }
 });
