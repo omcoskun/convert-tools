@@ -21,6 +21,7 @@ import {
   headingToDirection,
   projectToSurface,
 } from "./ellipsoid3.js";
+import { ConvertToolsError } from "../../errors.js";
 
 const DIM = 10;
 const SEQUENCE = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
@@ -42,13 +43,28 @@ const RAYS = 180;
 // the refinement.
 const REFINE_RAYS = 16;
 const NEWTON_ITERATIONS = 40;
+// Point 2 is near a focus when every ray of the coarse fan passes this close to
+// it (unit b): ten times the seed tracer's largest error (2.1e-4 at a/c = 10),
+// below which the fan says nothing about the lines through point 2.
+const FOCUS = 2e-3;
+// Near a focus, more Newton starts than this are the tracer's noise and give
+// way to focalLines; a pair whose starts mean something has at most about 16.
+const MANY_STARTS = 24;
+// Newton stops at this miss (unit a) and accepts a line up to CLOSURE (unit b).
+const NEWTON_MISS = 1e-14;
+const CLOSURE = 1e-12;
 // Newton switches from the cheap to the accurate integrator below this miss
 // (unit b); the cheap integrator's error is about 1e-5.
 const CHEAP_MISS = 1e-4;
-// Two converged lines of the same length are different geodesics only when
-// their initial headings differ by more than this (degrees); two Newton runs
-// that end on the same short or near-conjugate line can differ by ~1e-8.
+// Converged lines whose initial headings agree within this (degrees) are one
+// geodesic; two Newton runs that end on the same line can differ by ~1e-8, and
+// by more on a short or near-conjugate one (see differentLines).
 const AMBIGUOUS_HEADING = 1e-6;
+// Lines whose lengths agree within this (unit b) are equally short.
+const EQUAL_LENGTH = 1e-13;
+// The pair search of the inverse stops being useful once this many distinct
+// lines are equally short: isolated geodesics come in twos and fours.
+const MANY_EQUAL = 16;
 
 /** The ellipsoid scaled to b = 1, with the shape constants of `model`. */
 function unitModel(model) {
@@ -152,11 +168,21 @@ function extrapolatedStep(u, y, H) {
   return null;
 }
 
+/** For a result beyond the range of a double: m12 and the scales grow exponentially along an unstable line. */
+function overflow() {
+  return new ConvertToolsError("INPUT_LIMIT_EXCEEDED", "A length or scale of this geodesic exceeds the range of a double.");
+}
+
 /** A step of length H, split in halves until the extrapolation converges. */
 function step(u, y, H, depth = 0) {
   const result = extrapolatedStep(u, y, H);
   if (result !== null) return result;
-  if (depth >= MAX_SPLIT) return midpoint(u, y, H, SEQUENCE[SEQUENCE.length - 1]);
+  if (depth >= MAX_SPLIT) {
+    const last = midpoint(u, y, H, SEQUENCE[SEQUENCE.length - 1]);
+    // An overflow never recovers, and every later step would split to the end.
+    if (!last.every(Number.isFinite)) throw overflow();
+    return last;
+  }
   return step(u, step(u, y, H / 2, depth + 1), H / 2, depth + 1);
 }
 
@@ -221,7 +247,9 @@ export function solveTriaxialDirect(model, bet1, omg1, alp1, s) {
   const end = finish(u, integrate(u, initialState(u, bet1, omg1, alp1), s / model.b));
   const [bet2, omg2] = cartToEllip(u, end.R);
   const alp2 = directionToHeading(u, bet2, omg2, end.V);
-  return { bet2, omg2, alp2, m12: end.m * model.b, M12: end.M, M21: end.dm };
+  const m12 = end.m * model.b;
+  if (!(Number.isFinite(m12) && Number.isFinite(end.M) && Number.isFinite(end.dm))) throw overflow();
+  return { bet2, omg2, alp2, m12, M12: end.M, M21: end.dm };
 }
 
 function dot(x, y) {
@@ -353,6 +381,104 @@ function seedsOf(rows, spacing, cyclic) {
 }
 
 /**
+ * The nearest approach to point 2 of every coarse ray when all of them pass
+ * within FOCUS of it, else null. Point 2 is then near a focus of the lines from
+ * point 1: the opposite umbilic, or the opposite pole of a surface of
+ * revolution.
+ */
+function focalRays(coarseRows) {
+  const rays = [];
+  for (const { alpha, events } of coarseRows) {
+    const nearest = events.reduce((best, event) => (best === null || event.miss < best.miss ? event : best), null);
+    if (nearest === null || nearest.miss > FOCUS) return null;
+    rays.push({ alpha, s: nearest.s });
+  }
+  return rays;
+}
+
+/**
+ * The lines through point 2 near a focus that `known` (converged lines) lacks.
+ * There the seed tracer's error is larger than the offsets it should tell
+ * apart: the fan starts Newton on almost every ray, or not near the shortest
+ * line. The coarse rays are therefore followed with the accurate integrator. A
+ * line through point 2 lies wherever point 2 changes sides between neighbouring
+ * rays (`side` as in traceRaySeed). When every ray meets point 2 within
+ * CLOSURE, every heading is a solution.
+ */
+function focalLines(u, bet1, omg1, P2, rays, period, known) {
+  // The line at heading alpha, followed to its closest approach near s.
+  const lineAt = (alpha, guess, tolerance) => {
+    const start = initialState(u, bet1, omg1, angle(alpha));
+    let s = guess;
+    for (let pass = 0; ; pass += 1) {
+      const end = finish(u, integrate(u, start, s));
+      const r = [P2[0] - end.R[0], P2[1] - end.R[1], P2[2] - end.R[2]];
+      const ds = dot(r, end.V);
+      if (pass === 3 || Math.abs(ds) <= tolerance) {
+        return { alpha, s, end, miss: Math.sqrt(dot(r, r)), side: dot(r, cross(unitNormal(u, end.R), end.V)) };
+      }
+      s += ds;
+    }
+  };
+  const exact = 1e-15 * u.a;
+  const lines = [];
+  let drift = 0; // of the seed tracer along the line, nearly the same on all rays
+  for (const { alpha, s } of rays) {
+    const line = lineAt(alpha, s + drift, 1e-7);
+    drift = line.s - s;
+    lines.push(line);
+  }
+  if (lines.every((line) => Math.abs(line.side) <= CLOSURE)) {
+    const all = lines.map((line) => lineAt(line.alpha, line.s, exact)).filter((line) => line.miss < CLOSURE);
+    const shortest = known.reduce((least, line) => Math.min(least, line.s), Infinity);
+    return all.filter((line) => line.s < shortest - EQUAL_LENGTH);
+  }
+  const found = [];
+  const add = (approach) => {
+    const line = lineAt(approach.alpha, approach.s, exact);
+    if (line.miss < CLOSURE && known.every((other) => differentLines(u, other, line, period))) found.push(line);
+  };
+  const solve = (left, right) => {
+    let [a, b] = [left, right];
+    let best = Math.abs(a.side) < Math.abs(b.side) ? a : b;
+    for (let i = 0; i < 80 && Math.abs(best.side) > NEWTON_MISS * u.a; i += 1) {
+      // The secant, with a bisection every third time.
+      const t = i % 3 === 2 ? 0.5 : a.side / (a.side - b.side);
+      const middle = lineAt(a.alpha + t * (b.alpha - a.alpha), a.s + t * (b.s - a.s), 1e-7);
+      if (!(middle.alpha > a.alpha && middle.alpha < b.alpha)) break;
+      if (Math.abs(middle.side) < Math.abs(best.side)) best = middle;
+      if (a.side * middle.side > 0) a = middle;
+      else b = middle;
+    }
+    add(best);
+  };
+  // Halves an interval `levels` times, and further while the lines at its ends
+  // arrive in directions more than 30 degrees apart: from an umbilic a small
+  // range of headings can cover most directions at the opposite one.
+  const search = (left, right, levels, depth) => {
+    if (depth > 0 && (levels > 0 || dot(left.end.V, right.end.V) < 0.87)) {
+      const middle = lineAt((left.alpha + right.alpha) / 2, (left.s + right.s) / 2, 1e-7);
+      search(left, middle, levels - 1, depth - 1);
+      search(middle, right, levels - 1, depth - 1);
+    } else if (left.side === 0) add(left);
+    else if (left.side * right.side < 0) solve(left, right);
+  };
+  const n = lines.length;
+  const smallest = (k) => {
+    const size = (i) => Math.abs(lines[(i + n) % n].side);
+    return size(k) <= size(k - 1) && size(k) <= size(k + 1);
+  };
+  for (let k = 0; k < n; k += 1) {
+    const left = lines[k];
+    const right = k + 1 < n ? lines[k + 1] : { ...lines[0], alpha: lines[0].alpha + period };
+    // Two lines can hide between rays where the offset is smallest; the
+    // refinement fan has looked there when it was used.
+    search(left, right, known.length === 0 && (smallest(k) || smallest(k + 1)) ? 4 : 0, 40);
+  }
+  return found;
+}
+
+/**
  * Inverse problem: the shortest geodesic from (bet1, omg1) to (bet2, omg2).
  * Angles are [sin, cos] pairs. A fan of lines leaves point 1; each local
  * minimum (over the azimuth) of the distance by which a line misses point 2,
@@ -447,8 +573,11 @@ export function solveTriaxialInverse(model, bet1, omg1, bet2, omg2, tuning = {})
       }
     }
   }
-  const solutions = [];
-  for (const start of starts) {
+  const period = umb1 ? 180 : 360;
+  const focal = focalRays(coarseRows);
+  const crowded = focal !== null && starts.length > MANY_STARTS;
+  const solutions = crowded ? focalLines(u, bet1, omg1, P2, focal, period, []) : [];
+  for (const start of crowded ? [] : starts) {
     const solution = newton(u, bet1, omg1, P2, start.alpha, start.s, start.step);
     if (solution !== null) solutions.push(solution);
   }
@@ -458,16 +587,21 @@ export function solveTriaxialInverse(model, bet1, omg1, bet2, omg2, tuning = {})
   // Every two distinct converged lines less than two coarse spacings apart
   // seed Newton at the reflection of each about the other, with their
   // separation as step limit: when the pair is the middle line and one outer
-  // line, the other outer line lies there.
-  const period = umb1 ? 180 : 360;
+  // line, the other outer line lies there. With many equally short lines point
+  // 2 is (within round-off) a focus, as opposite poles of a surface of
+  // revolution are: a line between two of them has the same length again, and
+  // the pairs run into the tens of thousands.
   const distinct = [];
   for (const solution of solutions) {
     if (distinct.every((other) => headingGap(other.alpha, solution.alpha, period) > AMBIGUOUS_HEADING)) {
       distinct.push(solution);
     }
   }
-  for (const a of distinct) {
-    for (const b of distinct) {
+  const shortestSeed = solutions.reduce((least, solution) => Math.min(least, solution.s), Infinity);
+  const equal = distinct.filter((solution) => solution.s - shortestSeed <= EQUAL_LENGTH);
+  const paired = equal.length < MANY_EQUAL ? distinct : [];
+  for (const a of paired) {
+    for (const b of paired) {
       let d = (b.alpha - a.alpha) % period;
       if (d > period / 2) d -= period;
       else if (d < -period / 2) d += period;
@@ -477,6 +611,7 @@ export function solveTriaxialInverse(model, bet1, omg1, bet2, omg2, tuning = {})
       if (solution !== null) solutions.push(solution);
     }
   }
+  if (focal !== null && !crowded) solutions.push(...focalLines(u, bet1, omg1, P2, focal, period, solutions));
   if (solutions.length === 0) return null;
   // The shortest line; between lines whose lengths agree within 1e-13 and
   // whose headings differ (equally short geodesics, reported as ambiguous
@@ -487,7 +622,7 @@ export function solveTriaxialInverse(model, bet1, omg1, bet2, omg2, tuning = {})
   for (const solution of solutions) if (solution.s < shortest.s) shortest = solution;
   let best = shortest;
   for (const solution of solutions) {
-    if (umb1 || umb2 || !(Math.abs(solution.s - shortest.s) <= 1e-13)) continue;
+    if (umb1 || umb2 || !(Math.abs(solution.s - shortest.s) <= EQUAL_LENGTH)) continue;
     if (!(headingGap(solution.alpha, best.alpha, period) > AMBIGUOUS_HEADING)) continue;
     if (preferredHeading(solution.alpha, best.alpha)) best = solution;
   }
@@ -503,8 +638,17 @@ export function solveTriaxialInverse(model, bet1, omg1, bet2, omg2, tuning = {})
   const onPlane = (bet, omg) => bet[1] === 0 || omg[0] === 0;
   const side = (omg) => (omg[0] < 0 ? -1 : 1);
   const opposite = umb1 && umb2 && bet1[0] === -bet2[0] && omg1[1] === -omg2[1];
+  // The largest Gaussian curvature is a²/(b² c²), so every line shorter than
+  // pi b c / a is the only shortest one (Klingenberg's bound of the injectivity
+  // radius); 3 instead of pi leaves room for round-off.
+  const unique = best.s < (3 * u.c) / u.a;
   // A line leaving the plane bet = 0 has an equally short mirror image.
-  let ambiguous = bet1[0] === 0 && bet2[0] === 0 && Math.abs(alp1[1]) > 1e-9;
+  let ambiguous =
+    !unique &&
+    bet1[0] === 0 &&
+    bet2[0] === 0 &&
+    Math.abs(alp1[1]) > 1e-9 &&
+    differentLines(u, best, { ...best, alpha: 180 - best.alpha }, period);
   // R1: both points on the ellipse bet = 0; leave towards negative bet.
   if (bet1[0] === 0 && bet2[0] === 0 && alp1[1] > 0) {
     alp1 = [alp1[0], -alp1[1]];
@@ -521,22 +665,21 @@ export function solveTriaxialInverse(model, bet1, omg1, bet2, omg2, tuning = {})
   // Every direction from an umbilic reaches the antipodal umbilic with the
   // same length.
   if (opposite) ambiguous = true;
-  // Two converged lines of the same length with different headings are
-  // equally short geodesics.
-  if (!ambiguous && solutions.length > 1) {
-    for (const solution of solutions) {
-      if (solution === best || !(Math.abs(solution.s - best.s) <= 1e-13)) continue;
-      if (headingGap(solution.alpha, best.alpha, period) > AMBIGUOUS_HEADING) {
-        ambiguous = true;
-        break;
-      }
-    }
+  // Two different converged lines of the same length are equally short
+  // geodesics.
+  if (!ambiguous && !unique) {
+    ambiguous = solutions.some(
+      (solution) => Math.abs(solution.s - best.s) <= EQUAL_LENGTH && differentLines(u, solution, best, period),
+    );
   }
+  const s12 = best.s * model.b;
+  const m12 = best.end.m * model.b;
+  if (!(Number.isFinite(s12) && Number.isFinite(m12))) throw overflow();
   return {
-    s12: best.s * model.b,
+    s12,
     alp1,
     alp2,
-    m12: best.end.m * model.b,
+    m12,
     M12: best.end.M,
     M21: best.end.dm,
     ambiguous,
@@ -547,6 +690,20 @@ export function solveTriaxialInverse(model, bet1, omg1, bet2, omg2, tuning = {})
 function headingGap(alpha, other, period) {
   const wrapped = Math.abs(alpha - other) % period;
   return Math.min(wrapped, period - wrapped);
+}
+
+/**
+ * Whether two converged lines are different geodesics rather than two Newton
+ * runs on one. Lines leaving at an angle d arrive about |m12| d apart, and each
+ * run ends within its miss of point 2; near a conjugate point (m12 close to 0)
+ * the heading is therefore loose and an angle alone proves nothing. Lines more
+ * than a degree apart are different even where all of them meet.
+ */
+function differentLines(u, x, y, period) {
+  const gap = headingGap(x.alpha, y.alpha, period);
+  if (!(gap > AMBIGUOUS_HEADING)) return false;
+  const apart = gap * (Math.PI / 180) * Math.max(Math.abs(x.end.m), Math.abs(y.end.m));
+  return gap > 1 || apart > x.miss + y.miss + 1e-13 * u.a;
 }
 
 /** Whether heading alpha wins the tie with heading other (both in degrees). */
@@ -604,7 +761,7 @@ function newton(u, bet1, omg1, P2, alpha0, s0, spacing) {
       // Near an umbilic the reduced length is small and the iteration
       // converges slowly: keep going until the miss itself is well below the
       // distance tolerance, or for three iterations after the last improvement.
-      if (accurate && miss <= 1e-14 * u.a) break;
+      if (accurate && miss <= NEWTON_MISS * u.a) break;
       if (iteration - lastBest >= 3) break;
       const W = cross(unitNormal(u, end.R), end.V);
       const ds = dot(r, end.V);
@@ -616,7 +773,7 @@ function newton(u, bet1, omg1, P2, alpha0, s0, spacing) {
       if (!(s > 0)) return null;
     }
     if (!accurate && !reached) return null;
-    if (accurate) return best.miss < 1e-12 ? best : null;
+    if (accurate) return best.miss < CLOSURE ? best : null;
   }
   return null;
 }

@@ -23,13 +23,14 @@ import java.util.Map;
  * The Java mirror of packages/core-js/test/triaxial-geodesic.test.mjs:
  * Geod3Solve vectors, symmetry and closure, finite differences of m12 and
  * M21, the oblate (a = b) and prolate (b = c) limits against the biaxial
- * solver with near-antipodal pairs, the sphere, coordinate round trips and
- * coded errors.
+ * solver with near-antipodal pairs, the sphere, coordinate round trips, coded
+ * errors, the limits, and lines near a focus or a conjugate point.
  */
 public final class TriaxialGeodesicTest {
     private static final Axes CAYLEY = new Axes(Math.sqrt(2), 1, Math.sqrt(0.5));
     private static final Axes EARTH3 = new Axes(6378172, 6378102, 6356752);
     private static final Axes MILD = new Axes(1.2, 1.1, 1);
+    private static final Axes WGS84 = new Axes(6378137, 6378137, 6356752.314245179);
 
     private TriaxialGeodesicTest() {
     }
@@ -56,6 +57,12 @@ public final class TriaxialGeodesicTest {
         errors();
         longDirectLineIsFast();
         limits();
+        overflowIsRejected();
+        extremeAxes();
+        oppositePoles();
+        shortLinesNotAmbiguous();
+        nearConjugate();
+        umbilicToNearOpposite();
         System.out.println("Java triaxial geodesic tests passed.");
     }
 
@@ -542,5 +549,163 @@ public final class TriaxialGeodesicTest {
         // The Cartesian conversions do not integrate and keep any shape.
         check(Double.isFinite(TriaxialGeodesic.toCartesian(p1, new Axes(1e6, 1, 1)).x()), "Cartesian any shape");
         System.out.println("ok limits");
+    }
+
+    /**
+     * The middle ellipse y = 0 is unstable: m12 grows about 10^13.6 times per
+     * 100 units and passes 1.8e308 near s = 2253, well inside the step limit.
+     */
+    private static void overflowIsRejected() {
+        TriaxialGeodesic.DirectResult longest = TriaxialGeodesic.direct(new Point(0, 0), 0, 2200, CAYLEY);
+        check(longest.reducedLength() == 1.3291750985303744e300, "s = 2200 m12 " + longest.reducedLength());
+        check(longest.geodesicScale12() == -1.87973745111026e300, "s = 2200 M12 " + longest.geodesicScale12());
+        check(longest.geodesicScale21() == 3.2234683414089744e300, "s = 2200 M21 " + longest.geodesicScale21());
+        check(Double.isFinite(TriaxialGeodesic.direct(new Point(0, 0), 0, 2252, CAYLEY).reducedLength()), "s = 2252");
+        long started = System.nanoTime();
+        for (double s : new double[] {2262, 2828}) {
+            expect(() -> TriaxialGeodesic.direct(new Point(0, 0), 0, s, CAYLEY), ErrorCode.INPUT_LIMIT_EXCEEDED);
+            expect(() -> TriaxialGeodesic.direct(new Point(90, 0), 90, s, CAYLEY), ErrorCode.INPUT_LIMIT_EXCEEDED);
+        }
+        double elapsed = (System.nanoTime() - started) / 1e6;
+        check(elapsed < 8000, "four overflowing lines took " + elapsed + " ms");
+        // m12 is still finite in units of b here, but not in the unit of the axes.
+        Axes large = new Axes(Math.sqrt(2) * 1e10, 1e10, Math.sqrt(0.5) * 1e10);
+        expect(() -> TriaxialGeodesic.direct(new Point(0, 0), 0, 2252e10, large), ErrorCode.INPUT_LIMIT_EXCEEDED);
+        System.out.println("ok overflow (" + Math.round(elapsed) + " ms)");
+    }
+
+    /** Very large and very small semiaxes keep their shape; a power of two scales without rounding. */
+    private static void extremeAxes() {
+        Point p = new Point(30, 40);
+        Point q = new Point(-20, 100);
+        Axes unit = new Axes(3, 2, 1);
+        Cartesian position = TriaxialGeodesic.toCartesian(p, unit);
+        double length = TriaxialGeodesic.inverse(p, q, unit).distance();
+        TriaxialGeodesic.DirectResult end = TriaxialGeodesic.direct(p, 50, 2, unit);
+        for (double scale : new double[] {0x1p-700, 0x1p-330, 0x1p330, 0x1p700}) {
+            Axes axes = new Axes(3 * scale, 2 * scale, scale);
+            Cartesian scaled = TriaxialGeodesic.toCartesian(p, axes);
+            check(new Cartesian(scaled.x() / scale, scaled.y() / scale, scaled.z() / scale).equals(position),
+                    "position at " + scale);
+            check(TriaxialGeodesic.inverse(p, q, axes).distance() / scale == length, "inverse at " + scale);
+            TriaxialGeodesic.DirectResult direct = TriaxialGeodesic.direct(p, 50, 2 * scale, axes);
+            check(direct.beta() == end.beta() && direct.omega() == end.omega()
+                    && direct.reducedLength() / scale == end.reducedLength(), "direct at " + scale);
+        }
+        expect(() -> TriaxialGeodesic.inverse(new Point(0, 0), new Point(0, 170), new Axes(1.7e308, 1.7e308, 1.7e308)),
+                ErrorCode.INPUT_LIMIT_EXCEEDED);
+    }
+
+    /**
+     * Every heading (or a whole range of them) gives a shortest line between
+     * opposite poles; the search used to pair hundreds of equal lines.
+     */
+    private static void oppositePoles() {
+        Axes[] shapes = {new Axes(1, 1, 1), new Axes(6371000, 6371000, 6371000), WGS84};
+        Point[][] pairs = {
+            {new Point(30, 40), new Point(-30, -140)},
+            {new Point(30, 40), new Point(-29.999999999943, -140)},
+            {new Point(90, 0), new Point(-90, 0)},
+        };
+        double[] distances = {Math.PI, 6371000 * (Math.PI - Math.toRadians(57e-12)), 20003931.458625447};
+        for (int i = 0; i < shapes.length; i++) {
+            Axes axes = shapes[i];
+            long started = System.nanoTime();
+            TriaxialGeodesic.InverseResult result = TriaxialGeodesic.inverse(pairs[i][0], pairs[i][1], axes);
+            double elapsed = (System.nanoTime() - started) / 1e6;
+            String label = axes + " " + pairs[i][0] + " " + pairs[i][1];
+            check(elapsed < 5000, label + ": " + elapsed + " ms");
+            check(Math.abs(result.distance() - distances[i]) <= 1e-13 * axes.a(), label + ": " + result.distance());
+            check(result.ambiguous(), label + ": ambiguous");
+            TriaxialGeodesic.DirectResult reached = TriaxialGeodesic.direct(
+                    pairs[i][0], result.initialAzimuthDegrees(), result.distance(), axes);
+            check(distance(TriaxialGeodesic.toCartesian(new Point(reached.beta(), reached.omega()), axes),
+                    TriaxialGeodesic.toCartesian(pairs[i][1], axes)) <= 1e-12 * axes.a(), label + ": closure");
+        }
+    }
+
+    /** Lines from 10 um to 100 m have one shortest geodesic, wherever they start. */
+    private static void shortLinesNotAmbiguous() {
+        double earth = 6378137;
+        Axes[] shapes = {EARTH3, CAYLEY, WGS84, new Axes(6371000, 6371000, 6371000)};
+        long state = 2024;
+        for (Axes axes : shapes) {
+            for (int decade = -5; decade < 2; decade++) {
+                for (int i = 0; i < 40; i++) {
+                    double[] random = new double[4];
+                    for (int k = 0; k < 4; k++) {
+                        state = state * 48271 % 2147483647L;
+                        random[k] = state / 2147483647.0;
+                    }
+                    double length = Math.pow(10, decade + random[0]) * axes.b() / earth;
+                    // Every fourth start is on the ellipse beta = 0 and heads
+                    // along it, where a line has a mirror image; every eighth
+                    // is an umbilic or pole.
+                    boolean onEllipse = i % 4 == 1;
+                    double omega = 360 * random[2] - 180;
+                    Point start = onEllipse ? new Point(0, omega)
+                            : i % 8 == 3 ? new Point(90, 0)
+                            : new Point(Math.toDegrees(Math.asin(2 * random[1] - 1)), omega);
+                    TriaxialGeodesic.DirectResult reached = TriaxialGeodesic.direct(
+                            start, onEllipse ? 90 : 360 * random[3], length, axes);
+                    Point end = new Point(onEllipse ? 0 : reached.beta(), reached.omega());
+                    TriaxialGeodesic.InverseResult result = TriaxialGeodesic.inverse(start, end, axes);
+                    String label = axes + " " + start + " " + end + ": " + result.distance();
+                    check(Math.abs(result.distance() - length) <= 1e-13 * axes.a(), label + " for " + length);
+                    check(!result.ambiguous(), label + " ambiguous");
+                }
+            }
+        }
+    }
+
+    /**
+     * The heading of a line that ends close to a conjugate point is known only
+     * to about 1e-14 / m12, so two Newton runs on one line differ by more than
+     * 1e-6 degrees; that is not an ambiguity. Just past the conjugate point
+     * there are two shortest lines.
+     */
+    private static void nearConjugate() {
+        for (double metres : new double[] {1e-3, 0.1, 10}) {
+            Point end = new Point(-90 + Math.toDegrees(metres / 6378137), 17);
+            check(!TriaxialGeodesic.inverse(new Point(90, 0), end, WGS84).ambiguous(),
+                    metres + " m from the opposite pole: ambiguous");
+        }
+        // The conjugate point of the heading 90 line from (32, 50), an end of
+        // the cut locus beta = -32.
+        double omega = 179.465464930184;
+        for (double offset : new double[] {1e-8, 1e-7, 1e-5, 1e-3}) {
+            for (int sign : new int[] {-1, 1}) {
+                Point end = new Point(-32, omega + sign * Math.toDegrees(offset));
+                check(TriaxialGeodesic.inverse(new Point(32, 50), end, CAYLEY).ambiguous() == (sign > 0),
+                        sign * offset + " rad past the conjugate point: ambiguous");
+            }
+        }
+    }
+
+    /**
+     * Every line from an umbilic is the shortest one until it meets the
+     * opposite umbilic, so the inverse has to return the length of the direct
+     * line. Points closer to it than the seed tracer's error used to give
+     * NO_CONVERGENCE or a line longer by up to 9e-5 b.
+     */
+    private static void umbilicToNearOpposite() {
+        Point start = new Point(90, 0);
+        for (Axes axes : List.of(CAYLEY, EARTH3, new Axes(3, 2, 1))) {
+            double whole = TriaxialGeodesic.inverse(start, new Point(-90, 180), axes).distance();
+            for (double gap : new double[] {1e-8, 1e-6, 1e-4}) {
+                for (double heading : new double[] {0, 63, 118}) {
+                    double length = whole - gap * axes.b();
+                    TriaxialGeodesic.DirectResult direct = TriaxialGeodesic.direct(start, heading, length, axes);
+                    Point end = new Point(direct.beta(), direct.omega());
+                    for (TriaxialGeodesic.InverseResult result : List.of(
+                            TriaxialGeodesic.inverse(start, end, axes), TriaxialGeodesic.inverse(end, start, axes))) {
+                        String label = axes + " heading " + heading + ", " + gap + " b before the opposite umbilic";
+                        check(Math.abs(result.distance() - length) <= 2e-13 * axes.b(),
+                                label + ": " + result.distance() + " for " + length);
+                        check(!result.ambiguous(), label + ": ambiguous");
+                    }
+                }
+            }
+        }
     }
 }
