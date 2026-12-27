@@ -70,16 +70,20 @@ import {
   sinSeries,
 } from "./geodesic-series.js";
 
-const TOL1 = 200 * TOL0;
+// These tolerances and iteration limits are GeographicLib 2.8's. With the
+// earlier ones (2.7 and before) points a few tens of nanometres off the
+// equator, with a longitude difference near the cut locus (1 - f) 180°, could
+// stop at a wrong azimuth: up to 0.2 mm off on WGS 84, more for a larger f.
+const TOL1 = 100 * TOL0;
 const TOL2 = Math.sqrt(TOL0);
-const TOLB = TOL0;
-const XTHRESH = 1000 * TOL2;
+const TOLB = TOL0 / 32768;
+const XTHRESH = 10 * TOL0;
 // Newton's method is used for the first MAXIT1 iterations, bisection after
 // that; MAXIT2 is the hard limit (GeographicLib: maxit1_, maxit2_ with 53
-// digits). The GeodTest set needs at most 16 updates / 17 longitude
+// digits). The GeodTest set needs at most 9 updates / 10 longitude
 // evaluations (measured over 500,000 rows).
-const MAXIT1 = 20;
-const MAXIT2 = MAXIT1 + 53 + 10;
+const MAXIT1 = 50;
+const MAXIT2 = MAXIT1 + 53 + 15;
 // Resolution of the `ambiguous` longitude comparison, in degrees. The cut
 // locus and its mirror are numerically identical to well below this.
 const AMBIGUITY_RESOLUTION_DEGREES = 1e-9;

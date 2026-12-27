@@ -1,5 +1,6 @@
 package io.github.omcoskun.converttools;
 
+import io.github.omcoskun.converttools.coordinates.projection.UtmUps;
 import io.github.omcoskun.converttools.geodesy.DirectResult;
 import io.github.omcoskun.converttools.geodesy.Ellipsoid;
 import io.github.omcoskun.converttools.geodesy.GeoPoint;
@@ -7,6 +8,9 @@ import io.github.omcoskun.converttools.geodesy.Geodesic;
 import io.github.omcoskun.converttools.geodesy.GeodesicPath;
 import io.github.omcoskun.converttools.geodesy.GeodesicResult;
 import io.github.omcoskun.converttools.geodesy.PolylineMeasurement;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
@@ -16,7 +20,10 @@ import java.util.Random;
  * the Java mirror of packages/core-js/test/geodesic-lengths-area.test.mjs:
  * sphere closed forms, reciprocity, inverse/direct closure, exact antipodes,
  * coincident points and zero distance, path and polyline carry-through, and a
- * finite-difference check of m12.
+ * finite-difference check of m12. Also the Java mirror of the regression tests
+ * in geodesic-engine.test.mjs and geodesic-arguments.test.mjs: nearly
+ * antipodal convergence, lines along a meridian, polyline summation and
+ * argument checks.
  */
 public final class GeodesicLengthsTest {
     private static final Ellipsoid SPHERE = new Ellipsoid("SPHERE", 6371000, 0, 6371000);
@@ -35,6 +42,11 @@ public final class GeodesicLengthsTest {
         pathAndPolyline();
         reducedLengthFiniteDifference();
         uncertainties();
+        nearlyAntipodal();
+        meridianLines();
+        polylineSummation();
+        ellipsoidSemiMinorAxis();
+        shortPolylines();
         System.out.println("Java geodesic length and area tests passed.");
     }
 
@@ -280,6 +292,136 @@ public final class GeodesicLengthsTest {
             require(segment.bearingUncertaintyDegrees() != null
                     && segment.areaUncertaintySquareMetres() != null, "route segments report uncertainties");
         }
+    }
+
+    /**
+     * The first three are GeographicLib 2.8's own regression values. Earlier
+     * GeographicLib versions (2.7 too) and PROJ return a distance up to 0.2 mm
+     * off here, so they cannot serve as the reference. The rest is closure,
+     * which needs none: the direct problem must come back to point 2.
+     */
+    private static void nearlyAntipodal() {
+        double[][] cases = {
+            {0, 1e-17, 179.3964850945431, 19970325.37082763},
+            {0, 1e-17, 179.396486, 19970325.47162263},
+            {-1.4086491515956046e-17, 6.983489261325427e-18, 179.3964852933778, 19970325.392961808}
+        };
+        for (double[] row : cases) {
+            double distance = Geodesic.inverse(new GeoPoint(row[0], 0), new GeoPoint(row[1], row[2]))
+                    .distanceMetres();
+            require(Math.abs(distance - row[3]) <= 1e-8,
+                    "nearly antipodal " + row[0] + " " + row[1] + " " + row[2] + ": " + distance);
+        }
+        Random random = new Random(20261227L);
+        double worst = 0;
+        for (int i = 0; i < 5000; i++) {
+            double offset = Math.pow(10, -19 + 5 * random.nextDouble());
+            GeoPoint start = new GeoPoint(-offset, 0);
+            GeoPoint end = new GeoPoint(offset * (2 * random.nextDouble() - 1),
+                    179.3964 + 0.0002 * random.nextDouble());
+            GeodesicResult inverse = Geodesic.inverse(start, end);
+            GeoPoint reached = Geodesic.direct(start, inverse.initialBearingDegrees(), inverse.distanceMetres())
+                    .destination();
+            double metresPerDegree = Math.toRadians(6378137);
+            double error = Math.hypot((reached.latitude() - end.latitude()) * metresPerDegree,
+                    (reached.longitude() - end.longitude()) * metresPerDegree);
+            worst = Math.max(worst, error);
+            require(error <= 1e-6, "nearly antipodal closure " + start + " " + end + ": " + error);
+        }
+        System.out.println(String.format(Locale.ROOT, "  nearly antipodal closure: max %.3e m", worst));
+    }
+
+    /**
+     * Lines due north and south stay exactly on the start meridian. A drift of
+     * one unit in the last place is only a few nanometres, but on a zone
+     * boundary it changes the UTM zone and the MGRS square, and at Greenwich
+     * the hemisphere letter.
+     */
+    private static void meridianLines() {
+        for (double longitude : new double[]{0, 3, 6, -6, 12, 180, -180}) {
+            GeoPoint start = new GeoPoint(28.72, longitude);
+            int zone = UtmUps.forward(start.latitude(), longitude).zone();
+            for (double azimuth : new double[]{0, 180}) {
+                for (int i = 0; i < 1500; i++) {
+                    double distance = i == 0 ? 297784 : 1 + 4409.77 * i;
+                    GeoPoint end = Geodesic.direct(start, azimuth, distance).destination();
+                    String where = longitude + " " + azimuth + " " + distance + ": " + end;
+                    require(end.longitude() == longitude, "off the start meridian: " + where);
+                    // Zones 31 and 32 are irregular from 56 degrees north.
+                    require(Math.abs(end.latitude()) >= 56
+                            || UtmUps.forward(end.latitude(), end.longitude()).zone() == zone,
+                            "another UTM zone: " + where);
+                }
+            }
+        }
+        // Past a pole the line runs along the opposite meridian.
+        require(Geodesic.direct(new GeoPoint(60, 30), 0, 7_000_000).destination().longitude() == -150,
+                "over the north pole");
+        require(Geodesic.direct(new GeoPoint(-60, -6), 180, 7_000_000).destination().longitude() == 174,
+                "over the south pole");
+        for (GeoPoint point : Geodesic.samplePath(new GeoPoint(40, 6), new GeoPoint(50, 6)).points()) {
+            require(point.longitude() == 6, "path point off the meridian: " + point);
+        }
+    }
+
+    /**
+     * One long segment and many short ones: every plain addition rounds the
+     * short length (0.19 mm) to the last place of the long sum.
+     */
+    private static void polylineSummation() {
+        List<GeoPoint> points = new ArrayList<>();
+        points.add(new GeoPoint(0, 179));
+        for (int i = 0; i <= 400; i++) {
+            points.add(new GeoPoint(0, i * 1.7e-9));
+        }
+        PolylineMeasurement polyline = Geodesic.measurePolyline(points);
+        double plain = 0;
+        BigDecimal exact = BigDecimal.ZERO;
+        for (GeodesicResult segment : polyline.segments()) {
+            plain += segment.distanceMetres();
+            exact = exact.add(new BigDecimal(segment.distanceMetres()));
+        }
+        require(polyline.distanceMetres() == exact.doubleValue(),
+                "polyline sum " + polyline.distanceMetres() + " instead of " + exact.doubleValue());
+        require(Math.abs(plain - exact.doubleValue()) > 1e-7, "the case must separate the plain sum");
+    }
+
+    /** b is a check on a and f: it may be rounded, not contradict them. */
+    private static void ellipsoidSemiMinorAxis() {
+        double a = 6378388;
+        double f = 1.0 / 297;
+        double b = a * (1 - f);
+        for (double rounded : new double[]{b, 6356911.946, 6356912, b + 0.9, b - 0.9}) {
+            require(new Ellipsoid("INTERNATIONAL", a, f, rounded).semiMinorAxisMetres() == rounded,
+                    "a rounded b is accepted");
+        }
+        for (double wrong : new double[]{1000, a, b + 1.1, b - 1.1}) {
+            requireInvalidArgument(() -> new Ellipsoid("INTERNATIONAL", a, f, wrong), "b = " + wrong);
+        }
+    }
+
+    private static void shortPolylines() {
+        for (List<GeoPoint> points : List.of(List.<GeoPoint>of(), List.of(new GeoPoint(41, 29)))) {
+            PolylineMeasurement polyline = Geodesic.measurePolyline(points, SPHERE);
+            require(polyline.distanceMetres() == 0 && polyline.segmentCount() == 0
+                    && polyline.ellipsoid().equals("SPHERE"), "a polyline without a segment has length 0");
+        }
+        try {
+            Geodesic.measurePolyline(Collections.singletonList(null));
+        } catch (NullPointerException expected) {
+            return; // as with two points or more
+        }
+        throw new AssertionError("a null point must be refused");
+    }
+
+    private static void requireInvalidArgument(Runnable call, String message) {
+        try {
+            call.run();
+        } catch (ConvertToolsException exception) {
+            require(exception.code() == ErrorCode.INVALID_ARGUMENT, message + ": " + exception.code());
+            return;
+        }
+        throw new AssertionError(message + " must be refused");
     }
 
     private static void require(boolean condition, String message) {

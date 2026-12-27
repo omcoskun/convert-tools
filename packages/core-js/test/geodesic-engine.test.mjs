@@ -131,6 +131,62 @@ test("near-antipodal pairs use the shortest Karney route", () => {
   );
 });
 
+// The first three are GeographicLib 2.8's own regression values. Earlier
+// GeographicLib versions (2.7 too) and PROJ return a distance up to 0.2 mm
+// off here, so they cannot serve as the reference.
+test("nearly antipodal pairs a hair off the equator converge", () => {
+  for (const [latitude1, latitude2, longitude2, expected] of [
+    [0, 1e-17, 179.3964850945431, 19970325.37082763],
+    [0, 1e-17, 179.396486, 19970325.47162263],
+    [
+      -1.4086491515956046e-17,
+      6.983489261325427e-18,
+      179.3964852933778,
+      19970325.392961808,
+    ],
+  ]) {
+    const { distanceMetres } = inverseGeodesic(
+      { latitude: latitude1, longitude: 0 },
+      { latitude: latitude2, longitude: longitude2 },
+    );
+    assert.ok(
+      Math.abs(distanceMetres - expected) <= 1e-8,
+      `${latitude1} ${latitude2} ${longitude2}: ${distanceMetres} m`,
+    );
+  }
+
+  // Closure needs no reference: the direct problem must come back to point 2.
+  let seed = 12345;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+  for (let index = 0; index < 5000; index += 1) {
+    const offset = 10 ** (-19 + 5 * random());
+    const start = { latitude: -offset, longitude: 0 };
+    const end = {
+      latitude: offset * (2 * random() - 1),
+      longitude: 179.3964 + 0.0002 * random(),
+    };
+    const inverse = inverseGeodesic(start, end);
+    const destination = directGeodesic(
+      start,
+      inverse.initialBearingDegrees,
+      inverse.distanceMetres,
+    );
+    const error = groundErrorMetres(
+      destination.latitude,
+      destination.longitude,
+      end.latitude,
+      end.longitude,
+    );
+    assert.ok(
+      error <= 1e-6,
+      `${start.latitude} ${end.latitude} ${end.longitude}: ${error} m`,
+    );
+  }
+});
+
 test("exact antipodes take the route over the north pole", () => {
   for (const [start, end] of [
     [
@@ -368,6 +424,35 @@ test("direct geodesic uses the geodesic line solver", () => {
   assert.equal(zero.iterations, 0);
 });
 
+// A drift of one unit in the last place off the start meridian is only a few
+// nanometres, but on a zone boundary it changes the UTM zone and the MGRS
+// square, and at Greenwich the hemisphere letter. 28.72 + 297784 m is a case
+// that drifted in the Java core; both cores have this test.
+test("lines due north and south stay exactly on the start meridian", () => {
+  for (const longitude of [0, 3, 6, -6, 12, 180, -180]) {
+    for (const azimuth of [0, 180]) {
+      for (let index = 0; index < 1500; index += 1) {
+        const distance = index === 0 ? 297784 : 1 + 4409.77 * index;
+        const start = { latitude: 28.72, longitude };
+        const end = directGeodesic(start, azimuth, distance);
+        assert.equal(
+          end.longitude,
+          longitude,
+          `${longitude} ${azimuth} ${distance}: ${end.longitude}`,
+        );
+      }
+    }
+  }
+  // Past a pole the line runs along the opposite meridian.
+  for (const [latitude, longitude, azimuth, expected] of [
+    [60, 30, 0, -150],
+    [-60, -6, 180, 174],
+  ]) {
+    const end = directGeodesic({ latitude, longitude }, azimuth, 7_000_000);
+    assert.equal(end.longitude, expected);
+  }
+});
+
 test("deprecated iteration options are validated but ignored", () => {
   const start = { latitude: 0, longitude: 0 };
   const end = { latitude: 0.5, longitude: 179.7 };
@@ -538,6 +623,27 @@ test("polyline length uses ellipsoidal segments and compensated summation", () =
   );
   assert.equal(result.segments.length, 2);
   assert.equal(result.segments[0].solver, "karney-inverse");
+});
+
+test("polyline summation keeps what plain addition loses", () => {
+  // One long segment and many short ones: every plain addition rounds the
+  // short length (0.19 mm) to the last place of the long sum.
+  const points = [{ latitude: 0, longitude: 179 }];
+  for (let index = 0; index <= 400; index += 1) {
+    points.push({ latitude: 0, longitude: index * 1.7e-9 });
+  }
+  const { distanceMetres, segments } = measureGeodesicPolyline(points);
+  const lengths = segments.map((segment) => segment.distanceMetres);
+  const plain = lengths.reduce((sum, length) => sum + length, 0);
+  // The exact sum in units of 2^-80 m; Number() rounds it once, to nearest.
+  const scaled = lengths.map((length) => length * 2 ** 80);
+  assert.ok(scaled.every((value) => Number.isInteger(value)));
+  const exact =
+    Number(scaled.reduce((sum, value) => sum + BigInt(value), BigInt(0))) /
+    2 ** 80;
+
+  assert.equal(distanceMetres, exact);
+  assert.ok(Math.abs(plain - exact) > 1e-7, `plain sum: ${plain - exact} m`);
 });
 
 test("geodesic path sampling follows the measured route at equal distances", () => {
