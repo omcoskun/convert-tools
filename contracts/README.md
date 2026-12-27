@@ -49,7 +49,7 @@ kütüphanesi), Python 3.15.2, Apple clang 21.
 | `utm-ups-inverse.csv` | 2966 | `GeoConvert -g -p 9`, girdi `ZONh DOĞU KUZEY` | 1e-8 m (yer mesafesi) |
 | `mgrs-forward.csv` | 15378 | `GeoConvert -m -p (HASSASİYET-5)` | birebir metin |
 | `mgrs-from-grid.csv` | 3600 | `GeoConvert -m -p (HASSASİYET-5)`, girdi `ZONh DOĞU KUZEY`; tam metre, hücrenin tam katı (10 m–100 km) ve milimetrelik ızgara değerleri | birebir metin |
-| `mgrs-cell.csv` | 1853 | `GeoConvert -m -p (HASSASİYET-5)` ve `-u -p 3`, MGRS girdisi: her kare altı hassasiyette yeniden yazılır; zon ve bant sınırları, Norveç, Svalbard, ekvator ve kutuplar dahil | birebir metin |
+| `mgrs-cell.csv` | 1853 | `GeoConvert -m -p (HASSASİYET-5)` ve `-u -p 3`, MGRS girdisi: her kare altı hassasiyette yeniden yazılır; zon ve bant sınırları, Norveç, Svalbard, ekvator ve kutuplar dahil | birebir metin; merkezi 80°G–84°K dışındaki iki satırda `utmUps` UPS'tir |
 | `mgrs-reverse.csv` | 5428 | `GeoConvert -u -p 9` ve `-g -p 9`, MGRS girdisi (hücre merkezi); `valid=0` GeoConvert'in reddettiği kodlar | 1e-8 m; geçersizde hata zorunlu |
 | `mgrs-squares.csv` | 24 | `GeoConvert -u -p 0`; harf düzeninin izin verdiği 192 772 adet 100 km karenin tümü, bant başına bir satır | birebir: kabul sayısı ve kabul listesinin SHA-256 özeti |
 | `coordinate-projections.csv` | 1358 | EPSG:3857 `web_mercator.py`; EPSG:326xx/327xx `GeoConvert -z ZONh`; EPSG:5041/5042 GeographicLib `PolarStereographic::UPS()` | 1e-8 m; gidiş-dönüş aynı |
@@ -117,7 +117,7 @@ hesaplar.
 | Dosya | Satır | İçerik |
 |---|---|---|
 | `angle-cases.csv` | 188 | Açı metni, eksen, beklenen derece veya hata kodu. Son sütun GeoConvert 2.7'nin sonucudur: `same`, `refused`, `n/a` (metin GeoConvert'e tek parça verilemez) ya da farklı okuduğu değer |
-| `input-cases.csv` | 27 | Kabul edilen UTM, bant harfli UTM, derece, MGRS, CRS ve uzunluk metinleri; beklenen değerler GeoConvert'ten veya tanımdan |
+| `input-cases.csv` | 28 | Kabul edilen UTM, bant harfli UTM, derece, MGRS, CRS ve uzunluk metinleri; beklenen değerler GeoConvert'ten veya tanımdan |
 | `error-cases.csv` | 133 | Reddedilen girdiler ve hata kodları |
 
 Hücrelerde virgül, denetim karakteri ve olağan dışı boşluk `\uXXXX` olarak
@@ -173,6 +173,8 @@ bir satır, sonuç doğru olsa bile testi düşürür.
 - **Üç eksenli geodezik: `1e-10 · b`.** Geod3Solve yakın umbilik noktalarda
   kendi hesabında 1e-11 · b düzeyinde hata yapar (docs/TRIAXIAL_VALIDATION.md);
   tolerans bunu kapsar, diğer satırlarda farklar 5e-14 · b altındadır.
+  `triaxial-shortest` 1e-13 · b, `triaxial-umbilic-far` ve
+  `triaxial-direct-accuracy` 5e-14 · b ile sınanır.
   Geod3Solve m12, M12, M21 yazmaz; bunlar testlerde sonlu farklarla, oblate
   sınırda iki eksenli çözücüyle ve kürede kapalı formlarla denetlenir. Tam
   antipodlar dosyada yoktur: Geod3Solve `-i` orada geçersiz hat verebilir.
@@ -238,13 +240,15 @@ bir satır, sonuç doğru olsa bile testi düşürür.
 `manifest.json` içindeki `skipped` alanı her atlanan satır sınıfını sayısıyla
 listeler.
 
-- **Zorlanmış UTM zonu.** Kütüphane de GeographicLib gibi yalnız doğu ve kuzey
-  değerinin aralığına bakar; 6° kuralı yoktur. Vektörler ±6° ile sınırlıdır.
+- **Zorlanmış UTM zonu.** Kütüphane de GeographicLib gibi 6° kuralı uygulamaz,
+  doğu ve kuzey değerinin aralığına bakar; ayrıca 80°G–84°K sınırını uygular
+  (sonraki madde). Vektörler ±6° ile sınırlıdır.
   GeoConvert'in 1000 km dışında kaldığı için reddettiği zorlanmış zon satırları
   (78) atlanır.
-- **UTM'nin kutup sınırı.** `fromUtmUps` 80°G–84°K dışındaki UTM değerini
-  reddeder, merkezi bu sınırın dışına düşen iri MGRS karesinin `utmUps` metnini
-  UPS olarak yazar (`48XWU`). GeoConvert ikisinde de UTM zonunu sürdürür.
+- **UTM'nin kutup sınırı.** İleri ve ters dönüşüm 80°G–84°K dışındaki UTM
+  değerini reddeder (terste 1 mm pay: metin milimetreye yuvarlanır). Merkezi bu
+  sınırın dışına düşen iri MGRS karesinin `utmUps` metnini UPS olarak yazar
+  (`48XWU`). GeoConvert ikisinde de UTM zonunu sürdürür.
 - **Geodezik ters problem.** Toleranslar GeographicLib 2.8'dendir. Ekvatora
   nanometreler uzaklıktaki neredeyse karşılıklı noktalarda sonuç 2.7'den 0,2 mm
   kadar ayrılır; doğrudan problem yeni değeri doğrular (kapanış 13 nm).

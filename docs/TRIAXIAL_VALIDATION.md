@@ -105,16 +105,23 @@ sağlamlık, çift hassasiyete yakın doğruluk, kod boyu.
   kalan çözümlerin en kısası döndürülür (eş uzunlukta çözümler arasındaki
   seçim için "Eş uzunlukta jeodezikler ve umbilik yön kuralları" bölümüne
   bakın).
-- **Cut locus'un ucu.** 90° azimutlu hattın eşlenik noktasının hemen ötesinde
-  üç hat birbirine çok yakın çıkar: iki eş uzunlukta dış hat ve biraz daha uzun
-  orta hat. Yelpaze bunları kaçırabildiği için iki denetim vardır (umbilik
-  uçlarda uygulanmaz). (a) En kısa çözümün `m12`'si −1e-10 b'den küçükse hat
-  eşlenik noktasını geçmiştir ve en kısa olamaz; iki yanında 0,001°'den 8°'ye
-  ikişer kat büyüyen adımlarla dış hatlar aranır (`addOuterLines`). (b) β₂ = −β₁
-  ise ve hat bir kutba doğru çıkıp ötekine doğru varıyorsa, 180° − α₁ ile çıkan
-  eş uzunlukta bir ikizi vardır; o da eklenir (`addMirrorLine`). Önceden bu
-  bölgede mesafe 1,7e-10 b'ye, azimut 0,64°'ye kadar yanlış olabiliyor,
-  `ambiguous` da uçtan 3e-5 b öteye kadar `false` kalabiliyordu.
+- **Cut locus'un ucu.** 90° azimutlu hattın eşlenik noktasının çevresindeki
+  noktalara birkaç derece içinde çıkan üç hat varabilir: en kısası dışta olan iki
+  dış hat ve eşlenik noktasını geçmiş orta hat. Noktadan sapmaları izleyicinin
+  hatasının altında kaldığı için yelpaze bunları kaçırabilir; Newton da sapmanın
+  dönüm noktasında, hat olmayan yerde takılabilir. En kısa çözümün (ya da takılan
+  bir Newton koşusunun) `m12`'si 1e-3 b'den küçükse iki yanında 0,001°'den 33°'ye
+  ikişer kat büyüyen aralıklarla hatlar doğruluklu integratörle izlenir ve P2'nin
+  taraf değiştirdiği her aralık çözülür (`addNearbyLines`; umbilik uçlarda
+  uygulanmaz). Eşlenik noktasını geçmiş hat en kısa olamaz: yanında en az onun
+  kadar kısa bir hat yoksa ve `m12` −1e-8 b'den küçükse sonuç `NO_CONVERGENCE`
+  olur. Önceden bu bölgede (β₂, −β₁'den yaklaşık 1e-10° – 3e-5° farklı) mesafe
+  5,1 b'ye kadar uzun çıkabiliyor ya da sonuç bulunamıyordu; β₂ = −β₁ iken hata
+  3,5e-9 b'ye kadardı ve `ambiguous` uçtan 3e-5 b öteye kadar `false`
+  kalabiliyordu. 27 Aralık 2026'da on üç biçimde, çoğu bu bölgeden 7700 çiftte
+  yeni kod hiçbir zaman eskisinden 2e-13 b'den fazla uzun hat döndürmedi, 64
+  çiftte daha kısasını, 32 çiftte olmayan sonucu buldu; dönel biçimlerde
+  GeodSolve `-E` ile fark en çok 5e-14 b'dir.
 - **Bilinen sınır.** Yelpaze ayrıklığı nedeniyle çok yakın iki çözüm
   (eşlenik noktaya yakın durumlar) birleşebilir; inceltme yelpazesi ve işaret
   değişimi başlangıçları bunun içindir. `find-triaxial-misses.mjs` 20.000
@@ -320,9 +327,9 @@ mesafe, azimut ve öbür alanlar bit düzeyinde aynıdır. WGS84 biçimli elipso
 karşı kutbun 1 mm, 10 cm ve 10 m yakınındaki noktalarda da `false`'dur.
 
 Sınır: bir odağa ya da cut locus'un ucuna yaklaşık 1e-10 b'den yakın noktalarda
-hatlar yuvarlamadan ayırt edilemez. Beş biçimde 101 uç nokta iki yönde ölçüldü:
-ucun 1e-9 – 1e-4 radyan ötesindeki çiftlerin hepsi `true`, 1e-10 – 1e-3 radyan
-berisindekilerin hepsi `false`; 1e-10 radyan ötesindekilerin bir bölümü `false`. Odağın 1e-12 b yakınında her azimut çözüm
+hatlar yuvarlamadan ayırt edilemez. Ucun yaklaşık 5e-9 radyandan yakınında
+(`m12` 1e-7 b'den küçük, iki hattın azimutu 0,1°'den az farklı) alan noktaların
+sırasına göre değişebilir; mesafe değişmez. Odağın 1e-12 b yakınında her azimut çözüm
 sayıldığından alan `true`, cut locus ucunun hemen ötesinde (azimutları 1°'den az
 ayrılan iki eş hat) `false` olabilir.
 

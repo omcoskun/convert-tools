@@ -66,11 +66,17 @@ const EQUAL_LENGTH = 1e-13;
 // lines are equally short: isolated geodesics come in twos and fours.
 const MANY_EQUAL = 16;
 // A reduced length below minus this (unit b) is not round-off: the line has
-// passed its conjugate point.
+// passed its conjugate point. Down to the second value the shorter lines beside
+// it cannot be told from it, and are shorter by less than round-off.
 const CONJUGATE = 1e-10;
-// Where addOuterLines looks for the two shorter lines, in degrees.
-const NEAREST_OUTER = 1e-3;
-const FARTHEST_OUTER = 8;
+const UNRESOLVED = 1e-8;
+// Below this reduced length (unit b) other lines through point 2 can leave close
+// by; addNearbyLines looks for them between these offsets in degrees, around at
+// most so many lines.
+const NEARLY_CONJUGATE = 1e-3;
+const NEAREST_LINE = 1e-3;
+const FARTHEST_LINE = 33;
+const MOST_CENTRES = 4;
 
 /** The ellipsoid scaled to b = 1, with the shape constants of `model`. */
 function unitModel(model) {
@@ -403,6 +409,42 @@ function focalRays(coarseRows) {
 }
 
 /**
+ * The line at heading alpha, followed with the accurate integrator to its
+ * closest approach to point 2 near s = guess; `side` as in traceRaySeed.
+ */
+function approach(u, bet1, omg1, P2, alpha, guess, tolerance) {
+  const start = initialState(u, bet1, omg1, angle(alpha));
+  let s = guess;
+  for (let pass = 0; ; pass += 1) {
+    const end = finish(u, integrate(u, start, s));
+    const r = [P2[0] - end.R[0], P2[1] - end.R[1], P2[2] - end.R[2]];
+    const ds = dot(r, end.V);
+    if (pass === 3 || Math.abs(ds) <= tolerance) {
+      return { alpha, s, end, miss: Math.sqrt(dot(r, r)), side: dot(r, cross(unitNormal(u, end.R), end.V)) };
+    }
+    s += ds;
+  }
+}
+
+/**
+ * The line through point 2 between two that pass it on opposite sides: the
+ * secant, with a bisection every third time.
+ */
+function lineBetween(u, lineAt, left, right) {
+  let [a, b] = [left, right];
+  let best = Math.abs(a.side) < Math.abs(b.side) ? a : b;
+  for (let i = 0; i < 80 && Math.abs(best.side) > NEWTON_MISS * u.a; i += 1) {
+    const t = i % 3 === 2 ? 0.5 : a.side / (a.side - b.side);
+    const middle = lineAt(a.alpha + t * (b.alpha - a.alpha), a.s + t * (b.s - a.s), 1e-7);
+    if (!(middle.alpha > a.alpha && middle.alpha < b.alpha)) break;
+    if (Math.abs(middle.side) < Math.abs(best.side)) best = middle;
+    if (a.side * middle.side > 0) a = middle;
+    else b = middle;
+  }
+  return best;
+}
+
+/**
  * The lines through point 2 near a focus that `known` (converged lines) lacks.
  * There the seed tracer's error is larger than the offsets it should tell
  * apart: the fan starts Newton on almost every ray, or not near the shortest
@@ -412,20 +454,7 @@ function focalRays(coarseRows) {
  * CLOSURE, every heading is a solution.
  */
 function focalLines(u, bet1, omg1, P2, rays, period, known) {
-  // The line at heading alpha, followed to its closest approach near s.
-  const lineAt = (alpha, guess, tolerance) => {
-    const start = initialState(u, bet1, omg1, angle(alpha));
-    let s = guess;
-    for (let pass = 0; ; pass += 1) {
-      const end = finish(u, integrate(u, start, s));
-      const r = [P2[0] - end.R[0], P2[1] - end.R[1], P2[2] - end.R[2]];
-      const ds = dot(r, end.V);
-      if (pass === 3 || Math.abs(ds) <= tolerance) {
-        return { alpha, s, end, miss: Math.sqrt(dot(r, r)), side: dot(r, cross(unitNormal(u, end.R), end.V)) };
-      }
-      s += ds;
-    }
-  };
+  const lineAt = (alpha, guess, tolerance) => approach(u, bet1, omg1, P2, alpha, guess, tolerance);
   const exact = 1e-15 * u.a;
   const lines = [];
   let drift = 0; // of the seed tracer along the line, nearly the same on all rays
@@ -444,20 +473,7 @@ function focalLines(u, bet1, omg1, P2, rays, period, known) {
     const line = lineAt(approach.alpha, approach.s, exact);
     if (line.miss < CLOSURE && known.every((other) => differentLines(u, other, line, period))) found.push(line);
   };
-  const solve = (left, right) => {
-    let [a, b] = [left, right];
-    let best = Math.abs(a.side) < Math.abs(b.side) ? a : b;
-    for (let i = 0; i < 80 && Math.abs(best.side) > NEWTON_MISS * u.a; i += 1) {
-      // The secant, with a bisection every third time.
-      const t = i % 3 === 2 ? 0.5 : a.side / (a.side - b.side);
-      const middle = lineAt(a.alpha + t * (b.alpha - a.alpha), a.s + t * (b.s - a.s), 1e-7);
-      if (!(middle.alpha > a.alpha && middle.alpha < b.alpha)) break;
-      if (Math.abs(middle.side) < Math.abs(best.side)) best = middle;
-      if (a.side * middle.side > 0) a = middle;
-      else b = middle;
-    }
-    add(best);
-  };
+  const solve = (left, right) => add(lineBetween(u, lineAt, left, right));
   // Halves an interval `levels` times, and further while the lines at its ends
   // arrive in directions more than 30 degrees apart: from an umbilic a small
   // range of headings can cover most directions at the opposite one.
@@ -582,14 +598,11 @@ export function solveTriaxialInverse(model, bet1, omg1, bet2, omg2, tuning = {})
   const period = umb1 ? 180 : 360;
   const focal = focalRays(coarseRows);
   const crowded = focal !== null && starts.length > MANY_STARTS;
-  const solutions = crowded ? focalLines(u, bet1, omg1, P2, focal, period, []) : [];
+  let solutions = crowded ? focalLines(u, bet1, omg1, P2, focal, period, []) : [];
+  const stalled = [];
   for (const start of crowded ? [] : starts) {
-    const solution = newton(u, bet1, omg1, P2, start.alpha, start.s, start.step);
+    const solution = newton(u, bet1, omg1, P2, start.alpha, start.s, start.step, stalled);
     if (solution !== null) solutions.push(solution);
-  }
-  if (!umb1 && !umb2) {
-    addOuterLines(u, bet1, omg1, P2, period, solutions);
-    addMirrorLine(u, bet1, omg1, bet2, omg2, P2, solutions);
   }
   // Near a conjugate point three lines through P2 can leave within a fraction
   // of a degree of each other: two equally short ones on either side of a
@@ -622,7 +635,15 @@ export function solveTriaxialInverse(model, bet1, omg1, bet2, omg2, tuning = {})
     }
   }
   if (focal !== null && !crowded) solutions.push(...focalLines(u, bet1, omg1, P2, focal, period, solutions));
+  if (!umb1 && !umb2) addNearbyLines(u, bet1, omg1, P2, period, solutions, stalled);
   if (solutions.length === 0) return null;
+  // A line past its conjugate point is never the shortest. Without a line at
+  // least as short beside it the shortest one was missed: better no answer than
+  // that one.
+  const least = shortestOf(solutions);
+  const proper = solutions.filter((solution) => solution.end.m >= -CONJUGATE);
+  if (proper.length > 0 && shortestOf(proper).s <= least.s + EQUAL_LENGTH) solutions = proper;
+  else if (least.end.m < -UNRESOLVED) return null;
   // The shortest line; between lines whose lengths agree within 1e-13 and
   // whose headings differ (equally short geodesics, reported as ambiguous
   // below) the one with the larger cos(alp1), then the larger sin(alp1), so
@@ -701,43 +722,44 @@ function shortestOf(solutions) {
 }
 
 /**
- * Adds the lines on both sides of a shortest line that has passed its conjugate
- * point (negative reduced length). Such a line is never the shortest: it is the
- * middle one of three that leave close together, and the fans can miss both
- * outer ones. Newton starts further and further out, because from beyond an
- * outer line it moves inwards to it and from nearer it returns to the middle.
+ * Adds the lines that leave close to a shortest line whose reduced length is
+ * small or negative. Near the ends of the cut locus of point 1 up to three lines
+ * through point 2 leave within a few degrees: the two outer ones, one of which
+ * is the shortest, and a middle one past its conjugate point, which never is.
+ * Their offsets from point 2 are far below the error of the seed tracer, so the
+ * fans can miss any of them, and Newton can stall beside the turning point of
+ * the offset where there is no line (`stalled`). Lines at growing distances on
+ * both sides are therefore followed with the accurate integrator; a line
+ * through point 2 lies wherever point 2 changes sides.
  */
-function addOuterLines(u, bet1, omg1, P2, period, solutions) {
-  const middle = shortestOf(solutions);
-  if (middle === null || !(middle.end.m < -CONJUGATE)) return;
-  for (const side of [-1, 1]) {
-    for (let offset = NEAREST_OUTER; offset <= FARTHEST_OUTER; offset *= 2) {
-      const line = newton(u, bet1, omg1, P2, middle.alpha + side * offset, middle.s, offset);
-      if (line !== null && line.end.m > 0 && line.s <= middle.s + EQUAL_LENGTH
-        && headingGap(line.alpha, middle.alpha, period) > AMBIGUOUS_HEADING) {
-        solutions.push(line);
-        break;
+function addNearbyLines(u, bet1, omg1, P2, period, solutions, stalled) {
+  const lineAt = (alpha, guess, tolerance) => approach(u, bet1, omg1, P2, alpha, guess, tolerance);
+  const centres = [...solutions, ...stalled].filter((line) => line.end.m < NEARLY_CONJUGATE);
+  centres.sort((x, y) => x.s - y.s);
+  const searched = [];
+  for (const { alpha, s } of centres) {
+    const shortest = shortestOf(solutions);
+    if (searched.length === MOST_CENTRES || (shortest !== null && s > shortest.s + 1e-6)) break;
+    if (searched.some((range) => headingGap(range.middle, alpha, period) <= range.half)) continue;
+    // To both sides until the fans see the offset themselves.
+    const lines = [lineAt(alpha, s, 1e-7)];
+    for (const side of [-1, 1]) {
+      for (let d = NEAREST_LINE; d <= FARTHEST_LINE; d *= 2) {
+        const line = lineAt(alpha + side * d, s, 1e-7);
+        if (side < 0) lines.unshift(line);
+        else lines.push(line);
+        if (Math.abs(line.side) > CHEAP_MISS) break;
       }
     }
+    const [first, last] = [lines[0].alpha, lines[lines.length - 1].alpha];
+    searched.push({ middle: (first + last) / 2, half: (last - first) / 2 });
+    for (let k = 1; k < lines.length; k += 1) {
+      if (!(lines[k - 1].side * lines[k].side <= 0)) continue;
+      const best = lineBetween(u, lineAt, lines[k - 1], lines[k]);
+      const line = lineAt(best.alpha, best.s, 1e-15 * u.a);
+      if (line.miss < CLOSURE) solutions.push(line);
+    }
   }
-}
-
-/**
- * Adds the twin of the shortest line between opposite latitudes. A line that
- * leaves towards one pole and arrives moving towards the other has made half an
- * oscillation in bet; leaving at 180 - alp1 gives another one of the same
- * length. The cut locus of point 1 is made of these points, and near its ends
- * the fans can miss one of the two.
- */
-function addMirrorLine(u, bet1, omg1, bet2, omg2, P2, solutions) {
-  if (bet1[0] !== -bet2[0]) return;
-  const line = shortestOf(solutions);
-  if (line === null) return;
-  const alp1 = angle(line.alpha);
-  const alp2 = directionToHeading(u, bet2, omg2, line.end.V);
-  if (alp1[1] * alp2[1] > 1e-6) return;
-  const twin = newton(u, bet1, omg1, P2, 180 - line.alpha, line.s, 1e-3);
-  if (twin !== null) solutions.push(twin);
 }
 
 /** The angle between two headings in degrees, headings being periodic. */
@@ -782,9 +804,10 @@ function integrateCheap(u, y0, s) {
  * follows the line with the cheap RK4 integrator (error about 1e-5 b) until
  * it passes within CHEAP_MISS of P2; the second phase finishes with the
  * accurate integrator. Each phase has up to NEWTON_ITERATIONS iterations and
- * stops after three iterations without a smaller miss.
+ * stops after three iterations without a smaller miss. A run that ends close to
+ * P2 but not at it goes to `stalled`.
  */
-function newton(u, bet1, omg1, P2, alpha0, s0, spacing) {
+function newton(u, bet1, omg1, P2, alpha0, s0, spacing, stalled = []) {
   // dV1/dalp: the heading turned by 90 degrees (by 45 at an umbilical point,
   // where the direction depends on 2 alp, with twice the speed).
   const umbilic = u.umbilical && bet1[1] === 0 && omg1[0] === 0;
@@ -827,7 +850,10 @@ function newton(u, bet1, omg1, P2, alpha0, s0, spacing) {
       if (!(s > 0)) return null;
     }
     if (!accurate && !reached) return null;
-    if (accurate) return best.miss < CLOSURE ? best : null;
+    if (accurate) {
+      if (best.miss < CLOSURE) return best;
+      stalled.push(best);
+    }
   }
   return null;
 }

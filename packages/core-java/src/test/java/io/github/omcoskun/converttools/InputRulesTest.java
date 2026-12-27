@@ -198,6 +198,18 @@ public final class InputRulesTest {
         equal(Coordinates.results(square, 0).utmUps(), "UPS N  2610001.407 E  2215055.196 N", "square beyond UTM");
         CoordinatePoint back = Coordinates.fromUtmUps("0", "N", "2610001.407", "2215055.196").point();
         check(Math.abs(back.latitude() - square.point().latitude()) < 1e-8, "square beyond UTM read back");
+        // The text of a point at 80°S or 84°N, rounded to millimetres, is read back too.
+        for (double latitude : new double[] {-80, 83.9999999999}) {
+            for (int longitude = -180; longitude < 180; longitude++) {
+                CoordinateSource source = Coordinates.fromDecimalDegrees(latitude, longitude);
+                String text = Coordinates.results(source, 5).utmUps();
+                String[] parts = text.split(" +");
+                int split = parts[0].length() - 1;
+                CoordinatePoint read = Coordinates.fromUtmUps(
+                        parts[0].substring(0, split), parts[0].substring(split), parts[1], parts[3]).point();
+                check(Math.abs(read.latitude() - latitude) < 1e-8, longitude + ": " + text);
+            }
+        }
     }
 
     private static void checkEquator() {

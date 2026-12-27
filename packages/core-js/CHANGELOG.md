@@ -18,7 +18,8 @@ sessizce yanlış okunuyordu.
   düşüyordu. Merkezi komşu zona taşan kareler artık kodun zonunu korur. Aynı
   kural GeoConvert'indir. Bunun için `fromMgrs` sonucunda da `sourceGrid`
   bulunur (Java `CoordinateSource`'un beşinci bileşeni artık dolu): nesneyi
-  bütünüyle karşılaştıran testler etkilenir.
+  bütünüyle karşılaştıran testler etkilenir. Merkezi 80°G–84°K dışına düşen
+  karenin (`48XWU`) UTM/UPS metni, UTM orada bittiği için UPS'tir.
 - **Açı metni.** İşareti olan sayı, sırasına değil işaretine göre okunur:
   `39°30"` artık 39°00'30" (önceden 39°30'), `39'` artık 0°39' (önceden
   39°). Tanınmayan karakter, yarım küre harfiyle birlikte eksi, tekrar eden
@@ -29,7 +30,8 @@ sessizce yanlış okunuyordu.
   Yaygın tipografik işaretler (`”`, `´`, `−` …) artık kabul edilir.
 - **Java'da boşluk.** Java ayrıştırıcıları JavaScript'le aynı kuralı kullanır:
   bölünmez boşluk ve öbür Unicode boşlukları kabul edilir (önceden hata),
-  baştaki ve sondaki denetim karakterleri kabul edilmez (önceden atılırdı).
+  baştaki ve sondaki U+0000 gibi görünmez denetim karakterleri kabul edilmez
+  (önceden atılırdı); sekme ve satır sonu yine atılır.
 - **MGRS ve GEOREF'te eşit olmayan basamak grupları** reddedilir.
   `36S VK 88015 370` önceden boşluk atılıp ikiye bölünerek 53 km ötedeki kare
   olarak okunuyordu. Bölünmüş zon (`3 6SVK8800`) da reddedilir; `6SVK8800`
@@ -76,7 +78,12 @@ sessizce yanlış okunuyordu.
 - **Üç eksenli ters problem.** Karşılıklı ya da neredeyse karşılıklı noktalar
   saniyeler, bazen bir dakikadan uzun sürüyordu; şimdi ölçülen en uzun süre 2
   saniyenin altındadır. Karşı umbilikin yakınında `NO_CONVERGENCE` ya da daha
-  uzun hat, cut locus'un ucunda ortadaki uzun hat artık dönmez.
+  uzun hat artık dönmez.
+- **Üç eksenli ters problem, cut locus'un ucunda** (90° azimutlu hattın eşlenik
+  noktasının birkaç metre yakını) 1.1.0'da bütünüyle yanlış bir hat (WGS84
+  biçiminde 134 km, a/c = 3'te 5 b kadar uzun) ya da `NO_CONVERGENCE`
+  dönebiliyordu: (0°, 0°) → (0,000000001°, 179,396494°). Artık en kısa hat
+  bulunur.
 - **Üç eksenli `ambiguous`** kısa hatlarda yanlışlıkla `true` olmaz, cut
   locus'un ucunda da iki eş hattı görür. 1e100'den büyük ve 1e-100'den küçük
   yarı eksenler doğru hesaplanır.
@@ -86,6 +93,9 @@ sessizce yanlış okunuyordu.
   `getUnit`'e verilen kategori adı `INVALID_ARGUMENT` verir. Yüksekliği
   taşan girdide JavaScript `ecefToGeodetic` `Infinity` yerine, Java'daki gibi
   `INVALID_NUMBER` verir.
+- **80°G ve 84°K'deki noktanın UTM metni** milimetreye yuvarlanınca sınırı en çok
+  0,5 mm aşıyor, `fromUtmUps` kütüphanenin kendi metnini reddediyordu; ters
+  dönüşümün payı 1 mm'dir.
 
 ### Bilinen hata (1.1.0)
 

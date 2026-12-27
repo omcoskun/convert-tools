@@ -63,6 +63,7 @@ public final class TriaxialGeodesicTest {
         shortLinesNotAmbiguous();
         nearConjugate();
         pastTheCutLocusEnd();
+        offTheOppositeLatitude();
         missedTwins();
         umbilicToNearOpposite();
         System.out.println("Java triaxial geodesic tests passed.");
@@ -718,6 +719,36 @@ public final class TriaxialGeodesicTest {
                     check(result.ambiguous() == offset > 0, axes + " " + pair + ": ambiguous");
                     check(result.reducedLength() > -1e-9 * axes.b(), axes + " " + pair + ": past its conjugate point");
                 }
+            }
+        }
+    }
+
+    /**
+     * Lengths from GeodSolve -E and Geod3Solve (CAYLEY). The solver used to
+     * return a line longer by up to 3.8 a here, or none, or a different one each
+     * way.
+     */
+    private static void offTheOppositeLatitude() {
+        Axes oblate = new Axes(3, 3, 1);
+        Object[][] rows = {
+                {WGS84, 0.0, 0.0, 1e-9, 179.396494, 19970326.3621784374},
+                {oblate, 0.0, 0.0, 1e-6, 60.0, 3.1415926535713938},
+                {new Axes(2, 2, 1), 0.0, 0.0, 1e-8, 90.0, 3.1415926535897371},
+                {CAYLEY, 0.0, -10.086985286325216, -1.4198746245516132e-10, -134.89182455636777, 2.78893054429421294},
+                {WGS84, -22.775646393554393, -38.341491994607026, 22.775645856616233, 142.21474457267462,
+                        19975382.6174225993},
+                {oblate, 64.21348025032783, -179.25384080037475, -64.21350295122107, -41.905906081437,
+                        6.19008435628861},
+        };
+        for (Object[] row : rows) {
+            Axes axes = (Axes) row[0];
+            Point first = new Point((Double) row[1], (Double) row[2]);
+            Point second = new Point((Double) row[3], (Double) row[4]);
+            for (List<Point> pair : List.of(List.of(first, second), List.of(second, first))) {
+                TriaxialGeodesic.InverseResult result = TriaxialGeodesic.inverse(pair.get(0), pair.get(1), axes);
+                String label = axes + " " + pair + ": " + result;
+                check(Math.abs(result.distance() - (Double) row[5]) <= 1e-13 * axes.b(), label);
+                check(result.reducedLength() > 0 && !result.ambiguous(), label);
             }
         }
     }

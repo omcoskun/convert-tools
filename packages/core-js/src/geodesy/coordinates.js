@@ -311,7 +311,8 @@ export function fromGeoref(value) {
  * each format. A point from {@link fromUtmUps} keeps the easting and northing
  * it was entered with in `utmUps` and `mgrs`, as long as they are in the
  * point's standard zone; a point from {@link fromMgrs} keeps those of its
- * square and the zone of the code. When the point stands for a cell larger than
+ * square and the zone of the code (`utmUps` turns to UPS when the centre lies
+ * beyond 80°S or 84°N). When the point stands for a cell larger than
  * the MGRS square written, `mgrsFinerThanSource` is true: the extra digits are
  * those of the cell's centre, not a more accurate position.
  * @param {import("../types.js").GeoPoint & { sourceKind?: string,

@@ -8,7 +8,7 @@ const MAX_RATIONAL_DIGITS = 8192;
 const INTEGER_PATTERN = /^[+-]?\d+$/;
 // White space inside a number only between groups of three digits, counted from
 // the decimal separator to both sides ("1 852 000", "1.609 344", "0.304 8").
-const SPACE_GROUPS = /^[+-]?(?:\d{1,3}(?:\s\d{3})+|\d+)(?:[.,](?:\d{3}(?:\s\d{3})*\s\d{1,3}|\d*))?(?:[eE][+-]?\d+)?$/;
+const SPACE_GROUPS = /^[+-]?(?:\d{1,3}(?:\s\d{3})+|\d*)(?:[.,](?:\d{3}(?:\s\d{3})*\s\d{1,3}|\d*))?(?:[eE][+-]?\d+)?$/;
 const NORMALIZED_RATIONALS = new WeakSet();
 
 function absolute(value) {

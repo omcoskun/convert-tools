@@ -252,6 +252,19 @@ test("a wrong type is never read as a number, a flag or a text", () => {
   }
 });
 
+test("the UTM text of a point at 80°S or 84°N can be read back", () => {
+  for (const latitude of [-80, 83.9999999999]) {
+    for (let longitude = -180; longitude < 180; longitude += 1) {
+      const { utmUps } = coordinateResults(fromDecimalDegrees(latitude, longitude));
+      const [, zone, hemisphere, easting, northing] = /^(\d+)([NS]) {2}(\S+) E {2}(\S+) N$/.exec(utmUps);
+      const back = fromUtmUps(zone, hemisphere, easting, northing);
+      assert.ok(Math.abs(back.latitude - latitude) < 1e-8, `${longitude}: ${utmUps}`);
+    }
+  }
+  // 2 mm beyond it is still refused.
+  assert.throws(() => fromUtmUps(36, "S", 500000, 1118414.182), { code: "GRID_COORDINATE_OUT_OF_RANGE" });
+});
+
 test("NaN and infinities are refused where a grid coordinate is expected", () => {
   for (const value of [NaN, Infinity, -Infinity]) {
     assert.equal(codeOf(() => utmUpsInverse(36, true, value, 4420370)).code, "GRID_COORDINATE_OUT_OF_RANGE");

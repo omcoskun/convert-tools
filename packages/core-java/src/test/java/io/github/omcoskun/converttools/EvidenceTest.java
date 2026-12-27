@@ -122,7 +122,7 @@ public final class EvidenceTest {
      */
     private static double toleranceCap(String file, String column, Map<String, String> row) {
         return switch (file) {
-            // Web Mercator is computed by another formula in the reference (15 nm).
+            // Web Mercator is computed by another formula in the reference (4 nm).
             case "coordinate-projections.csv" -> STRICT;
             case "geodesic-direct-ellipsoids.csv", "geodesic-direct.csv",
                     "geodesic-ellipsoids.csv", "geodesic-wgs84.csv" -> 1e-7;

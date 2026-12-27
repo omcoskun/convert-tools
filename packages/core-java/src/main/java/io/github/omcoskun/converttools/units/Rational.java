@@ -15,7 +15,7 @@ public record Rational(BigInteger numerator, BigInteger denominator) {
     private static final int MAX_INPUT_DIGITS = 4096;
     private static final int MAX_RATIONAL_DIGITS = 8192;
     private static final Pattern SPACE_GROUPS = Pattern.compile(
-            "[+-]?(?:\\d{1,3}(?: \\d{3})+|\\d+)"
+            "[+-]?(?:\\d{1,3}(?: \\d{3})+|\\d*)"
                     + "(?:[.,](?:\\d{3}(?: \\d{3})* \\d{1,3}|\\d*))?(?:[eE][+-]?\\d+)?"
     );
     private static final Pattern DECIMAL_PATTERN = Pattern.compile(

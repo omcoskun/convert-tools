@@ -24,6 +24,8 @@ public final class UtmUps {
     private static final double UTM_FALSE_NORTHING = 10000000;
     private static final double UPS_FALSE_ORIGIN = 2000000;
     private static final double UTM_LATITUDE_SLACK = 1e-9; // degrees
+    // A point at 80°S or 84°N written with millimetres lies up to 0.5 mm beyond it.
+    private static final double UTM_INVERSE_SLACK = 1e-8; // degrees
     private static final double UTM_GRID_SLACK = 1e-6; // metres
     private static final double UPS_LIMIT_LATITUDE = 60;
 
@@ -327,8 +329,8 @@ public final class UtmUps {
                 northing - (north ? 0 : UTM_FALSE_NORTHING)
         );
         if (latitudeLimit
-                && (point[0] < -80 - UTM_LATITUDE_SLACK
-                || point[0] > 84 + UTM_LATITUDE_SLACK)) {
+                && (point[0] < -80 - UTM_INVERSE_SLACK
+                || point[0] > 84 + UTM_INVERSE_SLACK)) {
             throw new ConvertToolsException(ErrorCode.GRID_COORDINATE_OUT_OF_RANGE,
                     "UTM grid point is outside 80°S to 84°N."
             );

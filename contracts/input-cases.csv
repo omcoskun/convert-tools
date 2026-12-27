@@ -22,6 +22,7 @@ mgrs-spaces,mgrs,36s\u00a0vk 88002 00000,,,,39.74982754881697,32.85995747284881
 length-space-groups,length,1 852 000,metre,kilometre,,1852,0
 length-no-break-groups,length,1\u202f852\u00a0000\u002c5,metre,kilometre,,1852.0005,0
 length-grouped-decimals,length,1.609 344,kilometre,metre,,1609.344,0
+length-grouped-bare-decimals,length,.304 8,kilometre,metre,,304.8,0
 length-grouped-both-sides,length,1 609.344 5,metre,kilometre,,1.6093445,0
 length-decimal-comma,length,1\u002c852,kilometre,metre,,1852,0
 crs-mercator-rounded-edge,crs,EPSG:3857,EPSG:4326,20037508.34278925,0,180,0
