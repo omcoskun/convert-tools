@@ -418,3 +418,202 @@ test("geodesics accept a/c up to 10 and direct lines up to 20000 integration ste
   // The Cartesian conversions do not integrate and keep any shape.
   assert.ok(Number.isFinite(triaxialToCartesian({ beta: 10, omega: 20 }, { ellipsoid: { a: 1e6, b: 1, c: 1 } }).x));
 });
+
+test("a direct line whose Jacobi values leave the double range is rejected at once", () => {
+  const options = { ellipsoid: CAYLEY };
+  // The middle ellipse y = 0 is unstable: m12 grows about 10^13.6 times per
+  // 100 units and passes 1.8e308 near s = 2253, well inside the step limit.
+  const longest = directTriaxialGeodesic({ beta: 0, omega: 0 }, 0, 2200, options);
+  assert.equal(longest.reducedLength, 1.3291750985303744e300);
+  assert.equal(longest.geodesicScale12, -1.87973745111026e300);
+  assert.equal(longest.geodesicScale21, 3.2234683414089744e300);
+  assert.ok(Number.isFinite(directTriaxialGeodesic({ beta: 0, omega: 0 }, 0, 2252, options).reducedLength));
+  const started = performance.now();
+  for (const [start, azimuth] of [[{ beta: 0, omega: 0 }, 0], [{ beta: 90, omega: 0 }, 90]]) {
+    for (const s of [2262, 2828]) {
+      assert.throws(() => directTriaxialGeodesic(start, azimuth, s, options), (error) => error.code === "INPUT_LIMIT_EXCEEDED", `s = ${s}`);
+    }
+  }
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 8000, `${elapsed.toFixed(0)} ms for four lines`);
+  // m12 is still finite in units of b here, but not in the unit of the axes.
+  const large = { ellipsoid: { a: Math.SQRT2 * 1e10, b: 1e10, c: Math.SQRT1_2 * 1e10 } };
+  assert.throws(() => directTriaxialGeodesic({ beta: 0, omega: 0 }, 0, 2252e10, large), (error) => error.code === "INPUT_LIMIT_EXCEEDED");
+});
+
+test("very large and very small semiaxes keep their shape", () => {
+  const point = { beta: 30, omega: 40 };
+  const end = { beta: -20, omega: 100 };
+  const unit = { ellipsoid: { a: 3, b: 2, c: 1 } };
+  const R = triaxialToCartesian(point, unit);
+  const line = inverseTriaxialGeodesic(point, end, unit);
+  const reached = directTriaxialGeodesic(point, 50, 2, unit);
+  for (const scale of [2 ** -700, 2 ** -330, 2 ** 330, 2 ** 700]) {
+    // A power of two scales every length without rounding.
+    const options = { ellipsoid: { a: 3 * scale, b: 2 * scale, c: scale } };
+    const scaled = triaxialToCartesian(point, options);
+    assert.deepEqual([scaled.x / scale, scaled.y / scale, scaled.z / scale], [R.x, R.y, R.z], `position at ${scale}`);
+    assert.equal(inverseTriaxialGeodesic(point, end, options).distance / scale, line.distance, `inverse at ${scale}`);
+    const direct = directTriaxialGeodesic(point, 50, 2 * scale, options);
+    assert.deepEqual([direct.beta, direct.omega, direct.reducedLength / scale], [reached.beta, reached.omega, reached.reducedLength], `direct at ${scale}`);
+  }
+  const huge = { ellipsoid: { a: 1.7e308, b: 1.7e308, c: 1.7e308 } };
+  assert.throws(() => inverseTriaxialGeodesic({ beta: 0, omega: 0 }, { beta: 0, omega: 170 }, huge), (error) => error.code === "INPUT_LIMIT_EXCEEDED");
+});
+
+test("a point opposite the start on a surface of revolution is solved in bounded time", () => {
+  // Every heading (or a whole range of them) gives a shortest line here; the
+  // search used to spend 7 to 80 s pairing hundreds of equal lines.
+  const wgs84 = { a: 6378137, b: 6378137, c: 6356752.314245179 };
+  for (const [ellipsoid, start, end, distance] of [
+    [{ a: 1, b: 1, c: 1 }, { beta: 30, omega: 40 }, { beta: -30, omega: -140 }, Math.PI],
+    [{ a: 6371000, b: 6371000, c: 6371000 }, { beta: 30, omega: 40 }, { beta: -29.999999999943, omega: -140 }, 6371000 * (Math.PI - (57e-12 * Math.PI) / 180)],
+    [wgs84, { beta: 90, omega: 0 }, { beta: -90, omega: 0 }, 20003931.458625447],
+  ]) {
+    const options = { ellipsoid };
+    const started = performance.now();
+    const result = inverseTriaxialGeodesic(start, end, options);
+    const elapsed = performance.now() - started;
+    const label = JSON.stringify([ellipsoid, start, end]);
+    assert.ok(elapsed < 5000, `${label}: ${elapsed.toFixed(0)} ms`);
+    assert.ok(Math.abs(result.distance - distance) <= 1e-13 * ellipsoid.a, `${label}: distance ${result.distance}`);
+    assert.equal(result.ambiguous, true, `${label}: ambiguous`);
+    const reached = directTriaxialGeodesic(start, result.initialAzimuthDegrees, result.distance, options);
+    assert.ok(cartesianDistance(triaxialToCartesian(reached, options), triaxialToCartesian(end, options)) <= 1e-12 * ellipsoid.a, `${label}: closure`);
+  }
+});
+
+test("lines from 10 um to 100 m are never ambiguous", () => {
+  const earth = 6378137;
+  let state = 2024;
+  const next = () => (state = (state * 48271) % 2147483647) / 2147483647;
+  for (const [ellipsoid, count] of [[EARTH3, 40], [CAYLEY, 20], [{ a: earth, b: earth, c: 6356752.314245179 }, 20], [{ a: 6371000, b: 6371000, c: 6371000 }, 20]]) {
+    const options = { ellipsoid };
+    for (let decade = -5; decade < 2; decade += 1) {
+      for (let i = 0; i < count; i += 1) {
+        const length = (10 ** (decade + next()) * ellipsoid.b) / earth;
+        // Every fourth start is on the ellipse beta = 0 and heads along it,
+        // where a line has a mirror image; every eighth is an umbilic or pole.
+        const onEllipse = i % 4 === 1;
+        let start = { beta: (Math.asin(2 * next() - 1) * 180) / Math.PI, omega: 360 * next() - 180 };
+        if (onEllipse) start = { beta: 0, omega: start.omega };
+        else if (i % 8 === 3) start = { beta: 90, omega: 0 };
+        const reached = directTriaxialGeodesic(start, onEllipse ? 90 : 360 * next(), length, options);
+        const end = { beta: onEllipse ? 0 : reached.beta, omega: reached.omega };
+        const result = inverseTriaxialGeodesic(start, end, options);
+        const label = `${JSON.stringify([ellipsoid, start, end])}: ${result.distance}`;
+        assert.ok(Math.abs(result.distance - length) <= 1e-13 * ellipsoid.a, `${label} for ${length}`);
+        assert.equal(result.ambiguous, false, label);
+      }
+    }
+  }
+});
+
+test("a line that ends just short of a conjugate point is not ambiguous, one just past it is", () => {
+  // The heading of such a line is known only to about 1e-14 / m12, so two
+  // Newton runs that end on the same line differ by more than 1e-6 degrees.
+  const wgs84 = { ellipsoid: { a: 6378137, b: 6378137, c: 6356752.314245179 } };
+  for (const metres of [1e-3, 0.1, 10]) {
+    const end = { beta: -90 + (metres / 6378137) / DEGREE, omega: 17 };
+    const result = inverseTriaxialGeodesic({ beta: 90, omega: 0 }, end, wgs84);
+    assert.equal(result.ambiguous, false, `${metres} m from the opposite pole`);
+  }
+  // The heading 90 line from (32, 50) meets its conjugate point, an end of the
+  // cut locus beta = -32, at omega = 179.465464930184 on the Cayley ellipsoid.
+  for (const offset of [1e-8, 1e-7, 1e-5, 1e-3]) {
+    for (const [sign, expected] of [[-1, false], [1, true]]) {
+      const omega = 179.465464930184 + (sign * offset) / DEGREE;
+      const result = inverseTriaxialGeodesic({ beta: 32, omega: 50 }, { beta: -32, omega }, { ellipsoid: CAYLEY });
+      assert.equal(result.ambiguous, expected, `${sign * offset} rad past the conjugate point`);
+    }
+  }
+});
+
+test("both equally short lines are found right past the end of a cut locus", () => {
+  // The heading 90 line from (beta, omega) meets its conjugate point at beta2 =
+  // -beta and the omega2 below, computed with the direct problem. Past it two
+  // lines of one length leave on both sides of a longer middle one; before it
+  // the line is the only shortest one.
+  const shapes = {
+    WGS84: { a: 6378137, b: 6378137, c: 6356752.314245179 },
+    EARTH3: { a: 6378172, b: 6378102, c: 6356752 },
+    THREE: { a: 3, b: 2, c: 1 },
+    CAYLEY,
+    PROLATE: { a: 1.2, b: 1, c: 1 },
+  };
+  for (const [name, beta, omega, limit] of [
+    ["WGS84", 0, 15, -165.603505919655],
+    ["WGS84", 30, 60, -120.522541636299],
+    ["WGS84", -45, 40, -140.426563904719],
+    ["EARTH3", 0, -160, 19.397247218052],
+    ["EARTH3", 5, -100, 79.397858805026],
+    ["EARTH3", 70, 15, -165.206137677428],
+    ["THREE", 30, 60, 162.301037809645],
+    ["THREE", 70, -160, -7.104654921974],
+    ["CAYLEY", 0, 40, 166.491579195647],
+    ["CAYLEY", 70, 15, 177.837902429948],
+    ["PROLATE", 0, 15, -167.145270719447],
+    ["PROLATE", -45, 40, -151.065723487096],
+  ]) {
+    const ellipsoid = shapes[name];
+    for (const offset of [-1e-6, -1e-8, 1e-8, 1e-6, 3e-5]) {
+      const first = { beta, omega };
+      const second = { beta: -beta, omega: limit + offset / DEGREE };
+      for (const [start, end] of [[first, second], [second, first]]) {
+        const label = `${name} ${JSON.stringify([start, end])}`;
+        const result = inverseTriaxialGeodesic(start, end, { ellipsoid });
+        assert.equal(result.ambiguous, offset > 0, label);
+        assert.ok(result.reducedLength > -1e-9 * ellipsoid.b, `${label}: past its conjugate point`);
+      }
+    }
+  }
+});
+
+test("pairs on which the triaxial solver returned a longer line or missed its twin", () => {
+  const solve = (a, b, c, start, end) => inverseTriaxialGeodesic(
+    { beta: start[0], omega: start[1] }, { beta: end[0], omega: end[1] }, { ellipsoid: { a, b, c } });
+  // Two lines (GeodSolve -E: a12 = 180); the second pair leaves at 84.653 or 95.347.
+  const near = solve(6378137, 6378137, 6356752.314245179,
+    [56.498851074138656, 73.3711513504386], [-56.498851074138656, -106.96175927177791]);
+  assert.equal(near.ambiguous, true);
+  const far = solve(6378137, 6378137, 6356752.314245179,
+    [46.70632972265594, -146.33687264285982], [-46.70632972265594, 33.25126577895717]);
+  assert.equal(far.ambiguous, true);
+  assert.ok(Math.abs(far.initialAzimuthDegrees - 84.653) < 1e-3, `${far.initialAzimuthDegrees}`);
+  // Geod3Solve: 4.44854998044845 at heading 90.2109; the middle line is 3.3e-10 longer.
+  const middle = solve(3, 2, 1, [0, 53.794077057391405], [0, 143.99637335885507]);
+  assert.ok(middle.distance <= 4.44854998044845 + 1e-12, `${middle.distance}`);
+  assert.ok(middle.ambiguous && middle.reducedLength > 0);
+  // The flag needs the finest fan around a focus of a nearly round surface.
+  const round = solve(1.0000002212619115, 1.0000002212619115, 1,
+    [72.92700946331024, 0], [-72.92700946331024, 179.99998831015952]);
+  assert.equal(round.ambiguous, true);
+  // Without a cut-off the search over pairs of equal lines takes 17 times longer.
+  const start = performance.now();
+  solve(3.5203916376095474, 1, 1, [90, 0], [-89.99999999999608, -179.99999999997146]);
+  assert.ok(performance.now() - start < 4000, "too slow");
+});
+
+test("the inverse from an umbilic finds the shortest line right up to the opposite umbilic", () => {
+  // Every line from an umbilic is the shortest one until it meets the opposite
+  // umbilic, so the inverse has to return the length of the direct line. Points
+  // closer to it than the seed tracer's error used to give NO_CONVERGENCE or a
+  // line longer by up to 9e-5 b.
+  const start = { beta: 90, omega: 0 };
+  for (const ellipsoid of [CAYLEY, EARTH3, { a: 3, b: 2, c: 1 }]) {
+    const options = { ellipsoid };
+    const whole = inverseTriaxialGeodesic(start, { beta: -90, omega: 180 }, options).distance;
+    for (const gap of [1e-8, 1e-6, 1e-4]) {
+      for (const heading of [0, 63, 118]) {
+        const length = whole - gap * ellipsoid.b;
+        const end = directTriaxialGeodesic(start, heading, length, options);
+        const label = `${JSON.stringify(ellipsoid)} heading ${heading}, ${gap} b before the opposite umbilic`;
+        for (const [from, to] of [[start, end], [end, start]]) {
+          const result = inverseTriaxialGeodesic({ beta: from.beta, omega: from.omega }, { beta: to.beta, omega: to.omega }, options);
+          assert.ok(Math.abs(result.distance - length) <= 2e-13 * ellipsoid.b, `${label}: ${result.distance} for ${length}`);
+          assert.equal(result.ambiguous, false, `${label}: ambiguous`);
+        }
+      }
+    }
+  }
+});

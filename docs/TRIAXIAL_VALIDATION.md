@@ -71,7 +71,29 @@ sağlamlık, çift hassasiyete yakın doğruluk, kod boyu.
      90,2097°, ortadaki 90,00016° ve 8,6e-11 b daha uzun; 497603:
      `(−55, −60) → (55, 44)`); `ambiguous` `false` dönüyordu. Sözleşme vektörü
      `triaxial-cut-locus.csv` iki çifti 16'şar simetrik biçimiyle taşır (32
-     satır; eski arama 32'sinin hiçbirinde `ambiguous` vermiyordu).
+     satır; eski arama 32'sinin hiçbirinde `ambiguous` vermiyordu). En kısa
+     uzunlukta 16 ya da daha çok farklı hat bulunmuşsa 2. nokta bir odaktır ve
+     bu adım atlanır: küre ve WGS84 biçimli elipsoitte karşıt noktalarda
+     28.612 ve 35.322 Newton koşusu yapıyor, sürenin 6,4 / 7,0 s'sini ve
+     7,2 / 7,9 s'sini alıyordu;
+  5. odak yakınındaki hatlar (`focalLines`, 27 Aralık 2026). 180 kaba ışının
+     hepsi P2'nin 2e-3 b yakınından geçiyorsa P2 bir odağa yakındır: karşı
+     umbilik ya da dönel elipsoidin karşı kutbu. Orada ucuz izleyicinin hatası
+     (ölçülen en büyük değer 2,1e-4 b, a/c = 9,9) ışınların P2'yi ıskalama
+     farkından büyüktür; yelpaze ya hemen her ışında bir başlangıç verir ya da
+     doğru hattın yakınında hiç vermez. Bu yüzden kaba ışınlar doğru
+     integratörle yeniden izlenir, P2'nin yan değiştirdiği her aralıkta hat
+     kiriş yöntemi ve ikiye bölmeyle bulunur. Newton başlangıcı 24'ten çoksa
+     yalnız bu hatlar kullanılır; değilse yalnız eksik olanlar eklenir, bulunan
+     hatlar değişmez. Bütün ışınlar P2'yi 1e-12 b içinde buluyorsa her azimut
+     bir çözümdür.
+
+     Düzeltilen hata: tam umbilikten karşı umbilikin hemen yakınına giden
+     çiftlerde (özellikle `y = 0` düzleminde) eski arama `NO_CONVERGENCE`
+     veriyor ya da daha uzun bir hattı uyarısız döndürüyordu. `Geod3Solve`'un
+     doğrudan çözümüyle üretilen 240 hatta (umbilikten çıkan her hat karşı
+     umbilike kadar en kısadır) eski kod 42 satırda `NO_CONVERGENCE`, 4 satırda
+     9,1e-5 b'ye kadar uzun bir hat verdi; yeni kodda en büyük fark 2,0e-14 b.
 
   Newton `(α, s)` üzerinde çalışır: `Δs = r·V`, `Δα = r·W / m`, burada `W`
   azimut değişiminin Jacobi alanının birim yönüdür; azimut adımı başlangıcın
@@ -83,6 +105,16 @@ sağlamlık, çift hassasiyete yakın doğruluk, kod boyu.
   kalan çözümlerin en kısası döndürülür (eş uzunlukta çözümler arasındaki
   seçim için "Eş uzunlukta jeodezikler ve umbilik yön kuralları" bölümüne
   bakın).
+- **Cut locus'un ucu.** 90° azimutlu hattın eşlenik noktasının hemen ötesinde
+  üç hat birbirine çok yakın çıkar: iki eş uzunlukta dış hat ve biraz daha uzun
+  orta hat. Yelpaze bunları kaçırabildiği için iki denetim vardır (umbilik
+  uçlarda uygulanmaz). (a) En kısa çözümün `m12`'si −1e-10 b'den küçükse hat
+  eşlenik noktasını geçmiştir ve en kısa olamaz; iki yanında 0,001°'den 8°'ye
+  ikişer kat büyüyen adımlarla dış hatlar aranır (`addOuterLines`). (b) β₂ = −β₁
+  ise ve hat bir kutba doğru çıkıp ötekine doğru varıyorsa, 180° − α₁ ile çıkan
+  eş uzunlukta bir ikizi vardır; o da eklenir (`addMirrorLine`). Önceden bu
+  bölgede mesafe 3,3e-10 b'ye, azimut 0,64°'ye kadar yanlış olabiliyor,
+  `ambiguous` da uçtan 3e-5 b öteye kadar `false` kalabiliyordu.
 - **Bilinen sınır.** Yelpaze ayrıklığı nedeniyle çok yakın iki çözüm
   (eşlenik noktaya yakın durumlar) birleşebilir; inceltme yelpazesi ve işaret
   değişimi başlangıçları bunun içindir. `find-triaxial-misses.mjs` 20.000
@@ -111,16 +143,30 @@ derece (β −90..90, ω −180..180). Java: `TriaxialGeodesic.inverse`, `direct
 
 ### Sınırlar
 
-Jeodezik çözücüler iki sınır koyar; ikisi de `INPUT_LIMIT_EXCEEDED` verir ve
-`contracts/error-cases.csv` ile iki çekirdekte sınanır (19 Kasım 2026):
+Jeodezik çözücüler üç sınır koyar; üçü de `INPUT_LIMIT_EXCEEDED` verir. İlk
+ikisi `contracts/error-cases.csv` ile (19 Kasım 2026), üçüncüsü iki çekirdeğin
+üç eksenli jeodezik testleriyle (27 Aralık 2026) sınanır:
 
 - **Eksen oranı a/c ≤ 10** (ters ve doğrudan; Kartezyen dönüşümler her şekli
   kabul eder). Ters problemin işi yaklaşık (a/c)² ile büyür: a/c = 10'da genel
   çiftler 0,2–0,8 s, a = 10¹²'de hiç bitmiyordu. Hazır elipsoitler ve sözleşme
   vektörleri en çok 2 kullanır; bilinen gök cisimleri 4'ün altındadır.
 - **Doğrudan uzunluk ≤ 20 000 makro adım** (adım 0,4 c²/a): Cayley'de ≈ 2828
-  birim (≈ 450 tur), Dünya üç eksenlisinde ≈ 5,07 × 10¹⁰ m (≈ 1260 tur). En
-  uzun hat 0,3–0,6 s sürer.
+  birim (≈ 450 tur), Dünya üç eksenlisinde ≈ 5,07 × 10¹⁰ m (≈ 1260 tur). a/c =
+  10'a kadar rastgele biçimlerde 358 hat (çoğu en uzun boyda; asal elipsler,
+  umbilikler, genel) JavaScript'te en çok 0,94 s, Java'da 0,71 s sürdü (27
+  Aralık 2026).
+- **Sonuç çift hassasiyet aralığında kalmalı.** `y = 0` elipsi kararsızdır: m12
+  orada üstel büyür ve Cayley'de s ≈ 2253'te 1,8e308'i aşar. Aşılınca hesap o
+  adımda durur ve `INPUT_LIMIT_EXCEEDED` verir (s = 2262 ve 2828: JavaScript
+  0,24 s, Java 0,21 s). Önceden `NaN` dönüyor ve her sonraki adım sonuna kadar
+  bölündüğü için süre uzuyordu (s = 2254'te 0,3 s, 2262'de 1,8 s). Aynı hata,
+  eksenler b birimindeki sonlu bir uzunluğu taşıracak kadar büyükse de verilir.
+  Sonlu sonuç veren 329 hat iki dilde de bit düzeyinde aynı kaldı.
+
+k² ve k'² çok büyük (a > 1e100) ve çok küçük (a < 1e-100) eksenlerde ikinin
+kuvvetiyle ölçeklenerek hesaplanır; önceden 1e160'ta doğrudan çözüm `NaN`, ters
+çözüm `NO_CONVERGENCE`, 1e-170'te ikisi de küre sonucu veriyordu.
 
 Adım kabul ölçütü (`STEP_TOLERANCE` = 2e-15) 1'den büyük değerlerde değerin
 büyüklüğüne göredir. Mutlak ölçütte uzun hatlarda büyüyen Jacobi değerleri
@@ -134,10 +180,24 @@ koşuldu: 0 başarısız satır, 701 alternatif, iki dilde farklı yargılanan s
 M21 6,39e-14 (aşağıdaki 17 Kasım tablosunda JavaScript sırasıyla 1,87e-14 /
 2,36e-14 / 1,89e-14 / 3,00e-14 / 3,93e-14 / 6,88e-14).
 
-Bilinen yavaş durum: b = c (prolate) bir elipsoitte karşıt noktalar arasında
-sonsuz sayıda en kısa jeodezik vardır (`ambiguous: true`); ters çözüm bu
-çiftlerde, oran küçük olsa da, 7–9 s (a/c = 10'da ≈ 25 s) sürer. Bu, sınırlardan
-önce de böyleydi.
+Karşıt noktalar: küre, oblate (a = b) ve prolate (b = c) elipsoitte karşı
+kutuplar arasında sonsuz sayıda en kısa jeodezik vardır (`ambiguous: true`). Bu
+çiftler ve 1e-10 b yakınları eskiden en yavaş girdilerdi. Aynı makinede ölçülen
+süreler (27 Aralık 2026; yeni değerler makine yüklüyken alındı):
+
+| Çift | Eski JavaScript | JavaScript | Java |
+|---|---:|---:|---:|
+| küre, (30, 40) → (−30, −140) | 7,0 s | 0,24 s | 0,22 s |
+| WGS84 biçimli oblate, kutuptan kutba | 7,9 s | 0,20 s | 0,18 s |
+| (10, 1, 1), kutuptan karşı kutbun 1e-12 b yakınına | 76 s | 1,0 s | 0,62 s |
+
+Yozlaşmaya yakın biçimlerde (a − b ya da b − c 1e-15'e kadar) ve karşıt
+noktaların 1e-15 – 1e-2 yakınında, a/c ≤ 10 olan 1937 çiftte JavaScript en çok
+1,6 s, 700 çiftte Java en çok 0,54 s sürdü. Dönel elipsoitlerde kutuptan karşı
+kutbun yakınına 476 çiftte mesafe, meridyen yayının bağımsız sayısal
+integraliyle en çok 9,8e-14 a farklıdır. Odak yakınındaki sıradan bir çift de
+doğru yelpaze yüzünden yaklaşık 50 ms sürer. Odağa yakın olmayan 2500 çiftin
+sonuçları iki dilde de bit düzeyinde aynı kaldı.
 
 ## Geliştirme kanıtı
 
@@ -235,17 +295,36 @@ doğrudur. `side(ω)`, `sin ω < 0` ise −1, değilse +1'dir. `opposite`, `umb1
   ya da `α₂ = [−sign(cos ω₂) · side(ω₁), 0]` olur.
 
 Ters problem sonucundaki `ambiguous` alanı, aşağıdakilerden en az biri
-doğruysa `true`, değilse `false`'dur:
+doğruysa `true`, değilse `false`'dur. 1. ve 3. koşul yalnız `s12 ≥ 3 b c / a`
+iken aranır: en büyük Gauss eğriliği `a²/(b² c²)` olduğundan `π b c / a`'dan
+kısa her hat tek en kısa hattır (Klingenberg'in enjektiflik yarıçapı sınırı; 3,
+yuvarlama payı bırakır).
 
-1. R1'in noktalar için koşulu sağlanıyor ve `|cos α₁| > 1e-9` (jeodezik
-   düzlemden ayrılıyor; ayna görüntüsü de aynı uzunlukta);
+1. R1'in noktalar için koşulu sağlanıyor, `|cos α₁| > 1e-9` (jeodezik
+   düzlemden ayrılıyor; ayna görüntüsü de aynı uzunlukta) ve hat ile ayna
+   görüntüsü aşağıdaki anlamda farklı;
 2. `opposite` (umbilikten her yön, karşı umbilike aynı uzunlukta varır);
-3. yakınsayan Newton çözümleri arasında, en iyiden uzunluğu en çok 1e-13
-   (b birimi) farklı ve başlangıç azimutu 1e-6 dereceden fazla farklı (360
-   modunda; 1. nokta umbilikse 180 modunda) başka bir çözüm var. Eşik 1e-9°
-   iken kısa ya da eşleniğe yakın hatlarda aynı hatta yakınsayan iki Newton
-   çözümünün azimutları 1e-8° düzeyinde ayrılıp yanlışlıkla `true` veriyordu
-   (tohum 31'li sentetik sette `s12 = 2e-4` olan satır).
+3. yakınsayan çözümler arasında, en iyiden uzunluğu en çok 1e-13 (b birimi)
+   farklı ve ondan farklı bir hat olan başka bir çözüm var.
+
+İki çözüm, başlangıç azimutları 1e-6 dereceden fazla farklıysa (360 modunda; 1.
+nokta umbilikse 180 modunda) ve ayrıca ya 1 dereceden fazla ayrılıyorlarsa ya da
+`Δα · |m12|`, iki kaçırmanın toplamı artı 1e-13 a'dan büyükse farklı hatlardır
+(`differentLines`). Azimut yaklaşık 1e-14 / m12 kadar belirlidir; kısa ya da
+eşleniğe yakın bir hatta aynı hatta yakınsayan iki Newton çözümü 1e-6°'den fazla
+ayrılabilir. Yalnız açıya bakan eski kural (27 Aralık 2026'ya kadar) bunlarda
+yanlışlıkla `true` veriyordu: Dünya üç eksenlisinde onluk aralık başına 300
+rastgele hatta 10–100 µm'de 300, 0,1–1 mm'de 297, 1–10 mm'de 259, 1–10 cm'de 49.
+Yeni kuralda 10 µm – 100 m arasındaki 2100 hattın hiçbiri `true` değildir;
+mesafe, azimut ve öbür alanlar bit düzeyinde aynıdır. WGS84 biçimli elipsoitte
+karşı kutbun 1 mm, 10 cm ve 10 m yakınındaki noktalarda da `false`'dur.
+
+Sınır: bir odağa ya da cut locus'un ucuna yaklaşık 1e-10 b'den yakın noktalarda
+hatlar yuvarlamadan ayırt edilemez. Beş biçimde 101 uç nokta iki yönde ölçüldü:
+ucun 1e-9 – 1e-4 radyan ötesindeki çiftlerin hepsi `true`, 1e-10 – 1e-3 radyan
+berisindekilerin hepsi `false`; 1e-10 radyan ötesindekilerin bir bölümü `false`. Odağın 1e-12 b yakınında her azimut çözüm
+sayıldığından alan `true`, cut locus ucunun hemen ötesinde (azimutları 1°'den az
+ayrılan iki eş hat) `false` olabilir.
 
 Çakışık noktalarda (`s12 = 0`) `ambiguous` daima `false`'dur.
 

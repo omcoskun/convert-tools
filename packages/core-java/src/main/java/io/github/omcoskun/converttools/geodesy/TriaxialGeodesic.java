@@ -133,8 +133,9 @@ public final class TriaxialGeodesic {
     /**
      * Inverse problem: the shortest geodesic from start to end.
      *
-     * @throws ConvertToolsException INPUT_LIMIT_EXCEEDED when a/c is above 10,
-     *     NO_CONVERGENCE when no geodesic is found
+     * @throws ConvertToolsException INPUT_LIMIT_EXCEEDED when a/c is above 10 or
+     *     a result is beyond the range of a double, NO_CONVERGENCE when no
+     *     geodesic is found
      */
     public static InverseResult inverse(Point start, Point end, Axes ellipsoid) {
         TriaxialEngine.Shape model = geodesicShape(ellipsoid);
@@ -160,8 +161,10 @@ public final class TriaxialGeodesic {
     /**
      * Direct problem: the end of the geodesic of the given length and initial heading.
      *
-     * @throws ConvertToolsException INPUT_LIMIT_EXCEEDED when a/c is above 10 or
-     *     the line is longer than 20000 integration steps of 0.4 c²/a
+     * @throws ConvertToolsException INPUT_LIMIT_EXCEEDED when a/c is above 10,
+     *     the line is longer than 20000 integration steps of 0.4 c²/a, or a
+     *     result is beyond the range of a double: the reduced length grows
+     *     exponentially along the middle ellipse y = 0
      */
     public static DirectResult direct(Point start, double azimuthDegrees, double distance, Axes ellipsoid) {
         TriaxialEngine.Shape model = geodesicShape(ellipsoid);

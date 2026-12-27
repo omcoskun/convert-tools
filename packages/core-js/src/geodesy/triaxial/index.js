@@ -98,7 +98,8 @@ export function cartesianToTriaxial(pointValue, options) {
  * @returns {import("../../types.js").TriaxialInverseResult}
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_ARGUMENT,
  *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE,
- *   NO_CONVERGENCE, INPUT_LIMIT_EXCEEDED (a/c above 10)
+ *   NO_CONVERGENCE, INPUT_LIMIT_EXCEEDED (a/c above 10, or a result beyond
+ *   the range of a double)
  */
 export function inverseTriaxialGeodesic(startValue, endValue, options) {
   const model = readModel(options);
@@ -131,8 +132,9 @@ export function inverseTriaxialGeodesic(startValue, endValue, options) {
  * @returns {import("../../types.js").TriaxialDirectResult}
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_ARGUMENT,
  *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE,
- *   INPUT_LIMIT_EXCEEDED (a/c above 10, or a line longer than 20000
- *   integration steps of 0.4 c²/a)
+ *   INPUT_LIMIT_EXCEEDED (a/c above 10, a line longer than 20000 integration
+ *   steps of 0.4 c²/a, or a result beyond the range of a double: the reduced
+ *   length grows exponentially along the middle ellipse y = 0)
  */
 export function directTriaxialGeodesic(startValue, azimuthDegreesValue, distanceValue, options) {
   const model = readModel(options);
