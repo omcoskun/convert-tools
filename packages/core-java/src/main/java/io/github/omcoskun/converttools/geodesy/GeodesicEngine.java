@@ -965,14 +965,16 @@ final class GeodesicEngine {
         ssig1 = normalized[0];
         csig1 = normalized[1];
 
-        // Enforce symmetries when abs(bet2) = -bet1.
+        // Enforce symmetries when abs(bet2) = -bet1. Rounding can make the
+        // square root's argument slightly negative when f < 0 and
+        // bet2 = -bet1 to the last digits.
         double salp2 = cbet2 != cbet1 ? salp0 / cbet2 : salp1;
         double calp2 = cbet2 != cbet1 || Math.abs(sbet2) != -sbet1
-                ? Math.sqrt(
+                ? Math.sqrt(Math.max(0,
                         sq(calp1 * cbet1)
                                 + (cbet1 < -sbet1
                                 ? (cbet2 - cbet1) * (cbet1 + cbet2)
-                                : (sbet1 - sbet2) * (sbet1 + sbet2))
+                                : (sbet1 - sbet2) * (sbet1 + sbet2)))
                 ) / cbet2
                 : Math.abs(calp1);
 

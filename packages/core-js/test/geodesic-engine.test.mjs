@@ -107,6 +107,24 @@ test("inverse geodesic reports the Karney solver and iteration count", () => {
   assert.equal(equator.iterations, 0);
 });
 
+test("prolate meridian pairs with latitudes a rounding error from opposite give a distance", () => {
+  // Rounding made the square root for cos(alp2) slightly negative: 349 of
+  // 200,000 such pairs returned NaN, as GeographicLib 2.7 does.
+  const ellipsoid = { a: 6378137, f: -1 / 298 };
+  const distance = (first, second) =>
+    inverseGeodesic({ latitude: first, longitude: 0 }, { latitude: second, longitude: 180 }, { ellipsoid }).distanceMetres;
+  // GeodSolve -i -e 6378137 -1/298 for the exactly opposite pair
+  assert.ok(Math.abs(distance(-34.80302120399556, 34.80302120399557) - 20048511.58783166) < 1e-7);
+  for (let index = 1; index < 4000; index += 1) {
+    const latitude = (index * 89.9) / 4000;
+    const exact = distance(-latitude, latitude);
+    for (const ulps of [-4, -3, -2, -1, 1, 2, 3, 4]) {
+      const moved = distance(-latitude, latitude * (1 + ulps * Number.EPSILON));
+      assert.ok(Math.abs(moved - exact) < 1e-7, `${latitude} ${ulps}: ${moved} != ${exact}`);
+    }
+  }
+});
+
 test("near-antipodal pairs use the shortest Karney route", () => {
   const start = { latitude: 0, longitude: 0 };
   const end = { latitude: 0.5, longitude: 179.7 };

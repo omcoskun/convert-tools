@@ -408,15 +408,19 @@ function lambda12(
 
   // Enforce the symmetries of |bet2| = -bet1, which can otherwise make the
   // Newton iteration singular. sin(alp2) cos(bet2) = sin(alp0), and calp2 is
-  // the positive root (alp2 in [0, pi/2]).
+  // the positive root (alp2 in [0, pi/2]). Rounding can make the argument
+  // slightly negative when f < 0 and bet2 = -bet1 to the last digits.
   const salp2 = cbet2 !== cbet1 ? salp0 / cbet2 : salp1;
   const calp2 =
     cbet2 !== cbet1 || Math.abs(sbet2) !== -sbet1
       ? Math.sqrt(
-          sq(calp1 * cbet1) +
-            (cbet1 < -sbet1
-              ? (cbet2 - cbet1) * (cbet1 + cbet2)
-              : (sbet1 - sbet2) * (sbet1 + sbet2)),
+          Math.max(
+            0,
+            sq(calp1 * cbet1) +
+              (cbet1 < -sbet1
+                ? (cbet2 - cbet1) * (cbet1 + cbet2)
+                : (sbet1 - sbet2) * (sbet1 + sbet2)),
+          ),
         ) / cbet2
       : Math.abs(calp1);
   // tan(bet2) = tan(sig2) cos(alp2); tan(omg2) = sin(alp0) tan(sig2)

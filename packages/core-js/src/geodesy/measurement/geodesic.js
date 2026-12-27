@@ -187,7 +187,8 @@ export function inverseGeodesic(startValue, endValue, options = {}) {
  * @param {number | string} initialBearingDegreesValue
  * @param {number | string} distanceMetresValue non-negative
  * @param {import("../../types.js").GeodesicOptions} [options] as in
- *   {@link inverseGeodesic}, with the same accuracy for a large flattening
+ *   {@link inverseGeodesic}; for a large flattening the position error is
+ *   about twice the distance error given there
  * @returns {import("../../types.js").DirectGeodesicResult}
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_ARGUMENT,
  *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE

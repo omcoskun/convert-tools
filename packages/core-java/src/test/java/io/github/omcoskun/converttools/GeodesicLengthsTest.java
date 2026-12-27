@@ -43,11 +43,35 @@ public final class GeodesicLengthsTest {
         reducedLengthFiniteDifference();
         uncertainties();
         nearlyAntipodal();
+        prolateOppositeLatitudes();
         meridianLines();
         polylineSummation();
         ellipsoidSemiMinorAxis();
         shortPolylines();
         System.out.println("Java geodesic length and area tests passed.");
+    }
+
+    /**
+     * Rounding made the square root for cos(alp2) slightly negative when the
+     * latitudes are a rounding error from opposite, and the distance NaN.
+     */
+    private static void prolateOppositeLatitudes() {
+        Ellipsoid prolate = ellipsoid("prolate", 6378137, -1 / 298.0);
+        for (int index = 1; index < 4000; index++) {
+            double latitude = index * 89.9 / 4000;
+            GeoPoint start = new GeoPoint(-latitude, 0);
+            double exact = Geodesic.inverse(start, new GeoPoint(latitude, 180), prolate)
+                    .distanceMetres();
+            for (int ulps = -4; ulps <= 4; ulps++) {
+                double moved = Geodesic.inverse(start,
+                        new GeoPoint(latitude * (1 + ulps * Math.ulp(1.0)), 180), prolate)
+                        .distanceMetres();
+                if (!(Math.abs(moved - exact) < 1e-7)) {
+                    throw new AssertionError("prolate " + latitude + " " + ulps + ": "
+                            + moved + " != " + exact);
+                }
+            }
+        }
     }
 
     private static Ellipsoid ellipsoid(String id, double a, double f) {
