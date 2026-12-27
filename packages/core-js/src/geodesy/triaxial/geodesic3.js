@@ -65,6 +65,12 @@ const EQUAL_LENGTH = 1e-13;
 // The pair search of the inverse stops being useful once this many distinct
 // lines are equally short: isolated geodesics come in twos and fours.
 const MANY_EQUAL = 16;
+// A reduced length below minus this (unit b) is not round-off: the line has
+// passed its conjugate point.
+const CONJUGATE = 1e-10;
+// Where addOuterLines looks for the two shorter lines, in degrees.
+const NEAREST_OUTER = 1e-3;
+const FARTHEST_OUTER = 8;
 
 /** The ellipsoid scaled to b = 1, with the shape constants of `model`. */
 function unitModel(model) {
@@ -581,6 +587,10 @@ export function solveTriaxialInverse(model, bet1, omg1, bet2, omg2, tuning = {})
     const solution = newton(u, bet1, omg1, P2, start.alpha, start.s, start.step);
     if (solution !== null) solutions.push(solution);
   }
+  if (!umb1 && !umb2) {
+    addOuterLines(u, bet1, omg1, P2, period, solutions);
+    addMirrorLine(u, bet1, omg1, bet2, omg2, P2, solutions);
+  }
   // Near a conjugate point three lines through P2 can leave within a fraction
   // of a degree of each other: two equally short ones on either side of a
   // slightly longer middle one, closer together than the fine fan resolves.
@@ -597,7 +607,7 @@ export function solveTriaxialInverse(model, bet1, omg1, bet2, omg2, tuning = {})
       distinct.push(solution);
     }
   }
-  const shortestSeed = solutions.reduce((least, solution) => Math.min(least, solution.s), Infinity);
+  const shortestSeed = solutions.length === 0 ? Infinity : shortestOf(solutions).s;
   const equal = distinct.filter((solution) => solution.s - shortestSeed <= EQUAL_LENGTH);
   const paired = equal.length < MANY_EQUAL ? distinct : [];
   for (const a of paired) {
@@ -618,8 +628,7 @@ export function solveTriaxialInverse(model, bet1, omg1, bet2, omg2, tuning = {})
   // below) the one with the larger cos(alp1), then the larger sin(alp1), so
   // that round-off does not decide which one is returned. Umbilical ends keep
   // the shortest line: rules R2 and R3 below fix their labels.
-  let shortest = solutions[0];
-  for (const solution of solutions) if (solution.s < shortest.s) shortest = solution;
+  const shortest = shortestOf(solutions);
   let best = shortest;
   for (const solution of solutions) {
     if (umb1 || umb2 || !(Math.abs(solution.s - shortest.s) <= EQUAL_LENGTH)) continue;
@@ -684,6 +693,51 @@ export function solveTriaxialInverse(model, bet1, omg1, bet2, omg2, tuning = {})
     M21: best.end.dm,
     ambiguous,
   };
+}
+
+/** The shortest of some converged lines, or null when there is none. */
+function shortestOf(solutions) {
+  return solutions.reduce((least, solution) => (least === null || solution.s < least.s ? solution : least), null);
+}
+
+/**
+ * Adds the lines on both sides of a shortest line that has passed its conjugate
+ * point (negative reduced length). Such a line is never the shortest: it is the
+ * middle one of three that leave close together, and the fans can miss both
+ * outer ones. Newton starts further and further out, because from beyond an
+ * outer line it moves inwards to it and from nearer it returns to the middle.
+ */
+function addOuterLines(u, bet1, omg1, P2, period, solutions) {
+  const middle = shortestOf(solutions);
+  if (middle === null || !(middle.end.m < -CONJUGATE)) return;
+  for (const side of [-1, 1]) {
+    for (let offset = NEAREST_OUTER; offset <= FARTHEST_OUTER; offset *= 2) {
+      const line = newton(u, bet1, omg1, P2, middle.alpha + side * offset, middle.s, offset);
+      if (line !== null && line.end.m > 0 && line.s <= middle.s + EQUAL_LENGTH
+        && headingGap(line.alpha, middle.alpha, period) > AMBIGUOUS_HEADING) {
+        solutions.push(line);
+        break;
+      }
+    }
+  }
+}
+
+/**
+ * Adds the twin of the shortest line between opposite latitudes. A line that
+ * leaves towards one pole and arrives moving towards the other has made half an
+ * oscillation in bet; leaving at 180 - alp1 gives another one of the same
+ * length. The cut locus of point 1 is made of these points, and near its ends
+ * the fans can miss one of the two.
+ */
+function addMirrorLine(u, bet1, omg1, bet2, omg2, P2, solutions) {
+  if (bet1[0] !== -bet2[0]) return;
+  const line = shortestOf(solutions);
+  if (line === null) return;
+  const alp1 = angle(line.alpha);
+  const alp2 = directionToHeading(u, bet2, omg2, line.end.V);
+  if (alp1[1] * alp2[1] > 1e-6) return;
+  const twin = newton(u, bet1, omg1, P2, 180 - line.alpha, line.s, 1e-3);
+  if (twin !== null) solutions.push(twin);
 }
 
 /** The angle between two headings in degrees, headings being periodic. */

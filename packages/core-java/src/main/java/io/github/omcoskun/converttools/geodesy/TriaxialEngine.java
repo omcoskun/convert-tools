@@ -96,6 +96,14 @@ final class TriaxialEngine {
     // fours.
     private static final int MANY_EQUAL = 16;
 
+    // A reduced length below minus this (unit b) is not round-off: the line has
+    // passed its conjugate point.
+    private static final double CONJUGATE = 1e-10;
+
+    // Where addOuterLines looks for the two shorter lines, in degrees.
+    private static final double NEAREST_OUTER = 1e-3;
+    private static final double FARTHEST_OUTER = 8;
+
     /** Semiaxes with the shape constants of Ellipsoid3::Ellipsoid3(a, b, c). */
     static final class Shape {
         final double a;
@@ -957,6 +965,10 @@ final class TriaxialEngine {
                 solutions.add(solution);
             }
         }
+        if (!umb1 && !umb2) {
+            addOuterLines(u, bet1, omg1, P2, period, solutions);
+            addMirrorLine(u, bet1, omg1, bet2, omg2, P2, solutions);
+        }
         // Near a conjugate point three lines through P2 can leave within a
         // fraction of a degree of each other: two equally short ones on either
         // side of a slightly longer middle one, closer together than the fine
@@ -1020,12 +1032,7 @@ final class TriaxialEngine {
         // below) the one with the larger cos(alp1), then the larger sin(alp1),
         // so that round-off does not decide which one is returned. Umbilical
         // ends keep the shortest line: rules R2 and R3 below fix their labels.
-        Solution shortest = solutions.get(0);
-        for (Solution solution : solutions) {
-            if (solution.s() < shortest.s()) {
-                shortest = solution;
-            }
-        }
+        Solution shortest = shortestOf(solutions);
         Solution best = shortest;
         for (Solution solution : solutions) {
             if (umb1 || umb2 || !(Math.abs(solution.s() - shortest.s()) <= EQUAL_LENGTH)) {
@@ -1100,6 +1107,70 @@ final class TriaxialEngine {
     /** -1 for sin(omega) &lt; 0, else +1. */
     private static int side(double[] omg) {
         return omg[0] < 0 ? -1 : 1;
+    }
+
+    /** The shortest of some converged lines, or null when there is none. */
+    private static Solution shortestOf(List<Solution> solutions) {
+        Solution least = null;
+        for (Solution solution : solutions) {
+            if (least == null || solution.s() < least.s()) {
+                least = solution;
+            }
+        }
+        return least;
+    }
+
+    /**
+     * Adds the lines on both sides of a shortest line that has passed its
+     * conjugate point (negative reduced length). Such a line is never the
+     * shortest: it is the middle one of three that leave close together, and
+     * the fans can miss both outer ones. Newton starts further and further out,
+     * because from beyond an outer line it moves inwards to it and from nearer
+     * it returns to the middle.
+     */
+    private static void addOuterLines(Shape u, double[] bet1, double[] omg1, double[] P2,
+                                      double period, List<Solution> solutions) {
+        Solution middle = shortestOf(solutions);
+        if (middle == null || !(middle.end().m() < -CONJUGATE)) {
+            return;
+        }
+        for (int side = -1; side <= 1; side += 2) {
+            for (double offset = NEAREST_OUTER; offset <= FARTHEST_OUTER; offset *= 2) {
+                Solution line = newton(u, bet1, omg1, P2, middle.alpha() + side * offset, middle.s(), offset);
+                if (line != null && line.end().m() > 0 && line.s() <= middle.s() + EQUAL_LENGTH
+                        && headingGap(line.alpha(), middle.alpha(), period) > AMBIGUOUS_HEADING) {
+                    solutions.add(line);
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * Adds the twin of the shortest line between opposite latitudes. A line
+     * that leaves towards one pole and arrives moving towards the other has
+     * made half an oscillation in bet; leaving at 180 - alp1 gives another one
+     * of the same length. The cut locus of point 1 is made of these points, and
+     * near its ends the fans can miss one of the two.
+     */
+    private static void addMirrorLine(Shape u, double[] bet1, double[] omg1, double[] bet2,
+                                      double[] omg2, double[] P2, List<Solution> solutions) {
+        if (bet1[0] != -bet2[0]) {
+            return;
+        }
+        Solution line = shortestOf(solutions);
+        if (line == null) {
+            return;
+        }
+        double[] alp1 = angle(line.alpha());
+        double[] alp2 = directionToHeading(u, bet2, omg2, line.end().V());
+        if (alp1[1] * alp2[1] > 1e-6) {
+            return;
+        }
+        Solution twin = newton(u, bet1, omg1, P2, 180 - line.alpha(), line.s(), 1e-3);
+        if (twin != null) {
+            solutions.add(twin);
+        }
     }
 
     /** The angle between two headings in degrees, headings being periodic. */

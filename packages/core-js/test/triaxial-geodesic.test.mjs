@@ -529,6 +529,71 @@ test("a line that ends just short of a conjugate point is not ambiguous, one jus
   }
 });
 
+test("both equally short lines are found right past the end of a cut locus", () => {
+  // The heading 90 line from (beta, omega) meets its conjugate point at beta2 =
+  // -beta and the omega2 below, computed with the direct problem. Past it two
+  // lines of one length leave on both sides of a longer middle one; before it
+  // the line is the only shortest one.
+  const shapes = {
+    WGS84: { a: 6378137, b: 6378137, c: 6356752.314245179 },
+    EARTH3: { a: 6378172, b: 6378102, c: 6356752 },
+    THREE: { a: 3, b: 2, c: 1 },
+    CAYLEY,
+    PROLATE: { a: 1.2, b: 1, c: 1 },
+  };
+  for (const [name, beta, omega, limit] of [
+    ["WGS84", 0, 15, -165.603505919655],
+    ["WGS84", 30, 60, -120.522541636299],
+    ["WGS84", -45, 40, -140.426563904719],
+    ["EARTH3", 0, -160, 19.397247218052],
+    ["EARTH3", 5, -100, 79.397858805026],
+    ["EARTH3", 70, 15, -165.206137677428],
+    ["THREE", 30, 60, 162.301037809645],
+    ["THREE", 70, -160, -7.104654921974],
+    ["CAYLEY", 0, 40, 166.491579195647],
+    ["CAYLEY", 70, 15, 177.837902429948],
+    ["PROLATE", 0, 15, -167.145270719447],
+    ["PROLATE", -45, 40, -151.065723487096],
+  ]) {
+    const ellipsoid = shapes[name];
+    for (const offset of [-1e-6, -1e-8, 1e-8, 1e-6, 3e-5]) {
+      const first = { beta, omega };
+      const second = { beta: -beta, omega: limit + offset / DEGREE };
+      for (const [start, end] of [[first, second], [second, first]]) {
+        const label = `${name} ${JSON.stringify([start, end])}`;
+        const result = inverseTriaxialGeodesic(start, end, { ellipsoid });
+        assert.equal(result.ambiguous, offset > 0, label);
+        assert.ok(result.reducedLength > -1e-9 * ellipsoid.b, `${label}: past its conjugate point`);
+      }
+    }
+  }
+});
+
+test("pairs on which the triaxial solver returned a longer line or missed its twin", () => {
+  const solve = (a, b, c, start, end) => inverseTriaxialGeodesic(
+    { beta: start[0], omega: start[1] }, { beta: end[0], omega: end[1] }, { ellipsoid: { a, b, c } });
+  // Two lines (GeodSolve -E: a12 = 180); the second pair leaves at 84.653 or 95.347.
+  const near = solve(6378137, 6378137, 6356752.314245179,
+    [56.498851074138656, 73.3711513504386], [-56.498851074138656, -106.96175927177791]);
+  assert.equal(near.ambiguous, true);
+  const far = solve(6378137, 6378137, 6356752.314245179,
+    [46.70632972265594, -146.33687264285982], [-46.70632972265594, 33.25126577895717]);
+  assert.equal(far.ambiguous, true);
+  assert.ok(Math.abs(far.initialAzimuthDegrees - 84.653) < 1e-3, `${far.initialAzimuthDegrees}`);
+  // Geod3Solve: 4.44854998044845 at heading 90.2109; the middle line is 3.3e-10 longer.
+  const middle = solve(3, 2, 1, [0, 53.794077057391405], [0, 143.99637335885507]);
+  assert.ok(middle.distance <= 4.44854998044845 + 1e-12, `${middle.distance}`);
+  assert.ok(middle.ambiguous && middle.reducedLength > 0);
+  // The flag needs the finest fan around a focus of a nearly round surface.
+  const round = solve(1.0000002212619115, 1.0000002212619115, 1,
+    [72.92700946331024, 0], [-72.92700946331024, 179.99998831015952]);
+  assert.equal(round.ambiguous, true);
+  // Without a cut-off the search over pairs of equal lines takes 17 times longer.
+  const start = performance.now();
+  solve(3.5203916376095474, 1, 1, [90, 0], [-89.99999999999608, -179.99999999997146]);
+  assert.ok(performance.now() - start < 4000, "too slow");
+});
+
 test("the inverse from an umbilic finds the shortest line right up to the opposite umbilic", () => {
   // Every line from an umbilic is the shortest one until it meets the opposite
   // umbilic, so the inverse has to return the length of the direct line. Points

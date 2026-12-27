@@ -62,6 +62,8 @@ public final class TriaxialGeodesicTest {
         oppositePoles();
         shortLinesNotAmbiguous();
         nearConjugate();
+        pastTheCutLocusEnd();
+        missedTwins();
         umbilicToNearOpposite();
         System.out.println("Java triaxial geodesic tests passed.");
     }
@@ -680,6 +682,69 @@ public final class TriaxialGeodesicTest {
                         sign * offset + " rad past the conjugate point: ambiguous");
             }
         }
+    }
+
+    /**
+     * The heading 90 line from (beta, omega) meets its conjugate point at
+     * beta2 = -beta and the omega2 below. Past it two lines of one length leave
+     * on both sides of a longer middle one; before it the line is the only
+     * shortest one.
+     */
+    private static void pastTheCutLocusEnd() {
+        Axes three = new Axes(3, 2, 1);
+        Axes prolate = new Axes(1.2, 1, 1);
+        Object[][] rows = {
+                {WGS84, 0.0, 15.0, -165.603505919655},
+                {WGS84, 30.0, 60.0, -120.522541636299},
+                {WGS84, -45.0, 40.0, -140.426563904719},
+                {EARTH3, 0.0, -160.0, 19.397247218052},
+                {EARTH3, 5.0, -100.0, 79.397858805026},
+                {EARTH3, 70.0, 15.0, -165.206137677428},
+                {three, 30.0, 60.0, 162.301037809645},
+                {three, 70.0, -160.0, -7.104654921974},
+                {CAYLEY, 0.0, 40.0, 166.491579195647},
+                {CAYLEY, 70.0, 15.0, 177.837902429948},
+                {prolate, 0.0, 15.0, -167.145270719447},
+                {prolate, -45.0, 40.0, -151.065723487096},
+        };
+        for (Object[] row : rows) {
+            Axes axes = (Axes) row[0];
+            double beta = (Double) row[1];
+            for (double offset : new double[] {-1e-6, -1e-8, 1e-8, 1e-6, 3e-5}) {
+                Point first = new Point(beta, (Double) row[2]);
+                Point second = new Point(-beta, (Double) row[3] + Math.toDegrees(offset));
+                for (List<Point> pair : List.of(List.of(first, second), List.of(second, first))) {
+                    TriaxialGeodesic.InverseResult result = TriaxialGeodesic.inverse(pair.get(0), pair.get(1), axes);
+                    check(result.ambiguous() == offset > 0, axes + " " + pair + ": ambiguous");
+                    check(result.reducedLength() > -1e-9 * axes.b(), axes + " " + pair + ": past its conjugate point");
+                }
+            }
+        }
+    }
+
+    /** Pairs on which the solver returned a longer line or missed its twin. */
+    private static void missedTwins() {
+        // Two lines (GeodSolve -E: a12 = 180); the second pair leaves at 84.653 or 95.347.
+        check(TriaxialGeodesic.inverse(new Point(56.498851074138656, 73.3711513504386),
+                new Point(-56.498851074138656, -106.96175927177791), WGS84).ambiguous(), "0.25 m past the end");
+        TriaxialGeodesic.InverseResult far = TriaxialGeodesic.inverse(
+                new Point(46.70632972265594, -146.33687264285982),
+                new Point(-46.70632972265594, 33.25126577895717), WGS84);
+        check(far.ambiguous() && Math.abs(far.initialAzimuthDegrees() - 84.653) < 1e-3, "200 m past the end");
+        // Geod3Solve: 4.44854998044845 at heading 90.2109; the middle line is 3.3e-10 longer.
+        TriaxialGeodesic.InverseResult middle = TriaxialGeodesic.inverse(
+                new Point(0, 53.794077057391405), new Point(0, 143.99637335885507), new Axes(3, 2, 1));
+        check(middle.distance() <= 4.44854998044845 + 1e-12 && middle.ambiguous() && middle.reducedLength() > 0,
+                "middle line returned: " + middle);
+        // The flag needs the finest fan around a focus of a nearly round surface.
+        check(TriaxialGeodesic.inverse(new Point(72.92700946331024, 0),
+                new Point(-72.92700946331024, 179.99998831015952),
+                new Axes(1.0000002212619115, 1.0000002212619115, 1)).ambiguous(), "nearly round surface");
+        // Without a cut-off the search over pairs of equal lines takes 17 times longer.
+        long start = System.nanoTime();
+        TriaxialGeodesic.inverse(new Point(90, 0), new Point(-89.99999999999608, -179.99999999997146),
+                new Axes(3.5203916376095474, 1, 1));
+        check(System.nanoTime() - start < 4_000_000_000L, "equal lines: too slow");
     }
 
     /**
