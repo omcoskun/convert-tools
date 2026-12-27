@@ -20,6 +20,16 @@ Girdiler sabit tohumlu (`0x5eedc0de`) bir üreteçten gelir; aynı araç sürüm
 çıktı bayt bayt aynıdır. `test-vectors/manifest.json` her dosyanın satır sayısını,
 SHA-256 özetini, kaynak komutunu, araç sürümlerini ve atlanan satırları kaydeder.
 
+`grid-factors.csv`, `local-frame.csv` ve `turkiye-tm.csv` ayrı bir üreteçten
+gelir; o da çekirdek kodunu içe aktarmaz, GeographicLib'in yanında PROJ ister ve
+manifest kaydını kendisi yazar:
+
+```bash
+node contracts/tools/generate-projection-vectors.mjs           # üç dosyayı yazar
+node contracts/tools/generate-projection-vectors.mjs --check   # yalnız karşılaştırır
+python3 contracts/tools/check_projection_vectors.py            # 50 basamakla denetler
+```
+
 ### Bir vektör dosyası değiştiğinde veya eklendiğinde
 
 İki dilin testleri dizindeki her dosyanın satır sayısını ve SHA-256 özetini
@@ -39,7 +49,9 @@ Tolerans sütunu olan yeni bir dosyanın sınırı 1e-8'dir; daha genişi gereki
 gerekçesiyle iki testteki sınır tablosuna eklenir.
 
 Bu sürümdeki üretim ortamı: GeographicLib 2.7 (`GeoConvert`, `GeodSolve`, C++
-kütüphanesi), Python 3.15.2, Apple clang 21.
+kütüphanesi), Python 3.15.2, Apple clang 21. Projeksiyon dosyalarında ayrıca
+`TransverseMercatorProj`, `ConicProj` ve `CartConvert` (GeographicLib 2.7) ile
+`cs2cs` (PROJ 9.9.0, EPSG v13.102).
 
 ## Dosyalar
 
@@ -73,6 +85,9 @@ kütüphanesi), Python 3.15.2, Apple clang 21.
 | `display-formats.csv` | 5416 | GeographicLib `DMS::Encode(açı, SECOND/MINUTE, basamak, LATITUDE/LONGITUDE, ':')`; DMS ve DDM, basamak 0–9; rastgele açılar ve taşma/yarım birim kenarları | birebir metin (bileşenler `:` ile) |
 | `display-ties.csv` | 2240 | GeographicLib `DMS::Encode`, `display-formats.csv` ile aynı biçim; gösterilen son hanesi tam yarımda kalan açılar (1/8°–1/512° katları), basamak 0–4. DMS satırları ve 0–1 basamaklı DDM satırları `GeoConvert -:` çıktısıyla da aynıdır | birebir metin (yarım, çift haneye) |
 | `nmea.csv` | 5416 | GeographicLib `DMS::Encode(açı, MINUTE, basamak, LATITUDE/LONGITUDE, ':')`, `:` kaldırılarak; çözümleme beklentisi tam tamsayı aritmetiğiyle `derece + dakika/60` | birebir metin; çözümlemede yarım son hane |
+| `grid-factors.csv` | 2912 | `GeoConvert -s -c -p 9` (standart zon ve UPS); zorlanmış zonda `TransverseMercatorProj -l BOYLAM0 -k 0.9996 -p 9`, zorlanmış UPS'te `ConicProj -c 90 90 -k 0.994 -p 9` (güneyde `-90 -90`) | yakınsama 1e-11°, ölçek 1e-13 |
+| `local-frame.csv` | 2050 | `CartConvert -l ENLEM0 BOYLAM0 YÜKSEKLİK0 -p 9` (1 030 ileri) ve `CartConvert -r -l …` (1 020 ters) | 1e-8 m; terste yer mesafesi ve yükseklik |
+| `turkiye-tm.csv` | 3549 | `cs2cs TABAN KOD -f %.9f` (1 779 ileri) ve `cs2cs KOD TABAN -f %.14f` (1 770 ters); `turkiye-crs.csv`'deki 32 projeksiyonun her biri için iki yönde 64 nokta, dilim numaralı 14 kodda yalnız orta boylamdan 500 km'ye kadar olanlar | 1e-8 m; terste yer mesafesi |
 | `unit-conversions.csv` | 4 | Tanımlar: 1 uluslararası deniz mili = 1852 m, 1 uluslararası ayak = 0,3048 m (kesin) | birebir kesir |
 | `holdout.txt` | 1 | Ayrılmış örneklerin anahtarı; `enabled` olmalıdır | birebir |
 
@@ -121,6 +136,7 @@ hesaplar.
 | `error-cases.csv` | 133 | Reddedilen girdiler ve hata kodları |
 | `named-point-cases.csv` | 31 | `{ latitude, longitude }` nesnesinden MGRS, GARS ve GEOREF kodu. `first` beklenen koddur, `second` boştur. Beklenen değerler GeoConvert'ten ve GeographicLib 2.7'nin GARS ve GEOREF sınıflarındandır |
 | `crs-catalog.csv` | 126 | Desteklenen her CRS kodunun adı, türü, eksenleri (EPSG sırasında), birimi, datumu ve kullanım alanı |
+| `turkiye-crs.csv` | 36 | TUREF ve ED50 kodlarının adı, türü, eksenleri (EPSG sırasında), birimi, datumu, taban coğrafi kodu, elipsoidi (a, 1/f), dilim orta meridyeni, ölçeği, yanlış doğu ve kuzey değeri, kullanım alanı |
 
 Hücrelerde virgül, denetim karakteri ve olağan dışı boşluk `\uXXXX` olarak
 yazılır. GeoConvert'in kabul edip bizim reddettiklerimiz bilinçlidir:
@@ -132,9 +148,18 @@ aşan boylam, görünmeyen karakterler (U+200B, U+2063, U+2064) ve `➕` `➖`. 
 karşılaştırır. Alanlar EPSG'deki gibidir: EPSG:32629'un alanı −12,01° ile −6°
 boylamları ve 0° ile 84,01° enlemleri arasıdır, öteki UTM zonları tam derecelidir.
 
+`turkiye-crs.csv`, `node contracts/tools/build-turkiye-crs.mjs` ile aynı kaynaktan
+üretilir (`--check` yalnız karşılaştırır). Projeksiyon sütunları projeksiyon
+olmayan dört kodda (EPSG:5250, 5251, 5252, 4230) boştur. Başlangıç enlemi bütün
+kodlarda 0'dır; sütunu yoktur, üreteç başka bir değer görürse durur. TM ve 3°
+Gauss-Krüger kodlarında EPSG'nin ilk ekseni kuzey, ED50 / UTM kodlarında
+doğudur. EPSG'deki öteki iki TUREF kodu (EPSG:5636 LAEA Europe, EPSG:5637 LCC
+Europe) TM olmadığı için dosyada yoktur.
+
 `npm run test:parity` iki çekirdeği sabit tohumlu 40 000 rastgele ve bozuk
 girdiyle karşılaştırır; `-- --count N --seed S` ile büyütülür, `--geoconvert`
-aynı açıları GeoConvert'e de sorar. Eksik, fazla veya yanlış türde alan taşıyan
+aynı açıları GeoConvert'e de sorar. Bütün birim çiftleri ve Türkiye modülünün
+bütün kod çiftleri (alanın içinde ve dışında) her çalıştırmada denenir. Eksik, fazla veya yanlış türde alan taşıyan
 nesneler Java'da yazılamadığı için yalnız JavaScript'te denetlenir.
 
 ### Kapsanan kenar durumları
@@ -197,6 +222,26 @@ bir satır, sonuç doğru olsa bile testi düşürür.
   değişmez. Ölçülen en büyük mutlak fark iki dilde 7,45e-9 m, en büyük
   enlem/boylam farkı 2,84e-14°'dir. 1e-11° sınırı yuvarlanmış CartConvert
   çıktısındaki 1e-14° çözünürlüğün üstündedir.
+- **Yakınsama 1e-11°, ölçek 1e-13.** `check_projection_vectors.py`
+  `grid-factors.csv`'nin her satırını 50 basamaklı ondalık aritmetikle ve seri
+  kullanmadan (karmaşık enlemle) yeniden hesaplar. En büyük fark yakınsamada
+  5,0e-14°, ölçekte 9,8e-16'dır; yakınsama farkının çoğu GeoConvert'in 13 ondalıklı
+  yazımıdır. Sınır bunun yüz katından geniştir. Yakınsama bir yöndür: 180° ile
+  −180° aynıdır, fark 360°'ye göre alınır. Kutupta yakınsama GeographicLib'deki
+  gibi kuzeyde boylam, güneyde boylamın ters işaretlisidir. Sıfırın işareti
+  sözleşmenin parçası değildir.
+- **Yerel çerçeve: 1e-8 m.** Aynı denetimde CartConvert'in en büyük hatası ileride
+  3,5 nm, terste 4,2 nm'dir: yer merkezli koordinatın `double` adımı 0,9 nm'dir ve
+  hesapta birkaç kez yuvarlanır. Bu yüzden dosya 1e-8 m'den dar bir sınır taşımaz.
+  Ters satırlarda sınır derece değil, yer mesafesidir (boylam farkı enlemin
+  kosinüsüyle çarpılır) ve yükseklikle birlikte alınır; kutupta boylam serbesttir.
+  Uzaklık 0–1000 km, yükseklik −500 m–100 km'dir. PROJ'un yer merkezliden enlem ve
+  yüksekliğe dönüşümü yaklaşıktır: aynı satırlarda 100 km yükseklikte 0,13 mm'ye kadar
+  ayrılır; bu yönde referans olarak kullanılmaz.
+- **Türkiye projeksiyonları: 1e-8 m.** `cs2cs` çıktısının 50 basamaklı hesaptan en
+  büyük farkı 2,7 nm'dir. İleri satırlarda alanın dört köşesi tamdır. Ters
+  satırların girdisi milimetreye yuvarlanmış ızgara değeridir ve alanın sınırından
+  en az 1e-7° içeridedir; böylece yuvarlama noktayı alanın dışına çıkarmaz.
 - **UTM/UPS/MGRS: 1e-8 m.** GeographicLib 6. derece Krüger serisini kullanır
   (Karney 2011; merkez meridyenden 3900 km içinde 5 nm doğruluk). Çekirdekler aynı
   seriyi uygular; ölçülen en büyük fark iki dilde 4,8 nm'dir. Eski 1 µm sınırı

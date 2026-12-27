@@ -23,10 +23,14 @@ import type {
   GeodeticCoordinate,
   GeoPoint,
   GeoPointWithHeight,
+  GeodeticPoint,
   GeorefCell,
   GeorefSource,
   GridCoordinate,
+  GridFactors,
+  GridFactorsOptions,
   GridPointSource,
+  LocalFrame,
   MgrsCell,
   MgrsSource,
   NumberInput,
@@ -208,6 +212,13 @@ export function utmUpsInverse(
   options?: UtmInverseOptions,
 ): NumericGeoPoint;
 
+/**
+ * Meridian convergence and point scale of UTM, or of UPS (zone 0) where UTM
+ * does not apply: grid bearing = true bearing - convergenceDegrees.
+ * @param options `{ zone }`: 1–60, or 0 for UPS; default the standard zone
+ */
+export function gridFactors(point: GeoPoint, options?: GridFactorsOptions): GridFactors;
+
 /** Geodetic to ECEF coordinates in metres; without `height` it is 0. */
 export function geodeticToEcef(point: GeoPointWithHeight): EcefCoordinate;
 /** Latitude first. The form with one object cannot be called in the wrong order. */
@@ -219,6 +230,14 @@ export function geodeticToEcef(
 
 /** ECEF coordinates in metres to latitude, longitude and ellipsoidal height. */
 export function ecefToGeodetic(x: NumberInput, y: NumberInput, z: NumberInput): GeodeticCoordinate;
+
+/**
+ * Metres to the east, north and up (or north, east and down) of an origin. The
+ * result is frozen; its functions convert positions both ways.
+ * @example
+ * createLocalFrame({ latitude: 39.9, longitude: 32.8, height: 900 }).toEnu({ latitude: 40, longitude: 33 })
+ */
+export function createLocalFrame(origin: GeodeticPoint): LocalFrame;
 
 /**
  * Transforms a position between two supported CRSs. The coordinates have

@@ -33,7 +33,8 @@ export function convertLength(
 ): UnitConversion<"length">;
 
 /**
- * Exact conversion between two units of one category.
+ * Exact conversion between two units of one category, "length" or "angle", e.g.
+ * `convertUnits("45", "angle", "degree", "nato-mil")`.
  * @param precision fraction digits of the display `value`, default 24
  */
 export function convertUnits<C extends UnitCategoryId>(

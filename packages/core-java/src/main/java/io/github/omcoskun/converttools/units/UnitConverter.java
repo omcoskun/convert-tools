@@ -52,7 +52,7 @@ public final class UnitConverter {
 
         return new UnitConversion(
                 result,
-                base,
+                "length".equals(categoryId) ? base : null,
                 result.format(precision),
                 exactDecimal,
                 !exactDecimal,

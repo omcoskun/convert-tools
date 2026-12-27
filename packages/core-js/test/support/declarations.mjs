@@ -85,7 +85,9 @@ function resolve(node, scope) {
   if (node.type === "TSConditionalType") {
     const allowed = new Set(literals(node.extendsType, scope));
     const values = literals(node.checkType, scope);
-    if (values.includes(ANY)) return [{ type: "Choice", types: [node.trueType, node.falseType].map((type) => ({ node: type, scope })) }, scope];
+    // A union on the left is decided member by member.
+    const some = values.some((value) => allowed.has(value)) && !values.every((value) => allowed.has(value));
+    if (some || values.includes(ANY)) return [{ type: "Choice", types: [node.trueType, node.falseType].map((type) => ({ node: type, scope })) }, scope];
     return resolve(values.every((value) => allowed.has(value)) ? node.trueType : node.falseType, scope);
   }
   if (node.type === "TSIndexedAccessType") {
@@ -106,6 +108,9 @@ function resolve(node, scope) {
   const inner = bind(declaration, node.typeParameters?.params ?? [], scope);
   return declaration.type === "TSTypeAliasDeclaration" ? resolve(declaration.typeAnnotation, inner) : [declaration, inner];
 }
+
+/** A type together with its scope, which a part of a union can bring along. */
+const opened = (type, scope) => (type.node ? type : { node: type, scope });
 
 /** Every string or number of a union of literals. */
 export function literals(typeNode, outer) {
@@ -156,7 +161,7 @@ function membersOf(typeNode, outer) {
     return members;
   }
   if (node.type === "TSIntersectionType") {
-    return new Map(node.types.flatMap((type) => [...membersOf(type, scope)]));
+    return new Map(node.types.map((type) => opened(type, scope)).flatMap((part) => [...membersOf(part.node, part.scope)]));
   }
   if (node.type === "TSTypeReference" && node.typeName.name === "Readonly") {
     return new Map([...membersOf(node.typeParameters.params[0], scope)].map(([name, member]) => [name, { ...member, readonly: true }]));
@@ -182,13 +187,19 @@ export function mismatches(value, typeNode, outer, path = "result") {
     const attempts = node.types.map((type) => mismatches(value, type.node ?? type, type.scope ?? scope, path));
     return attempts.sort((a, b) => a.length - b.length)[0];
   }
-  if (node.type === "TSIntersectionType" && node.types.some((type) => resolve(type, scope)[0].type === "TSUnionType")) {
-    const index = node.types.findIndex((type) => resolve(type, scope)[0].type === "TSUnionType");
-    const [union, inner] = resolve(node.types[index], scope);
-    const rest = node.types.filter((_, i) => i !== index);
-    const choices = union.types.map((type) => mismatches(value, { ...node, types: [type, ...rest] }, inner, path));
-    return choices.sort((a, b) => a.length - b.length)[0];
+  if (node.type === "TSIntersectionType") {
+    // A union among the parts: each of its members with the other parts.
+    const parts = node.types.map((type) => opened(type, scope));
+    const resolved = parts.map((part) => resolve(part.node, part.scope));
+    const index = resolved.findIndex(([part]) => part.type === "TSUnionType" || part.type === "Choice");
+    if (index !== -1) {
+      const [union, inner] = resolved[index];
+      const choices = union.types.map((type) =>
+        mismatches(value, { ...node, types: [opened(type, inner), ...parts.filter((_, i) => i !== index)] }, scope, path));
+      return choices.sort((a, b) => a.length - b.length)[0];
+    }
   }
+  if (node.type === "TSFunctionType") return typeof value === "function" ? [] : [`${path}: not a function`];
   const list = node.type === "TSTypeOperator" && node.operator === "readonly" ? node.typeAnnotation : node;
   if (list.type === "TSArrayType") {
     if (!Array.isArray(value)) return [`${path}: not an array`];

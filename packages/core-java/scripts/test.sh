@@ -8,6 +8,6 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 find "$ROOT/packages/core-java/src/main/java" "$ROOT/packages/core-java/src/test/java" -name '*.java' -print0 \
   | xargs -0 javac --release 17 -Xlint:all -Werror -d "$OUT"
-for test in ContractTest CoordinateContractTest NamedPointTest CrsPointTest CrsCatalogTest EcefTest ReferenceVectorTest ErrorContractTest InputRulesTest NmeaContractTest GeodesicLengthsTest TriaxialGeodesicTest HoldoutTest EvidenceTest ThreadSafetyTest; do
+for test in ContractTest CoordinateContractTest NamedPointTest CrsPointTest CrsCatalogTest TurkiyeCrsTest EcefTest LocalFrameTest GridFactorsTest ReferenceVectorTest ErrorContractTest InputRulesTest NmeaContractTest GeodesicLengthsTest TriaxialGeodesicTest HoldoutTest EvidenceTest ThreadSafetyTest; do
   java -ea -cp "$OUT" "io.github.omcoskun.converttools.$test" "$ROOT/contracts/test-vectors"
 done

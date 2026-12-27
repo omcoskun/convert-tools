@@ -4,10 +4,37 @@ Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-t
 
 ## Yayımlanmamış
 
-1.2.0'da çalışan her çağrı aynı değeri ve aynı metni verir.
+1.2.0'da çalışan her çağrı aynı değeri ve aynı metni verir; tek istisna aşağıdaki
+birim listesidir.
+
+### Uzayan listeler: birimler ve `convertToAll`
+
+- **Uzunlukta 9 yerine 12 birim vardır.** `us-survey-foot`, `fathom` ve
+  `data-mile` listenin sonundadır. `convertToAll(değer, "length", birim)` bu
+  yüzden 8 yerine 11 satır döndürür; eski satırların değeri ve sırası değişmedi.
+  `getCategory("length").units` ve Java'da `UnitCatalog.length().units()` da uzadı.
+- **İkinci kategori vardır.** `UNIT_CATEGORIES` ve `UnitCatalog.categories()`
+  artık `length` ve `angle` içerir.
+- Satır veya kategori sayısını sabit sayan, ya da listenin tamamını ekrana basan
+  kodu denetleyin. Varsayılan birimler değişmedi.
 
 ### Eklenenler
 
+- **Yakınsama ve ölçek.** `gridFactors({ latitude, longitude }, { zone })`;
+  Java'da `UtmUps.gridFactors`. UTM ve UPS'te grid kuzeyinin gerçek kuzeyden
+  açısını ve nokta ölçeğini verir.
+- **Yerel çerçeve.** `createLocalFrame(başlangıç)`; Java'da `LocalFrame.at`.
+  Enlem/boylam/yükseklik ve ECEF ile doğu-kuzey-yukarı (ENU) veya
+  kuzey-doğu-aşağı (NED) metreleri arasında iki yönde çevirir. `height`
+  zorunludur.
+- **Yeni birimler.** Uzunluk: ABD ölçme ayağı (1200/3937 m), kulaç (1,8288 m),
+  veri mili (1828,8 m). Açı: derece, yay dakikası, yay saniyesi, NATO milyemi
+  (tam tur 6400), gon, tam tur. Radyan yoktur; oranı irrasyoneldir.
+- **Türkiye modülü.** `@omcoskun/convert-tools/turkiye`
+  (`transformTurkiyePoint`, `getTurkiyeCrs`, `TURKIYE_CRS_CODES`); Java'da
+  `coordinates.turkiye.TurkiyeCrs`. TUREF ve ED50'nin 36 EPSG kodu ile WGS 84.
+  TUREF ile WGS 84 eşit sayılır ve sonuç bunu 1 m doğrulukla bildirir; ED50 başka
+  datuma çevrilmez. Dilim numarası taşıyan sağa değer koda uymazsa reddedilir.
 - **Adlı nokta.** `encodeMgrs`, `encodeGars`, `encodeGeoref`, `utmUpsForward` ve
   `geodeticToEcef` tek bir `{ latitude, longitude }` nesnesi de alır
   (`geodeticToEcef` için isteğe bağlı `height`); enlem ile boylamın sırası
@@ -28,12 +55,18 @@ Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-t
 - `THIRD_PARTY_NOTICES.md`: GeographicLib'den port edilen kodun listesi, MIT
   lisans metni ve EPSG veri setinin kaynağı. npm paketinde ve jar'da bulunur.
 - `docs/KNOWN_LIMITATIONS.md`: kapsam dışı durumlar ve doğruluğun bittiği yerler.
+- `docs/CRS_SUPPORT.md`: desteklenen kodlar, işlemler ve doğrulukları;
+  desteklenmeyenler ve nedenleri.
 
 ### Değişenler
 
 - **Java modül adı** artık sabittir: `io.github.omcoskun.converttools`. Önceden
   jar'ın dosya adından geliyordu (`convert.tools`). `module-info.java`
   kullanıyorsanız `requires` satırını değiştirin; classpath'te fark yoktur.
+- **`coordinateResults` noktadaki `crs` alanına bakar** (JavaScript).
+  `EPSG:4326` veya `EPSG:4979` değilse `UNSUPPORTED_CRS` verir; önceden alan yok
+  sayılıyordu ve ED50 noktası WGS 84 gibi yazılıyordu. `crs` alanı olmayan nokta
+  için değişen bir şey yoktur. Adlı nokta alan yeni çağrılar da aynı kurala uyar.
 - **JavaScript hata kodu.** Adlı nokta alan beş fonksiyona ilk değer olarak nokta
   olmayan bir nesne verilirse kod `INVALID_ARGUMENT`'tır (önceden
   `INVALID_NUMBER` veya `LATITUDE_OUT_OF_RANGE`).
@@ -45,7 +78,16 @@ Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-t
 - README'lerdeki doğruluk iddiaları 1.2.0 koduyla yeniden ölçüldü ve düzeltildi;
   test vektörlerinin dışındaki aralıklar eklendi.
 - `npm run test:parity` yeni fonksiyonları, bozuk nokta nesnelerini ve binlik
-  virgüllü metre metinlerini de iki dilde karşılaştırır.
+  virgüllü metre metinlerini de iki dilde karşılaştırır. Bütün birim çiftleri ve
+  Türkiye modülünün bütün kod çiftleri (alanın içinde ve dışında) her çalıştırmada
+  denenir.
+- Yeni sözleşme dosyaları: `grid-factors.csv`, `local-frame.csv`,
+  `turkiye-tm.csv`, `turkiye-crs.csv`. Değerler GeographicLib 2.7 ve PROJ
+  9.9.0'dandır ve 50 basamaklı aritmetikle denetlenir.
+- Transverse Mercator serisi ve ECEF formülleri artık her dönel elipsoit için tek
+  yerdedir. UTM, UPS ve ECEF sonuçları 1.2.0 ile bit düzeyinde aynıdır:
+  sözleşme dosyalarının bütün noktaları ve JavaScript'te 4.000.000, Java'da
+  2.100.000 rastgele çağrı karşılaştırıldı.
 - Java'da `ThreadSafetyTest`: aynı çağrılar 16 iş parçacığında aynı anda yapılır,
   sonuç tek iş parçacığınınkiyle aynıdır.
 

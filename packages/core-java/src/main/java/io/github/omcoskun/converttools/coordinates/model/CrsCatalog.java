@@ -69,6 +69,19 @@ public final class CrsCatalog {
         return definition;
     }
 
+    /**
+     * As {@link #find}, with null when there is none: a point of
+     * {@code TurkiyeCrs} should not cost an exception. A number of ten digits
+     * and more is left to {@code find}.
+     */
+    static CrsDefinition findOrNull(String value) {
+        Matcher matcher = EPSG.matcher(
+                TextInput.upperAscii(TextInput.strip(value)));
+        return matcher.matches() && matcher.group(1).length() < 10
+                ? DEFINITIONS.get(Integer.valueOf(matcher.group(1)))
+                : null;
+    }
+
     private static Map<Integer, CrsDefinition> definitions() {
         Map<Integer, CrsDefinition> result = new TreeMap<>();
         AreaOfUse world = new AreaOfUse(-180, -90, 180, 90);

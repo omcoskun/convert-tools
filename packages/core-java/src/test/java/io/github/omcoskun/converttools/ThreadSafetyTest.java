@@ -8,10 +8,14 @@ import io.github.omcoskun.converttools.coordinates.grid.Mgrs;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 import io.github.omcoskun.converttools.coordinates.model.CoordinateSource;
 import io.github.omcoskun.converttools.coordinates.model.CrsPoint;
+import io.github.omcoskun.converttools.coordinates.model.EnuCoordinate;
+import io.github.omcoskun.converttools.coordinates.model.GeodeticCoordinate;
 import io.github.omcoskun.converttools.coordinates.model.GridCoordinate;
 import io.github.omcoskun.converttools.coordinates.projection.CrsTransformer;
 import io.github.omcoskun.converttools.coordinates.projection.Geocentric;
+import io.github.omcoskun.converttools.coordinates.projection.LocalFrame;
 import io.github.omcoskun.converttools.coordinates.projection.UtmUps;
+import io.github.omcoskun.converttools.coordinates.turkiye.TurkiyeCrs;
 import io.github.omcoskun.converttools.geodesy.Ellipsoid;
 import io.github.omcoskun.converttools.geodesy.GeoPoint;
 import io.github.omcoskun.converttools.geodesy.Geodesic;
@@ -97,6 +101,7 @@ public final class ThreadSafetyTest {
         List<Supplier<?>> calls = new ArrayList<>();
         TriaxialGeodesic.Axes axes = new TriaxialGeodesic.Axes(6378172, 6378102, 6356752);
         Ellipsoid sphere = new Ellipsoid("sphere", 6371000, 0, 6371000);
+        LocalFrame shared = LocalFrame.at(new GeodeticCoordinate(39.9, 32.8, 900));
         for (int index = 0; index < POINTS; index++) {
             double latitude = random.nextDouble() * 180 - 90;
             double longitude = random.nextDouble() * 360 - 180;
@@ -142,6 +147,21 @@ public final class ThreadSafetyTest {
                 return ecef + " " + Geocentric.ecefToGeodetic(ecef.x(), ecef.y(), ecef.z());
             });
 
+            calls.add(() -> UtmUps.gridFactors(point) + " " + UtmUps.gridFactors(
+                    point, UtmUps.standardUtmZone(latitude, longitude)));
+            calls.add(() -> shared.toEnu(new GeodeticCoordinate(latitude, longitude, height)) + " "
+                    + shared.fromEnu(new EnuCoordinate(distance / 1000, azimuth, height)));
+            calls.add(() -> LocalFrame.at(new GeodeticCoordinate(latitude, longitude, height))
+                    .toNed(new GeodeticCoordinate(latitude2, longitude2, 0)));
+            // Pairs of ED50 and another datum fail.
+            CrsPoint inTurkiye = CrsPoint.geographic3D(
+                    "EPSG:5251", 36 + 6 * random.nextDouble(), 26 + 18 * random.nextDouble(), height);
+            String turkish = TurkiyeCrs.CODES.get(random.nextInt(TurkiyeCrs.CODES.size()));
+            calls.add(() -> TurkiyeCrs.transform(inTurkiye, turkish));
+            calls.add(() -> TurkiyeCrs.transform(
+                    TurkiyeCrs.transform(inTurkiye, "EPSG:5254").point(), "EPSG:5275"));
+            calls.add(() -> TurkiyeCrs.describe(turkish));
+
             GeoPoint start = new GeoPoint(latitude, longitude);
             GeoPoint end = new GeoPoint(latitude2, longitude2);
             calls.add(() -> Geodesic.inverse(start, end));
@@ -149,6 +169,7 @@ public final class ThreadSafetyTest {
             calls.add(() -> Geodesic.direct(start, azimuth, distance));
             calls.add(() -> LengthConverter.convert(latitudeText, "nautical-mile", "foot", 24));
             calls.add(() -> UnitConverter.convert(longitudeText, "length", "metre", "mile", 24));
+            calls.add(() -> UnitConverter.convert(longitudeText, "angle", "degree", "nato-mil", 24));
             if (index % 20 == 0) {
                 calls.add(() -> Geodesic.samplePath(start, end, 500000, 200));
                 calls.add(() -> Geodesic.measurePolyline(List.of(start, end, new GeoPoint(0, 0))));

@@ -1,5 +1,9 @@
 package io.github.omcoskun.converttools.units;
 
+/**
+ * An exact conversion and its decimal text. {@code exactMetres} is null when
+ * the category is not length.
+ */
 public record UnitConversion(
         Rational exactValue,
         Rational exactMetres,

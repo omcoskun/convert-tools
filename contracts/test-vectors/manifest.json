@@ -84,10 +84,22 @@
       "source": "GeographicLib Georef::Forward(lat, lon, PRECISION) and Georef::Reverse(centerp=true) via geographiclib-helper"
     },
     {
+      "name": "grid-factors.csv",
+      "rows": 2912,
+      "sha256": "e9e5d6247822f1ba013179d561ee162c595fe75f4e52dcc06cf564ca7ec9b199",
+      "source": "GeoConvert -s -c -p 9 (standard zones and UPS); TransverseMercatorProj -l LON0 -k 0.9996 -p 9 (forced zone 1 to 60); ConicProj -c LAT LAT -l 0 -k 0.994 -p 9 with LAT 90 or -90 (forced zone 0)"
+    },
+    {
       "name": "holdout.txt",
       "rows": 1,
       "sha256": "e056a35db086947e2f5969d747f0a7517bff00c7ffff1f9e7b47b72bfac9d948",
       "source": "Switch of the hold-out checks: enabled or disabled"
+    },
+    {
+      "name": "local-frame.csv",
+      "rows": 2050,
+      "sha256": "3fb1262d3834f95b06dfc821b639f327d8af030f2419c962392c480005f6cd8a",
+      "source": "CartConvert -l LAT0 LON0 H0 -p 9 (forward: lat lon h -> east north up) and CartConvert -r -l LAT0 LON0 H0 -p 9 (inverse); far points placed with GeodSolve -p 9"
     },
     {
       "name": "mgrs-cell.csv",
@@ -172,6 +184,12 @@
       "rows": 100,
       "sha256": "bbb846833b5c4288daabf72f48b6e333b5d79d0bf5fbf11e3727a6fcbb586e76",
       "source": "Geod3Solve -i -t a b c -p 15 (alp1, alp2, s12)"
+    },
+    {
+      "name": "turkiye-tm.csv",
+      "rows": 3549,
+      "sha256": "ae7fc6babfd94ab77167e8f11b0a7ab448cc44c02944b3f9614a365388a55bd5",
+      "source": "cs2cs BASE CODE -f %.9f (forward) and cs2cs CODE BASE -f %.14f (inverse), PROJ 9.9.0, EPSG dataset v13.102; codes and base CRS from contracts/turkiye-crs.csv"
     },
     {
       "name": "unit-conversions.csv",

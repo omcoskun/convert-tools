@@ -131,6 +131,7 @@ public final class EvidenceTest {
                     "triaxial-shortest.csv" -> 1e-13 * number(row, "b");
             case "triaxial-direct-accuracy.csv", "triaxial-umbilic-far.csv" -> 5e-14 * number(row, "b");
             case "ecef.csv" -> ecefCap(column, row);
+            case "grid-factors.csv" -> column.endsWith("_degrees") ? 1e-11 : 1e-13;
             default -> STRICT;
         };
     }
@@ -354,7 +355,8 @@ public final class EvidenceTest {
     /**
      * Java has no convertToAll: the same table through the unit catalogue.
      * Exact fractions and 18-decimal text were worked out from the unit
-     * definitions (1 NM = 1852 m, 1 ft = 0.3048 m) with a separate rational type.
+     * definitions (1 NM = 1852 m, 1 ft = 0.3048 m, 1 US survey foot =
+     * 1200/3937 m, 6400 NATO mils = 360 degrees) with a separate rational type.
      */
     private void convertToAll() {
         toAll("1.5", "nautical-mile", List.of(
@@ -365,7 +367,10 @@ public final class EvidenceTest {
                 "inch 109370.078740157480314961 13890000/127",
                 "foot 9114.173228346456692913 1157500/127",
                 "yard 3038.057742782152230971 1157500/381",
-                "mile 1.726169172035313768 57875/33528"
+                "mile 1.726169172035313768 57875/33528",
+                "us-survey-foot 9114.155 1822831/200",
+                "fathom 1519.028871391076115486 578750/381",
+                "data-mile 1.519028871391076115 2315/1524"
         ));
         toAll("1", "foot", List.of(
                 "millimetre 304.8 1524/5",
@@ -375,16 +380,37 @@ public final class EvidenceTest {
                 "inch 12 12/1",
                 "yard 0.333333333333333333 1/3",
                 "mile 0.000189393939393939 1/5280",
-                "nautical-mile 0.000164578833693305 381/2315000"
+                "nautical-mile 0.000164578833693305 381/2315000",
+                "us-survey-foot 0.999998 499999/500000",
+                "fathom 0.166666666666666667 1/6",
+                "data-mile 0.000166666666666667 1/6000"
+        ));
+        toAll("90", "angle", "degree", List.of(
+                "arcminute 5400 5400/1",
+                "arcsecond 324000 324000/1",
+                "nato-mil 1600 1600/1",
+                "gon 100 100/1",
+                "turn 0.25 1/4"
+        ));
+        toAll("1", "angle", "nato-mil", List.of(
+                "degree 0.05625 9/160",
+                "arcminute 3.375 27/8",
+                "arcsecond 202.5 405/2",
+                "gon 0.0625 1/16",
+                "turn 0.00015625 1/6400"
         ));
     }
 
     private static void toAll(String input, String from, List<String> expected) {
-        List<String> actual = UnitCatalog.length().units().stream()
+        toAll(input, "length", from, expected);
+    }
+
+    private static void toAll(String input, String category, String from, List<String> expected) {
+        List<String> actual = UnitCatalog.category(category).units().stream()
                 .map(UnitDefinition::id)
                 .filter(unit -> !unit.equals(from))
                 .map(unit -> {
-                    UnitConversion result = UnitConverter.convert(input, "length", from, unit, 18);
+                    UnitConversion result = UnitConverter.convert(input, category, from, unit, 18);
                     return unit + " " + result.value() + " " + fraction(result.exactValue());
                 })
                 .toList();
@@ -441,13 +467,18 @@ public final class EvidenceTest {
     }
 
     private List<Map<String, String>> read(String name) throws IOException {
-        List<String> lines = Files.readAllLines(directory.resolve(name), StandardCharsets.UTF_8);
+        return rows(directory.resolve(name));
+    }
+
+    /** The rows of a CSV file by column name. No contract file has quoted cells. */
+    static List<Map<String, String>> rows(Path file) throws IOException {
+        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
         String[] header = lines.get(0).split(",", -1);
         List<Map<String, String>> rows = new ArrayList<>();
         for (String line : lines.subList(1, lines.size())) {
             String[] cells = line.split(",", -1);
             if (cells.length != header.length) {
-                throw new AssertionError(name + ": " + cells.length + " cells in " + line);
+                throw new AssertionError(file + ": " + cells.length + " cells in " + line);
             }
             Map<String, String> row = new LinkedHashMap<>();
             for (int column = 0; column < header.length; column++) {

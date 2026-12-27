@@ -4,8 +4,10 @@ import test from "node:test";
 import {
   UNIT_CATEGORIES,
   convertLength,
+  convertToAll,
   convertUnits,
   formatRational,
+  getCategory,
   parseDecimal,
   toRational,
 } from "@omcoskun/convert-tools/units";
@@ -118,10 +120,10 @@ test("tekrarlı ondalık sonuç kesin token ile kayıpsız geri döner", () => {
   assert.notDeepEqual(roundedReturn.exactValue, exactReturn.exactValue);
 });
 
-test("dokuz uzunluk biriminin tüm yönleri kesin kesirle tersinirdir", () => {
+test("on iki uzunluk biriminin tüm yönleri kesin kesirle tersinirdir", () => {
   const length = UNIT_CATEGORIES.find((category) => category.id === "length");
   assert.ok(length);
-  assert.equal(length.units.length, 9);
+  assert.equal(length.units.length, 12);
 
   const samples = [
     "0",
@@ -336,4 +338,58 @@ test("JavaScript ortak birim sözleşmesi vektörlerini karşılar", async () =>
       );
     }
   }
+});
+
+// US survey foot = 1200/3937 m; fathom = 6 ft and data mile = 6000 ft, both of
+// the international foot.
+test("yeni uzunluk birimleri sona eklenir ve tamdır", () => {
+  const length = getCategory("length");
+  assert.deepEqual(length.units.map((unit) => unit.id), [
+    "millimetre", "centimetre", "metre", "kilometre", "inch", "foot", "yard", "mile", "nautical-mile",
+    "us-survey-foot", "fathom", "data-mile",
+  ]);
+  assert.deepEqual([length.defaultFrom, length.defaultTo], ["nautical-mile", "metre"]);
+  const exact = (value, from, to) => convertLength(value, from, to).exactValue;
+  assert.deepEqual(exact("3937", "us-survey-foot", "metre"), jsonRational("1200"));
+  assert.deepEqual(exact("1", "metre", "us-survey-foot"), jsonRational([3937, 1200]));
+  // The international foot is shorter by 2 parts per million, exactly.
+  assert.deepEqual(exact("1000000", "foot", "us-survey-foot"), jsonRational("999998"));
+  assert.deepEqual(exact("1", "fathom", "foot"), jsonRational("6"));
+  assert.deepEqual(exact("1", "fathom", "metre"), jsonRational("1.8288"));
+  assert.deepEqual(exact("1", "data-mile", "foot"), jsonRational("6000"));
+  assert.deepEqual(exact("1", "data-mile", "fathom"), jsonRational("1000"));
+  assert.equal(convertLength("1", "us-survey-foot", "metre", 15).value, "0.304800609601219");
+  assert.deepEqual(convertToAll("1", "length", "metre").map((entry) => entry.id), length.units.map((unit) => unit.id).filter((id) => id !== "metre"));
+});
+
+test("açı birimleri tam oranlarla çevrilir", () => {
+  const angle = getCategory("angle");
+  assert.deepEqual(UNIT_CATEGORIES.map((category) => category.id), ["length", "angle"]);
+  assert.deepEqual(angle.units.map(({ id, symbol }) => [id, symbol]), [
+    ["degree", "°"], ["arcminute", "′"], ["arcsecond", "″"], ["nato-mil", "mil"], ["gon", "gon"], ["turn", "tr"],
+  ]);
+  assert.deepEqual([angle.defaultFrom, angle.defaultTo], ["degree", "nato-mil"]);
+  // One turn in every unit.
+  for (const [id, count] of [["degree", "360"], ["arcminute", "21600"], ["arcsecond", "1296000"], ["nato-mil", "6400"], ["gon", "400"], ["turn", "1"]]) {
+    assert.deepEqual(convertUnits("1", "angle", "turn", id).exactValue, jsonRational(count), id);
+    assert.deepEqual(convertUnits(count, "angle", id, "turn").exactValue, jsonRational("1"), id);
+  }
+  assert.equal(convertUnits("1", "angle", "nato-mil", "degree").value, "0.05625");
+  assert.equal(convertUnits("45", "angle", "degree", "nato-mil").value, "800");
+  for (const from of angle.units) {
+    for (const to of angle.units) {
+      const there = convertUnits("-12.345678901234567890123", "angle", from.id, to.id);
+      assert.equal(there.exactMetres, null);
+      assert.equal(there.from, from);
+      assert.deepEqual(convertUnits(there.exactValue, "angle", to.id, from.id).exactValue, jsonRational("-12.345678901234567890123"));
+    }
+  }
+  assert.equal(convertToAll("90", "angle", "degree").length, 5);
+});
+
+test("birimler yalnız kendi kategorisinde bulunur ve radyan yoktur", () => {
+  for (const [category, from, to] of [["length", "degree", "metre"], ["angle", "degree", "metre"], ["angle", "degree", "radian"]]) {
+    assert.throws(() => convertUnits("1", category, from, to), { code: "UNKNOWN_UNIT" });
+  }
+  assert.throws(() => convertLength("1", "gon", "metre"), { code: "UNKNOWN_UNIT" });
 });

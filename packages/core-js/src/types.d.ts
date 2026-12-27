@@ -48,12 +48,18 @@ export interface UnitIdsByCategory {
     | "foot"
     | "yard"
     | "mile"
-    | "nautical-mile";
+    | "nautical-mile"
+    | "us-survey-foot"
+    | "fathom"
+    | "data-mile";
+  /** No radian: 180/π is irrational, and every factor here is exact. */
+  angle: "degree" | "arcminute" | "arcsecond" | "nato-mil" | "gon" | "turn";
 }
 
 export type UnitCategoryId = keyof UnitIdsByCategory;
 export type UnitId<C extends UnitCategoryId = UnitCategoryId> = UnitIdsByCategory[C];
 export type LengthUnitId = UnitId<"length">;
+export type AngleUnitId = UnitId<"angle">;
 
 export interface UnitDefinition<C extends UnitCategoryId = UnitCategoryId> {
   /** Stable identifier, e.g. "nautical-mile". */
@@ -62,7 +68,7 @@ export interface UnitDefinition<C extends UnitCategoryId = UnitCategoryId> {
   readonly label: string;
   /** E.g. "NM". */
   readonly symbol: string;
-  /** Metres per unit. */
+  /** Size in the base unit of the category: metres, or degrees for an angle. */
   readonly scale: Rational;
   readonly offset: Rational;
   readonly detail?: string;
@@ -128,6 +134,11 @@ export interface GeoPointWithHeight extends GeoPoint {
   readonly height?: NumberInput | undefined;
 }
 
+/** {@link GeoPoint} with its height above the ellipsoid in metres. */
+export interface GeodeticPoint extends GeoPoint {
+  readonly height: NumberInput;
+}
+
 export interface NumericGeoPoint {
   latitude: number;
   longitude: number;
@@ -141,6 +152,26 @@ export interface GridCoordinate {
   easting: number;
   /** Metres. */
   northing: number;
+}
+
+/** Options of gridFactors. A plain object; unknown keys are refused. */
+export interface GridFactorsOptions {
+  /** 1–60, or 0 for UPS; without it the standard zone of the point. */
+  readonly zone?: number | undefined;
+}
+
+/** How a UTM or UPS grid lies at one point. */
+export interface GridFactors {
+  /** 1–60, or 0 for UPS. */
+  zone: number;
+  north: boolean;
+  /**
+   * Bearing of grid north, clockwise from true north: grid bearing = true
+   * bearing - convergence. At a pole true north is that of the longitude given.
+   */
+  convergenceDegrees: number;
+  /** Length in the grid / length on the ellipsoid, at the point. */
+  scale: number;
 }
 
 /** Earth-Centred Earth-Fixed Cartesian coordinate on WGS 84, metres. */
@@ -158,6 +189,50 @@ export interface GeodeticCoordinate {
   longitude: number;
   /** Ellipsoidal height in metres. */
   height: number;
+}
+
+/** East, north and up of the origin of a local frame, metres. */
+export interface EnuCoordinate {
+  east: number;
+  north: number;
+  up: number;
+}
+
+/** North, east and down of the origin of a local frame, metres. */
+export interface NedCoordinate {
+  north: number;
+  east: number;
+  down: number;
+}
+
+export interface EnuInput {
+  readonly east: NumberInput;
+  readonly north: NumberInput;
+  readonly up: NumberInput;
+  readonly down?: undefined;
+}
+
+export interface NedInput {
+  readonly north: NumberInput;
+  readonly east: NumberInput;
+  readonly down: NumberInput;
+  readonly up?: undefined;
+}
+
+/**
+ * Local Cartesian coordinates around an origin; see createLocalFrame. The
+ * functions do not need the object: `points.map(frame.toEnu)` works.
+ */
+export interface LocalFrame {
+  readonly origin: Readonly<GeodeticCoordinate>;
+  readonly toEnu: (point: GeodeticPoint) => EnuCoordinate;
+  readonly fromEnu: (position: EnuInput) => GeodeticCoordinate;
+  readonly toNed: (point: GeodeticPoint) => NedCoordinate;
+  readonly fromNed: (position: NedInput) => GeodeticCoordinate;
+  readonly ecefToEnu: (position: CartesianInput) => EnuCoordinate;
+  readonly enuToEcef: (position: EnuInput) => EcefCoordinate;
+  readonly ecefToNed: (position: CartesianInput) => NedCoordinate;
+  readonly nedToEcef: (position: NedInput) => EcefCoordinate;
 }
 
 /** Digits per axis of an MGRS or GEOREF code. */
@@ -345,8 +420,8 @@ export interface AreaOfUse {
   readonly north: number;
 }
 
-export interface CrsDefinition {
-  readonly code: CrsCode;
+export interface CrsDefinition<C extends string = CrsCode> {
+  readonly code: C;
   /** EPSG name, e.g. "WGS 84 / UTM zone 36N". */
   readonly name: string;
   readonly kind: CrsKind;
@@ -433,6 +508,64 @@ export interface CrsTransformResult {
   formattedX: string;
   formattedY: string;
 }
+
+// ------------------------------- CRSs of Türkiye (entry point "/turkiye")
+
+type TurefProjected = 5253 | 5254 | 5255 | 5256 | 5257 | 5258 | 5259 | 5269 | 5270 | 5271 | 5272 | 5273 | 5274 | 5275;
+type Ed50Projected =
+  | 2206 | 2207 | 2208 | 2209 | 2210 | 2211 | 2212
+  | 2319 | 2320 | 2321 | 2322 | 2323 | 2324 | 2325
+  | 23035 | 23036 | 23037 | 23038;
+type TurkiyeGeographic = 4230 | 4326 | 5252;
+type TurkiyeGeographic3D = 4979 | 5251;
+type TurkiyeGeocentric = 4978 | 5250;
+type EpsgCode<N extends number> = `EPSG:${N}`;
+/** The spellings of a code: 5254, "5254" and "EPSG:5254". */
+type Spelled<N extends number> = N | `${N}` | `EPSG:${N}`;
+
+export type TurkiyeProjectedCode = EpsgCode<TurefProjected | Ed50Projected>;
+
+/** Every code of TURKIYE_CRS_CODES. */
+export type TurkiyeCrsCode =
+  | EpsgCode<TurkiyeGeographic | TurkiyeGeographic3D | TurkiyeGeocentric>
+  | TurkiyeProjectedCode;
+
+/** As {@link CrsKindOf}, for the codes of the Türkiye module. */
+export type TurkiyeCrsKindOf<C extends string | number> =
+  C extends Spelled<TurkiyeGeographic> ? "geographic"
+  : C extends Spelled<TurkiyeGeographic3D> ? "geographic3D"
+  : C extends Spelled<TurkiyeGeocentric> ? "geocentric"
+  : C extends Spelled<TurefProjected | Ed50Projected> ? "projected"
+  : CrsKind;
+
+/**
+ * A position for transformTurkiyePoint: the CRS and exactly the coordinates of
+ * its kind, e.g. `{ crs: "EPSG:5254", northing: 4426048, easting: 744460 }`.
+ */
+export type TurkiyePointInput<C extends string | number = string | number> =
+  & { readonly crs: C }
+  & { [Kind in CrsKind]: CoordinatesOnly<CrsAxesByKind[Kind]> }[TurkiyeCrsKindOf<C>];
+
+export interface TurkiyePointByKind {
+  geographic: { crs: EpsgCode<TurkiyeGeographic>; latitude: number; longitude: number };
+  geographic3D: { crs: EpsgCode<TurkiyeGeographic3D>; latitude: number; longitude: number; height: number };
+  geocentric: { crs: EpsgCode<TurkiyeGeocentric>; x: number; y: number; z: number };
+  projected: { crs: TurkiyeProjectedCode; easting: number; northing: number };
+}
+
+/**
+ * What was done to a position: nothing but a conversion within one datum, or
+ * EPSG:5261 between TUREF and WGS 84, which is accurate to 1 m.
+ */
+export type TurkiyeOperation =
+  | { operation: null; accuracyMetres: 0 }
+  | { operation: "EPSG:5261"; accuracyMetres: 1 };
+
+/** Result of transformTurkiyePoint; it can be passed in again. */
+export type TurkiyePoint = TurkiyePointByKind[CrsKind] & TurkiyeOperation;
+
+/** {@link TurkiyePoint} for a target CRS written as a literal. */
+export type TurkiyePointOf<C extends string | number> = TurkiyePointByKind[TurkiyeCrsKindOf<C>] & TurkiyeOperation;
 
 // -------------------------------------------------------------- Geodesics
 
@@ -625,7 +758,10 @@ export interface TriaxialCoordinate {
   readonly omega: number;
 }
 
-/** Cartesian position given by the caller, in the unit of the semiaxes. */
+/**
+ * Cartesian position given by the caller: ECEF metres, or for a triaxial
+ * ellipsoid the unit of the semiaxes.
+ */
 export interface CartesianInput {
   readonly x: NumberInput;
   readonly y: NumberInput;

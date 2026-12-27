@@ -1,6 +1,6 @@
 # Convert Tools
 
-Koordinat ve uzunluk dönüşümleri için bir **kütüphane**. Aynı kod iki dilde var:
+Koordinat ve birim dönüşümleri için bir **kütüphane**. Aynı kod iki dilde var:
 JavaScript (`@omcoskun/convert-tools`) ve Java 17 (`io.github.omcoskun:convert-tools`).
 İkisi aynı test vektörlerini geçer. CI ayrıca iki dili 40.000 rastgele ve bozuk girdide
 karşılaştırır: hata kodu aynıdır, sayılar birkaç nanometre içinde aynıdır, metinler de aynıdır.
@@ -19,10 +19,14 @@ Kütüphaneyi kullanan harita uygulaması ayrı bir repodadır:
 - **ECEF (X, Y, Z):** enlem/boylam/elipsoit yüksekliği ile yer merkezli koordinat arasında dönüşüm.
 - **Koordinat sistemleri:** EPSG:4326, EPSG:3857, WGS 84 UTM zonları (326xx, 327xx), UPS (5041, 5042);
   yükseklikli EPSG:4979 ve ECEF (EPSG:4978).
+- **Türkiye koordinat sistemleri:** TUREF ve ED50'nin TM, 3° dilim ve UTM kodları; ayrı bir alt
+  yolda. ED50'den WGS 84'e geçiş yoktur ([CRS desteği](docs/CRS_SUPPORT.md)).
+- **Yerel çerçeve ve grid:** bir noktaya göre doğu-kuzey-yukarı (ENU, NED) metreleri; UTM/UPS'te
+  meridyen yakınsaması ve ölçek.
 - **Mesafe:** WGS 84 üzerinde en kısa yol (geodezik) mesafesi ve yönü, çok parçalı çizgi uzunluğu;
   üç eksenli elipsoitte geodezik.
-- **Uzunluk birimleri:** mm, cm, m, km, inç, ayak, yarda, kara mili, deniz mili; oranlar kesin
-  kesirdir (`1 NM = 1852 m`).
+- **Birimler:** uzunluk (metrik, inç, ayak, yarda, kara mili, deniz mili, kulaç…) ve açı (derece,
+  NATO milyemi, gon…); oranlar kesin kesirdir (`1 NM = 1852 m`).
 - **Hatalar:** tek hata tipi ve sabit hata kodları (JS `ConvertToolsError`, Java
   `ConvertToolsException`).
 
@@ -104,7 +108,8 @@ Bütün fonksiyonlar ve kurallar: [JavaScript](packages/core-js/README.md),
 **Her pull request'te ve `main`'e her push'ta** (JS ve Java, CI): GeographicLib 2.7 ile üretilmiş
 sözleşme vektörleri ([`contracts/`](contracts/README.md)). Metin çıktıları (MGRS, DMS, NMEA, GARS…)
 birebir aynı; bu vektörlerde ölçülen en büyük sayısal farklar: UTM/UPS 4,8 nm, ECEF 7,5 nm,
-EPSG:3857 4,2 nm, geodezik mesafe 7,5 nm, doğrudan geodezik konumu 13 nm. Vektörlerin dışındaki
+EPSG:3857 4,2 nm, yerel çerçeve 3,5 nm, geodezik mesafe 7,5 nm, doğrudan geodezik konumu 13 nm.
+TUREF ve ED50 projeksiyonları PROJ 9.9.0 ile 3,4 nm içinde aynıdır. Vektörlerin dışındaki
 aralıklar: [doğruluk tablosu](packages/core-js/README.md#doğruluk).
 
 **Bağımsız veri setleriyle.** Aşağıdaki satırlar 27 Aralık 2026'da 1.2.0 koduyla (`be369a4`)
@@ -155,7 +160,8 @@ Ayrıntılı raporlar: [UTM/MGRS](docs/UTM_MGRS_VALIDATION.md), [geodezik](docs/
 - Belirsiz metin tahmin edilmez, hata verir: metre olarak `500,000`, işaretle harf bir arada
   (`-39S`), `39 .5`. Kurallar: [JavaScript](packages/core-js/README.md#girdi-kuralları),
   [Java](packages/core-java/README.md#girdi-kuralları).
-- ECEF yüksekliği elipsoit yüksekliğidir (WGS 84), deniz seviyesinden yükseklik değildir.
+- Yükseklik her yerde elipsoit yüksekliğidir, deniz seviyesinden yükseklik değildir.
+- ED50 koordinatı WGS 84 gibi verilirse uyarı çıkmaz; konum Türkiye'de 100–200 m kayar.
 - Hesap doğruluğu, ölçülen koordinatın veya cihazın doğruluğunu artırmaz.
 
 ## Geliştirme
@@ -173,7 +179,7 @@ Güvenlik: [`SECURITY.md`](SECURITY.md)
 
 ## Üçüncü taraf bildirimleri
 
-Geodezik, açı, MGRS, ECEF ve üç eksenli koordinat kodunun bir bölümü GeographicLib'den (Charles
-Karney, MIT) port edildi; koordinat sistemi adları ve parametreleri EPSG veri setinden gelir.
-Ayrıntı ve lisans metni: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Aynı dosya npm paketinin
-ve jar'ın içindedir.
+Geodezik, açı, projeksiyon, MGRS, ECEF, yerel çerçeve ve üç eksenli koordinat kodunun bir bölümü
+GeographicLib'den (Charles Karney, MIT) port edildi; koordinat sistemi adları ve parametreleri
+EPSG veri setinden gelir. Ayrıntı ve lisans metni: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Aynı dosya npm paketinin ve jar'ın içindedir.

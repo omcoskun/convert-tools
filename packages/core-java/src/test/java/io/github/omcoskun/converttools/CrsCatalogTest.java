@@ -21,7 +21,7 @@ import java.util.function.Supplier;
  * and which the JavaScript core also checks.
  */
 public final class CrsCatalogTest {
-    private static final Map<String, CrsKind> KINDS = Map.of(
+    static final Map<String, CrsKind> KINDS = Map.of(
             "geographic", CrsKind.GEOGRAPHIC,
             "geographic3D", CrsKind.GEOGRAPHIC_3D,
             "geocentric", CrsKind.GEOCENTRIC,

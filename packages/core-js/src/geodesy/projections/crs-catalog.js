@@ -9,16 +9,22 @@ import { upperAscii } from "../../text.js";
 const DATUM = "World Geodetic System 1984 ensemble";
 const UTM_ZONES = 60;
 
-function definition(number, name, kind, axes, unit, west, south, east, north) {
+/** A frozen catalogue entry; `area` is [west, south, east, north]. */
+export function crsDefinition(number, name, kind, axes, unit, datum, area) {
+  const [west, south, east, north] = area;
   return Object.freeze({
     code: `EPSG:${number}`,
     name,
     kind,
     axes: Object.freeze(axes),
     unit,
-    datum: DATUM,
+    datum,
     areaOfUse: Object.freeze({ west, south, east, north }),
   });
+}
+
+function definition(number, name, kind, axes, unit, ...area) {
+  return crsDefinition(number, name, kind, axes, unit, DATUM, area);
 }
 
 function projected(number, name, west, south, east, north) {

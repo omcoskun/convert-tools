@@ -31,6 +31,7 @@ import {
   utmUpsForward,
   utmUpsInverse,
 } from "./projections/utm-ups.js";
+import { requireWgs84 } from "./core/arguments.js";
 import { ConvertToolsError } from "../errors.js";
 import { upperAscii } from "../text.js";
 
@@ -275,12 +276,14 @@ export function fromGeoref(value) {
  *   format
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ARGUMENT,
  *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE,
- *   INVALID_PRECISION, INVALID_ZONE and GRID_COORDINATE_OUT_OF_RANGE (sourceGrid)
+ *   INVALID_PRECISION, INVALID_ZONE and GRID_COORDINATE_OUT_OF_RANGE
+ *   (sourceGrid), UNSUPPORTED_CRS when the point has a `crs` other than WGS 84
  */
 export function coordinateResults(point, mgrsPrecision = 5) {
   if (point === null || typeof point !== "object") {
     throw new ConvertToolsError("INVALID_ARGUMENT", "Point must be an object with latitude and longitude.");
   }
+  requireWgs84(point);
   const { latitude, longitude } = pointFromValues(
     point.latitude,
     point.longitude,

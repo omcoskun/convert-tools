@@ -14,13 +14,16 @@ büyük farklardır, garanti edilen üst sınırlar değildir.
 
 | Sınır | Örnek girdi | Sonuç |
 |---|---|---|
-| Datum dönüşümü yoktur. Bütün koordinatlar WGS 84 sayılır; ED50 koordinatı WGS 84 gibi verilirse uyarı çıkmaz | `transformCrs("EPSG:4230", "EPSG:4326", 32, 39)` | `UNSUPPORTED_CRS` |
-| Desteklenen sistemler yalnız EPSG:4326, 3857, 326xx, 327xx, 5041 ve 5042'dir; `transformPoint` ayrıca 4979 ve 4978'i alır (1.2.0'dan sonra) | `transformCrs("EPSG:4326", "EPSG:5254", 30, 39)` | `UNSUPPORTED_CRS` |
+| ED50 ile WGS 84 veya TUREF arasında datum dönüşümü yoktur. ED50 koordinatı WGS 84 gibi verilirse uyarı çıkmaz: konum Türkiye'de enlem/boylamda 99–129 m, UTM değerlerinde 178–193 m kayar (EPSG:1784 ile, PROJ 9.9.0) | `transformCrs("EPSG:4230", "EPSG:4326", 32, 39)` | `UNSUPPORTED_CRS` |
+| TUREF ile WGS 84 eşit sayılır (1.2.0'dan sonra). Bu kabul 1 m doğruluktadır; sayılar değişmeden kopyalanır | `transformTurkiyePoint({ crs: 4326, latitude: 39, longitude: 32 }, 5252)` | `operation: "EPSG:5261"`, `accuracyMetres: 1` |
+| Desteklenen kodların dışındaki sistemler reddedilir ([liste ve nedenler](CRS_SUPPORT.md)) | `transformCrs("EPSG:4326", "EPSG:5254", 30, 39)` | `UNSUPPORTED_CRS`; bu kod yalnız `/turkiye` modülündedir |
 | Yüksekliği olmayan nokta üç boyutlu sisteme çevrilmez (1.2.0'dan sonra) | `transformPoint({ crs: 4326, latitude: 39, longitude: 32 }, 4979)` | `INVALID_ARGUMENT` |
 | Jeoit modeli yoktur. Yükseklik elipsoitten ölçülür, deniz seviyesinden değil | `geodeticToEcef(0, 0, 0)` | `x = 6378137` (elipsoit yüzeyi) |
 | EPSG:3857 yalnız ±85,0511287798066° arasındadır | `transformCrs("EPSG:4326", "EPSG:3857", 32, 85.06)` | `OUTSIDE_CRS_DOMAIN` |
 | UTM −80°…84° arasındadır ve nokta seçilen zonun ızgarasına düşmelidir (doğu 0…1.000 km). Sınır derece değil metredir: aynı uzaklık kuzeyde kabul, ekvatorda ret olabilir | EPSG:32636'ya (60°K, 41°D) ve (0°, 27°D) | Birincisi `945493.565 6678411.623`, ikincisi `OUTSIDE_UTM_DOMAIN` |
 | MGRS'te en ince kare 1 m'dir | `encodeMgrs(39, 32, 6)` | `INVALID_PRECISION` |
+| Açı birimlerinde radyan yoktur; derece karşılığı irrasyoneldir, birim oranları ise tam kesirdir (1.2.0'dan sonra) | `convertUnits("1", "angle", "degree", "radian")` | `UNKNOWN_UNIT` |
+| Yerel çerçevenin (ENU, NED) düzlemi düzdür, yeryüzü eğridir (1.2.0'dan sonra) | (39, 35) noktasından 100 km kuzeydoğudaki yer yüzeyi | `up: -784.4` |
 
 ## Sayısal doğruluk
 
@@ -31,6 +34,11 @@ Doğruluğun düştüğü yerler:
 2,2 nm (ters 3,2 nm), 36.000 km'ye kadar 8,5 nm (ters 14 nm), 100.000 km'ye kadar
 24 nm (ters 33 nm), 1.000.000 km'ye kadar 0,19 µm (ters 0,26 µm). Aralık başına
 1500 rastgele nokta, iki dil.
+
+**Çok yüksek yerel çerçeve** (1.2.0'dan sonra). Başlangıç Dünya'dan çok uzaksa
+ENU değerleri koordinatın kendi yuvarlamasını taşır: JavaScript ile Java 36.000 km
+yükseklikte 10 nm'ye, 380.000 km'de 0,12 µm'ye kadar ayrıldı (yükseklik başına
+40.000 rastgele nokta). Bu, o uzaklıktaki bir `double` için iki adımdır.
 
 **EPSG:3857'nin sınır enlemi.** Tam `85.0511287798066` girdisinde Y haritanın
 kenarına (20.037.508,34 m) sabitlenir; formülün değerinden 14 nm farklıdır.
@@ -103,13 +111,21 @@ yazabilir; ölçümü [ana README'dedir](../README.md#hangi-verilerle-test-edild
 Bu girdiler geçerlidir; yanlış yerdeyse hata kodu çıkmaz. İlk iki tuzağa karşı,
 1.2.0'dan sonraki sürümde değerleri adlarıyla verin:
 `encodeMgrs({ latitude, longitude })`, `transformPoint({ crs, latitude, longitude }, hedef)`.
+Türkiye modülü Türkiye dışına düşen noktayı reddeder. Bu denetim yer değiştirmiş
+sağa ve yukarı değeri yakalar, tablodaki TUREF ve ED50 satırlarını yakalamaz.
 
 | Tuzak | Örnek girdi | Sonuç |
 |---|---|---|
 | Enlem ve boylam yer değiştirmiş. Türkiye'de ikisi de ±90° içinde olduğu için yakalanmaz | `encodeMgrs(32.859742, 39.933365)` (doğrusu `39.933365, 32.859742`) | `37SES8733036124` (doğrusu `36SVK8801520370`) |
 | `transformCrs` sırası X/Y'dir: EPSG:4326 için önce boylam | `transformCrs("EPSG:4326", "EPSG:3857", 39.933365, 32.859742)` | (32,86°K, 39,93°D) noktası |
 | Nokta her zaman ondalık ayırıcıdır | Doğu değeri `"500.000"` | 500 m (`"500,000"` ise `INVALID_NUMBER`) |
-| ECEF değerleri kilometre yazılmış, ya da alıcının konumu yok (`0, 0, 0`). Tek belirti yüksekliktir; `transformPoint` iki boyutlu sisteme çevirirken `OUTSIDE_CRS_DOMAIN` verir (1.2.0'dan sonra) | `ecefToGeodetic(4114.477, 2657.676, 4072.917)` | 84,01°K, 32,86°D, yükseklik −6350 km |
+| ECEF değerleri kilometre yazılmış, ya da alıcının konumu yok (`0, 0, 0`). Tek belirti yüksekliktir; `transformPoint` iki boyutlu sisteme çevirirken `OUTSIDE_CRS_DOMAIN` verir (1.2.0'dan sonra) | `ecefToGeodetic(4114.477, 2657.676, 4072.917)` | 84,01°K, 32,86°D, yükseklik −6352 km |
+| ECEF değerleri ayak veya milimetre yazılmış. Nokta uzayda çıkar; uydular da orada olduğu için reddedilmez. `height` değerine bakın | Ankara'nın ECEF değerlerinin 3,28084 katı, `transformPoint` ile EPSG:4326'ya | 39,80° K, 32,86° D; doğrusundan yaklaşık 15 km uzakta. Yükseklik 14.531 km'dir |
+| JavaScript: `geodeticToEcef`'te yükseklik eksik veya adı farklı (1.2.0'dan sonra) | `geodeticToEcef({ latitude: 39.933365, longitude: 32.859742, altitude: 938.25 })` | Yükseklik 0 sayılır; nokta 938 m aşağıdadır. `createLocalFrame` ve `transformPoint` yüksekliği zorunlu tutar |
+| JavaScript: geodezik fonksiyonları noktadaki `crs` alanına bakmaz; seçilen elipsoit üzerinde hesaplar | `inverseGeodesic` içinde bir ED50 ve bir WGS 84 noktası | Datum farkı (Türkiye'de 99–129 m) mesafeye karışır. Önce ikisini aynı sisteme getirin |
+| Türkiye modülü: enlem ve boylam yer değiştirmiş ve ikisi de 34,2 ile 43,45 arasında (boylam 34,2'den küçükse yakalanır; 1.2.0'dan sonra) | `transformTurkiyePoint({ crs: 4326, latitude: 37.02, longitude: 39.75 }, 5256)` (doğrusu 39,75° K, 37,02° D) | Yine Türkiye'de, yaklaşık 385 km uzakta bir nokta |
+| Türkiye modülü: TM değeri komşu dilimin koduyla verilmiş (5253–5259, 2319–2325; sağa değerde dilim numarası yoktur; 1.2.0'dan sonra) | `EPSG:5255`'teki `northing: 4422139.699, easting: 488011.192` değerini `crs: 5254` ile vermek | 29,86° D; doğrusu 32,86° D, 256 km uzakta. 5269–5275 ve 2206–2212'de numara koda uymazsa `OUTSIDE_CRS_DOMAIN` |
+| ED50 değeri TUREF koduyla verilmiş (1.2.0'dan sonra) | `EPSG:2321` değerini `EPSG:5255` diye vermek | Hata çıkmaz; konum 178–193 m kayar |
 | `fromUtmUps`'ta `S` güney yarı küredir, MGRS bandı değildir | `fromUtmUps(36, "S", 500000, 4420370)` | 50,37° güney; bant için `fromUtmBand` 39,93° kuzey verir |
 
 JavaScript'te `noktalar.map(coordinateResults)` yazmayın: `map` ikinci parametre
@@ -138,6 +154,7 @@ işlemci süresi aldı. Yöntem ve öbür ölçümler:
 | Elipsoit yarı ekseni yaklaşık 10^154 m ve üstü (iki dil) | Alan `Infinity` veya `NaN`; konum ve mesafe sonludur |
 | JavaScript: elipsoit yarı ekseni `5e-324` | Enlem `NaN` (Java: `LATITUDE_OUT_OF_RANGE`) |
 | Adlı noktada `NaN`: iki dil farklı kod verir (1.2.0'dan sonra) | JavaScript `encodeGars({ latitude: NaN, longitude: 1 })` `INVALID_NUMBER`; Java `new CoordinatePoint(NaN, 1)` `LATITUDE_OUT_OF_RANGE` |
+| Türkiye modülü: modülde olmayan kod ile birlikte bozuk sayı; Java sayıyı nokta kurulurken denetler (1.2.0'dan sonra) | JavaScript `{ crs: 3857, easting: NaN, northing: 1 }` `UNSUPPORTED_CRS`; Java `CrsPoint.projected("3857", NaN, 1)` `INVALID_NUMBER` |
 | Java: `null` metin veya nesne | `NullPointerException` (`null` birim `UNKNOWN_UNIT`, `null` kategori `UNKNOWN_UNIT_CATEGORY`) |
 | Java: `GeoPoint.normalizeLongitude(Double.NaN)` | `NaN` |
 | Java: `new TriaxialGeodesic.Cartesian(Double.NaN, 0, 0)` | Kayıt oluşur; `fromCartesian` onu `INVALID_NUMBER` ile reddeder |
@@ -148,8 +165,8 @@ verir.
 
 ## Test kapsamının sınırları
 
-- CI'daki 40.000 girdilik JavaScript/Java karşılaştırması üç eksenli geodeziği
-  ve çok parçalı çizgi işlevlerini kapsamaz; onları sözleşme dosyaları ve birim
+- CI'daki 40.000 rastgele girdilik JavaScript/Java karşılaştırması üç eksenli
+  geodeziği ve çok parçalı çizgi işlevlerini kapsamaz; onları sözleşme dosyaları ve birim
   testleri denetler.
 - Bağımsız veri setlerinin çoğu depoda değildir; hangilerinin yeniden
   üretilebildiği [ana README'de](../README.md#hangi-verilerle-test-edildi) yazar.

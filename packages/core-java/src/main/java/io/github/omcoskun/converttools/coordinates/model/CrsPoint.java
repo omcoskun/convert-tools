@@ -2,6 +2,7 @@ package io.github.omcoskun.converttools.coordinates.model;
 
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
+import io.github.omcoskun.converttools.coordinates.turkiye.TurkiyeCrs;
 
 import java.util.Objects;
 
@@ -15,8 +16,9 @@ import java.util.Objects;
  * northing. Two swapped numbers that are both in range are not noticed.
  *
  * <p>A factory checks the code and that the numbers are finite. Whether the
- * position lies inside the system is checked by the transformation,
- * {@code CrsTransformer.transform(CrsPoint, String)}.
+ * position lies inside the system is checked by the transformation:
+ * {@code CrsTransformer.transform(CrsPoint, String)}, or for the codes that
+ * only {@link TurkiyeCrs} has, {@code TurkiyeCrs.transform}.
  */
 public final class CrsPoint {
     private final CrsDefinition crs;
@@ -36,7 +38,7 @@ public final class CrsPoint {
         this.third = third;
     }
 
-    /** Latitude and longitude in degrees, in EPSG:4326. */
+    /** Latitude and longitude in degrees, in a system such as EPSG:4326. */
     public static CrsPoint geographic(
             String crs,
             double latitude,
@@ -51,8 +53,8 @@ public final class CrsPoint {
     }
 
     /**
-     * Latitude and longitude in degrees and ellipsoidal height in metres, in
-     * EPSG:4979.
+     * Latitude and longitude in degrees and ellipsoidal height in metres, in a
+     * system such as EPSG:4979.
      */
     public static CrsPoint geographic3D(
             String crs,
@@ -68,7 +70,10 @@ public final class CrsPoint {
         );
     }
 
-    /** Earth-Centred Earth-Fixed coordinates in metres, in EPSG:4978. */
+    /**
+     * Earth-Centred Earth-Fixed coordinates in metres, in a system such as
+     * EPSG:4978.
+     */
     public static CrsPoint geocentric(
             String crs,
             double x,
@@ -189,20 +194,36 @@ public final class CrsPoint {
                     "A point needs a crs such as EPSG:4326."
             );
         }
-        CrsDefinition definition = CrsCatalog.find(crs);
+        CrsDefinition definition = find(crs);
         if (definition.kind() != kind) {
             // Latitude, longitude and height with the code of the system
             // without height is the usual mistake, so name the other code.
-            String hint = kind == CrsKind.GEOGRAPHIC_3D
-                    && definition.kind() == CrsKind.GEOGRAPHIC
-                    ? " With a height, the system is EPSG:4979."
-                    : "";
+            String hint = kind != CrsKind.GEOGRAPHIC_3D ? ""
+                    : switch (definition.code()) {
+                        case "EPSG:4326" ->
+                                " With a height, the system is EPSG:4979.";
+                        case "EPSG:5252" ->
+                                " With a height, the system is EPSG:5251.";
+                        default -> "";
+                    };
             throw new ConvertToolsException(ErrorCode.INVALID_ARGUMENT,
                     "Use CrsPoint." + factory(definition.kind()) + " for "
                             + definition.code() + "." + hint
             );
         }
         return definition;
+    }
+
+    private static CrsDefinition find(String crs) {
+        CrsDefinition definition = CrsCatalog.findOrNull(crs);
+        if (definition != null) {
+            return definition;
+        }
+        try {
+            return TurkiyeCrs.describe(crs);
+        } catch (ConvertToolsException unknown) {
+            return CrsCatalog.find(crs); // throws, with the general message
+        }
     }
 
     private static String factory(CrsKind kind) {

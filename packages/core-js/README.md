@@ -1,8 +1,8 @@
 # @omcoskun/convert-tools
 
-Çalışma zamanı bağımlılığı olmayan kesin uzunluk dönüşümü, koordinat
+Çalışma zamanı bağımlılığı olmayan kesin uzunluk ve açı dönüşümü, koordinat
 biçimleri (DD, DMS, DDM, NMEA 0183, UTM/UPS, MGRS, GARS, GEOREF), EPSG
-dönüşümleri ve WGS 84 geodezi çekirdeği. Java eşi `packages/core-java` aynı
+dönüşümleri, yerel çerçeve (ENU, NED) ve WGS 84 geodezi çekirdeği. Java eşi `packages/core-java` aynı
 algoritmaları kullanır; iki çekirdek de `contracts/` altındaki aynı dosyaları
 geçer.
 
@@ -93,15 +93,36 @@ Genel alt yollar:
 
 | Alt yol | İçerik |
 |---|---|
-| `@omcoskun/convert-tools` | hepsi |
-| `@omcoskun/convert-tools/length` | uzunluk dönüşümü ve kesin rasyonel aritmetik |
+| `@omcoskun/convert-tools` | `/turkiye` dışında hepsi |
+| `@omcoskun/convert-tools/length` | uzunluk ve açı dönüşümü, kesin rasyonel aritmetik |
 | `@omcoskun/convert-tools/units` | `length` ile aynı (geçiş uyumluluğu için korunur) |
-| `@omcoskun/convert-tools/geodesy` | koordinat biçimleri, EPSG, geodezik |
+| `@omcoskun/convert-tools/geodesy` | koordinat biçimleri, EPSG, yakınsama ve ölçek, yerel çerçeve, geodezik |
+| `@omcoskun/convert-tools/turkiye` | TUREF ve ED50 koordinat sistemleri |
 
 `import` koşulu `src/` altındaki ESM kaynağını, `require` koşulu
 `dist/cjs/` altındaki CommonJS kopyasını yükler. CommonJS kopyası Babel ile
 yalnız modül sözdizimi dönüştürülerek üretilir; BigInt ve diğer sözdizimi
 aşağı çevrilmez.
+
+## Birimler
+
+| Kategori | Birimler |
+|---|---|
+| `length` | `millimetre`, `centimetre`, `metre`, `kilometre`, `inch`, `foot`, `yard`, `mile`, `nautical-mile`, `us-survey-foot` (1200/3937 m), `fathom` (kulaç, 1,8288 m), `data-mile` (1828,8 m) |
+| `angle` | `degree`, `arcminute`, `arcsecond`, `nato-mil` (tam tur 6400), `gon` (tam tur 400), `turn` |
+
+```js
+import { convertToAll, convertUnits } from "@omcoskun/convert-tools/units";
+
+convertUnits("45", "angle", "degree", "nato-mil").value;             // "800"
+convertUnits("1", "angle", "nato-mil", "degree").value;              // "0.05625"
+convertUnits("1000", "length", "us-survey-foot", "metre", 6).value;  // "304.80061"
+convertToAll("1", "length", "fathom").length;                        // 11: öbür bütün birimler
+```
+
+Her oran tam kesirdir. Radyan bu yüzden yoktur: derece karşılığı irrasyoneldir.
+NATO milyemi miliradyan değildir (tam tur 6283,19 miliradyandır).
+`exactMetres` uzunluk dışında `null`'dır.
 
 ## Adlı nokta
 
@@ -125,6 +146,7 @@ utmUpsForward(ankara);      // { zone: 36, north: true, easting: 488015.987…, 
 geodeticToEcef({ ...ankara, height: 938.25 });   // yükseklik yazılmazsa 0
 
 encodeMgrs(fromUtmUps(36, "N", 500000, 4420370));   // "36SWK0000020370"
+encodeMgrs({ ...ankara, crs: "EPSG:4230" });        // UNSUPPORTED_CRS: nokta ED50'dir
 ```
 
 Son satırdaki gibi `fromUtmUps`, `fromUtmBand` ve `fromMgrs` sonucunu olduğu gibi
@@ -182,6 +204,48 @@ getCrs("EPSG:32636");
 
 `areaOfUse` EPSG'nin önerdiği alandır; dönüşümler kendi sınırlarını uygular.
 
+### Türkiye: TUREF ve ED50
+
+Ayrı alt yoldadır; bu kodları `transformPoint` ve `transformCrs` kabul etmez.
+Nokta biçimi `transformPoint` ile aynıdır:
+
+```js
+import { getTurkiyeCrs, transformTurkiyePoint, TURKIYE_CRS_CODES } from "@omcoskun/convert-tools/turkiye";
+
+const tm33 = transformTurkiyePoint(
+  { crs: "EPSG:4326", latitude: 39.933365, longitude: 32.859742 }, "EPSG:5255");
+// { crs: "EPSG:5255", northing: 4422139.699…, easting: 488011.192…,
+//   operation: "EPSG:5261", accuracyMetres: 1 }
+
+transformTurkiyePoint(tm33, "EPSG:5271");
+// { crs: "EPSG:5271", northing: 4422139.699…, easting: 11488011.192…,
+//   operation: null, accuracyMetres: 0 }
+
+getTurkiyeCrs("EPSG:5255").name;   // "TUREF / TM33"
+TURKIYE_CRS_CODES.length;          // 39
+```
+
+| Datum | Kodlar |
+|---|---|
+| TUREF | 5250 (x, y, z), 5251 (yükseklikli), 5252, 5253–5259 (TM27–TM45), 5269–5275 (3° dilim 9–15) |
+| ED50 | 4230, 2319–2325 (TM27–TM45), 2206–2212 (3° dilim 9–15), 23035–23038 (UTM) |
+| WGS 84 | 4326, 4979, 4978 |
+
+- **TUREF ile WGS 84 eşit sayılır** (EPSG:5261). Bu kabulün doğruluğu 1 m'dir;
+  sonuçta `operation` ve `accuracyMetres` olarak yazar. Aynı datum içinde
+  `operation` `null`, `accuracyMetres` 0'dır. İki alan yalnız o çağrıyı anlatır:
+  yukarıdaki ikinci sonuç da WGS 84'ten geldiği için 1 m doğruluktadır. Art arda
+  dönüşümlerde en büyük `accuracyMetres` değerini kendiniz saklayın.
+- **ED50 başka datuma çevrilmez**, `UNSUPPORTED_CRS` verir. Nedeni ve öbür
+  desteklenmeyenler: [CRS desteği](../../docs/CRS_SUPPORT.md).
+- Nokta 34,2–43,45° K ve 25,62–44,83° D arasında olmalıdır; değilse
+  `OUTSIDE_CRS_DOMAIN`.
+- 3° dilimlerin sağa değeri dilim numarasıyla başlar (`11488011`: dilim 11).
+  Başka numara ve dilimin orta boylamından 500 km'den uzak nokta
+  `OUTSIDE_CRS_DOMAIN` verir. TM kodlarında (5253–5259, 2319–2325) numara yoktur;
+  yanlış kod fark edilmez
+  ([örnekler](../../docs/KNOWN_LIMITATIONS.md#kütüphanenin-fark-edemediği-girdi-hataları)).
+
 ## TypeScript
 
 Tipler paketin içindedir, ek paket gerekmez. Birim kimlikleri ve hata kodları
@@ -201,7 +265,7 @@ if (line.azimuthDefined) {
 }
 ```
 
-`/length`, `/units` ve `/geodesy` alt yollarının tipleri için `moduleResolution`
+`/length`, `/units`, `/geodesy` ve `/turkiye` alt yollarının tipleri için `moduleResolution`
 ayarı `node16`, `nodenext` veya `bundler` olmalıdır.
 
 ## Çalışma ortamı
@@ -248,6 +312,9 @@ ESM ve CommonJS kopyaları aynı uygulamada birlikte yüklenirse iki ayrı
 | EPSG:326xx, 327xx, 5041, 5042 | GeoConvert, PolarStereographic | 3,3 nm |
 | EPSG:3857 | tanım formülü (60 basamaklı aritmetik) | 4,2 nm |
 | WGS 84 geodetik ↔ ECEF | CartConvert 2.7 | 7,5 nm (ileri/ters) |
+| Yakınsama / ölçek (UTM ve UPS, 2.912 nokta) | GeoConvert, TransverseMercatorProj, ConicProj 2.7 | 5,1e-14° / 1,4e-15 |
+| Yerel çerçeve, 1.000 km'ye kadar | CartConvert 2.7 | 2,6 nm / 3,5 nm (ileri/ters) |
+| TUREF ve ED50 projeksiyonları | PROJ 9.9.0 | 3,4 nm / 3,3 nm (ileri/ters) |
 | Geodezik ters (mesafe) / doğrudan (konum) | GeodSolve 2.7, GeodTest 500.000 satır | 1,1e-8 m / 1,0e-8 m |
 | GARS, GEOREF (birebir metin) / hücre merkezi | GeographicLib | 0 / 1,4e-14° |
 
@@ -294,6 +361,53 @@ düzeltmeleriyle); sonuç |yükseklik| en küçük çözümdür. Girdiler derece
 metredir; enlem ±90°, boylam ±180° dışında reddedilir, sonlu olmayan sayı
 `INVALID_NUMBER` verir. ECEF'in tersinde X=Y=Z=0 merkezi kuzey kutbu ve
 h = −b olarak döner (GeographicLib ile aynı).
+
+## Yerel çerçeve: ENU ve NED
+
+`createLocalFrame` bir başlangıç noktasına göre doğu, kuzey, yukarı (ENU) veya
+kuzey, doğu, aşağı (NED) metrelerini verir:
+
+```js
+import { createLocalFrame } from "@omcoskun/convert-tools/geodesy";
+
+const frame = createLocalFrame({ latitude: 39.933365, longitude: 32.859742, height: 938.25 });
+
+frame.toEnu({ latitude: 40, longitude: 33, height: 1000 });
+// { east: 11979.034…, north: 7409.322…, up: 46.204… }
+frame.fromEnu({ east: 1000, north: 0, up: 0 });
+// { latitude: 39.933364…, longitude: 32.871439…, height: 938.328… }
+frame.toNed({ latitude: 40, longitude: 33, height: 1000 });
+// { north: 7409.322…, east: 11979.034…, down: -46.204… }
+```
+
+- Öbür yöntemler: `fromNed`; ECEF ile çalışan `ecefToEnu`, `enuToEcef`,
+  `ecefToNed`, `nedToEcef`. Hepsi tek nesne alır; `noktalar.map(frame.toEnu)`
+  çalışır.
+- Doğu-kuzey düzlemi düzdür, yeryüzü ise eğridir: başlangıçla aynı yükseklikteki
+  bir nokta 1 km uzakta 8 cm, 100 km uzakta 785 m aşağıda çıkar.
+- `height` elipsoit yüksekliğidir ve zorunludur; eksikse veya adı farklıysa
+  (`altitude`) `INVALID_ARGUMENT` verir.
+
+## Yakınsama ve ölçek
+
+Harita (grid) kuzeyi ile gerçek kuzey arasındaki açı ve haritadaki uzunluğun
+gerçek uzunluğa oranı:
+
+```js
+import { gridFactors } from "@omcoskun/convert-tools/geodesy";
+
+gridFactors({ latitude: 39.933365, longitude: 32.859742 });
+// { zone: 36, north: true, convergenceDegrees: -0.09003…, scale: 0.999601… }
+gridFactors({ latitude: 39.9, longitude: 31.5 }, { zone: 35 });
+// { zone: 35, north: true, convergenceDegrees: 2.89006…, scale: 1.001422… }
+```
+
+- **Grid açısı = gerçek açı − yakınsama.** Yakınsama saat yönünde artıdır.
+- `zone` yazılmazsa noktanın standart zonu kullanılır; `0` UPS'tir. Nokta
+  istenen zonun gridine düşmüyorsa `OUTSIDE_UTM_DOMAIN` veya
+  `OUTSIDE_UPS_DOMAIN` verir.
+- Kutupta yön, noktanın yazıldığı boylama bağlıdır.
+- Uzunluk elipsoit yüzeyindedir. Yükseklik düzeltmesi yapılmaz.
 
 ## Geodezik çözücü
 

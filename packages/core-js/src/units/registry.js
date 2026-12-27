@@ -1,14 +1,14 @@
 import { ConvertToolsError } from "../errors.js";
-import { LENGTH } from "./catalog/index.js";
+import { ANGLE, LENGTH } from "./catalog/index.js";
 
-export const UNIT_CATEGORIES = Object.freeze([LENGTH]);
+export const UNIT_CATEGORIES = Object.freeze([LENGTH, ANGLE]);
 
 const CATEGORIES_BY_ID = new Map(
   UNIT_CATEGORIES.map((category) => [category.id, category]),
 );
 
 /**
- * @param {string} categoryId e.g. "length"
+ * @param {string} categoryId "length" or "angle"
  * @returns {import("../types.js").UnitCategory | undefined} undefined for an
  *   unknown id; never throws
  */

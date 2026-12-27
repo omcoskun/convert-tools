@@ -30,7 +30,7 @@ functions, its own error codes and input checks.
 - **Conformal latitude and its inverse.**
   From `Math::taupf`, `Math::tauf`.
   - `packages/core-js/src/geodesy/core/ellipsoid.js`
-  - `packages/core-java/src/main/java/io/github/omcoskun/converttools/coordinates/core/Wgs84.java`
+  - `packages/core-java/src/main/java/io/github/omcoskun/converttools/coordinates/core/ConformalLatitude.java`
 - **Geodesics on an ellipsoid of revolution, inverse and direct, with the series coefficients.**
   From `Geodesic`, `GeodesicLine` (geographiclib-js `geodesic/Geodesic.js`, `geodesic/GeodesicLine.js`, and the C++ classes); tolerances and iteration limits of version 2.8.
   - `packages/core-js/src/geodesy/measurement/geodesic-series.js`
@@ -40,8 +40,12 @@ functions, its own error codes and input checks.
   - `packages/core-java/src/main/java/io/github/omcoskun/converttools/geodesy/Geodesic.java`
 - **Geocentric (ECEF) to geodetic coordinates.**
   From `Geocentric::IntReverse`.
-  - `packages/core-js/src/geodesy/ecef.js`
+  - `packages/core-js/src/geodesy/core/geocentric.js`
   - `packages/core-java/src/main/java/io/github/omcoskun/converttools/coordinates/projection/Geocentric.java`
+- **Local frame around an origin (east-north-up).**
+  From `LocalCartesian`, `Geocentric::Rotation`.
+  - `packages/core-js/src/geodesy/local-frame.js`
+  - `packages/core-java/src/main/java/io/github/omcoskun/converttools/coordinates/projection/LocalFrame.java`
 - **Ellipsoidal coordinates of a triaxial ellipsoid.**
   From `Triaxial::Ellipsoid3`.
   - `packages/core-js/src/geodesy/triaxial/ellipsoid3.js`
@@ -50,8 +54,12 @@ functions, its own error codes and input checks.
   From `MGRS::CheckCoords`, `MGRS::UTMRow`, `MGRS::Forward`, `MGRS::Reverse`.
   - `packages/core-js/src/geodesy/grids/mgrs.js`
   - `packages/core-java/src/main/java/io/github/omcoskun/converttools/coordinates/grid/Mgrs.java`
-- **UTM zone and latitude band; signs and the far side in the transverse Mercator projection; polar stereographic radius.**
-  From `UTMUPS::StandardZone`, `MGRS::LatitudeBand`, `TransverseMercator`, `PolarStereographic`.
+- **Transverse Mercator: signs and the far side, convergence and scale.**
+  From `TransverseMercator::Forward`.
+  - `packages/core-js/src/geodesy/projections/transverse-mercator.js`
+  - `packages/core-java/src/main/java/io/github/omcoskun/converttools/coordinates/core/TransverseMercator.java`
+- **UTM zone and latitude band; polar stereographic radius, convergence and scale.**
+  From `UTMUPS::StandardZone`, `MGRS::LatitudeBand`, `PolarStereographic::Forward`.
   - `packages/core-js/src/geodesy/projections/utm-ups.js`
   - `packages/core-java/src/main/java/io/github/omcoskun/converttools/coordinates/projection/UtmUps.java`
 - **GARS encoding.**
@@ -114,9 +122,10 @@ DEALINGS IN THE SOFTWARE.
   PROJ's `projinfo`
 - Terms of use: <https://epsg.org/terms-of-use.html>
 
-The codes, names, axis order, units and areas of use of the coordinate
-reference systems in this library come from this dataset
-(`contracts/crs-catalog.csv` in the repository). The dataset itself is not
+The codes, names, axis order, units, areas of use and projection parameters of
+the coordinate reference systems in this library come from this dataset
+(`contracts/crs-catalog.csv` and `contracts/turkiye-crs.csv` in the
+repository). The dataset itself is not
 part of the packages, only the entries for the systems the library supports.
 The axes are given under this library's own field names. PROJ is a tool used
 to make the table; none of its code is included.

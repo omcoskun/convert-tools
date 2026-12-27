@@ -64,6 +64,16 @@
         "default": "./dist/cjs/geodesy/index.js"
       }
     },
+    "./turkiye": {
+      "import": {
+        "types": "./src/turkiye/index.d.ts",
+        "default": "./src/turkiye/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/turkiye/index.d.ts",
+        "default": "./dist/cjs/turkiye/index.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [

@@ -60,7 +60,7 @@ public final class CrsPointTest {
         refused("geographic(crs, latitude, longitude)", () -> CrsPoint.projected("4326", 1, 2));
         refused("crs", () -> CrsPoint.geographic(null, 1, 2));
 
-        for (String unknown : List.of("", "EPSG:4230", "EPSG:32661", "WGS84")) {
+        for (String unknown : List.of("", "EPSG:4258", "EPSG:32661", "WGS84")) {
             expect(ErrorCode.UNSUPPORTED_CRS, () -> CrsPoint.geographic(unknown, 1, 2));
             expect(ErrorCode.UNSUPPORTED_CRS, () -> CrsPoint.projected(unknown, NAN, 2));
         }

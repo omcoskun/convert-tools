@@ -15,24 +15,36 @@ import io.github.omcoskun.converttools.coordinates.model.CrsDefinition;
 import io.github.omcoskun.converttools.coordinates.model.CrsKind;
 import io.github.omcoskun.converttools.coordinates.model.CrsPoint;
 import io.github.omcoskun.converttools.coordinates.model.CrsTransformation;
+import io.github.omcoskun.converttools.coordinates.model.EnuCoordinate;
 import io.github.omcoskun.converttools.coordinates.model.GeocentricCoordinate;
 import io.github.omcoskun.converttools.coordinates.model.GeodeticCoordinate;
 import io.github.omcoskun.converttools.coordinates.model.GridCoordinate;
+import io.github.omcoskun.converttools.coordinates.model.GridFactors;
+import io.github.omcoskun.converttools.coordinates.model.NedCoordinate;
 import io.github.omcoskun.converttools.coordinates.projection.CrsTransformer;
 import io.github.omcoskun.converttools.coordinates.projection.Geocentric;
+import io.github.omcoskun.converttools.coordinates.projection.LocalFrame;
 import io.github.omcoskun.converttools.coordinates.projection.UtmUps;
+import io.github.omcoskun.converttools.coordinates.turkiye.TurkiyeCrs;
+import io.github.omcoskun.converttools.coordinates.turkiye.TurkiyeTransformation;
 import io.github.omcoskun.converttools.geodesy.DirectResult;
 import io.github.omcoskun.converttools.geodesy.GeoPoint;
 import io.github.omcoskun.converttools.geodesy.Geodesic;
 import io.github.omcoskun.converttools.geodesy.GeodesicResult;
+import io.github.omcoskun.converttools.units.Rational;
+import io.github.omcoskun.converttools.units.UnitCatalog;
+import io.github.omcoskun.converttools.units.UnitCategory;
 import io.github.omcoskun.converttools.units.UnitConversion;
 import io.github.omcoskun.converttools.units.UnitConverter;
+import io.github.omcoskun.converttools.units.UnitDefinition;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Java side of contracts/tools/parity.mjs. Reads one call a line, an operation
@@ -91,20 +103,35 @@ public final class ParityRunner {
             // point, mode, source, target, names, then the coordinates.
             case "point" -> point(CrsTransformer.transform(crsPoint(v), code(v[3])));
             case "supported" -> new String[]{Boolean.toString(CrsTransformer.isSupported(code(v[1])))};
-            case "describe" -> {
-                CrsDefinition r = CrsTransformer.describe(code(v[1]));
-                yield new String[]{r.code(), r.name(), kind(r.kind()), String.join(",", r.axes()),
-                        r.unit(), r.datum(), number(r.areaOfUse().west()), number(r.areaOfUse().south()),
-                        number(r.areaOfUse().east()), number(r.areaOfUse().north())};
+            case "describe" -> definition(CrsTransformer.describe(code(v[1])));
+            // turkiye takes what point takes, turkiye-describe a code.
+            case "turkiye" -> {
+                TurkiyeTransformation r = TurkiyeCrs.transform(crsPoint(v), code(v[3]));
+                String[] cells = point(r.point());
+                String[] result = Arrays.copyOf(cells, cells.length + 2);
+                result[cells.length] = String.valueOf(r.operation());
+                result[cells.length + 1] = number(r.accuracyMetres());
+                yield result;
             }
+            case "turkiye-describe" -> definition(TurkiyeCrs.describe(code(v[1])));
+            // factors, mode, latitude, longitude, and the zone or nothing.
+            case "factors" -> {
+                CoordinatePoint point = new CoordinatePoint(degrees(v[1], v[2]), degrees(v[1], v[3]));
+                GridFactors r = v[4].isEmpty()
+                        ? UtmUps.gridFactors(point)
+                        : UtmUps.gridFactors(point, Integer.parseInt(v[4]));
+                yield new String[]{Integer.toString(r.zone()), Boolean.toString(r.north()),
+                        number(r.convergenceDegrees()), number(r.scale())};
+            }
+            // frame, mode, method, the origin, then the three coordinates.
+            case "frame" -> frame(v);
             case "ecef" -> cartesian(Geocentric.geodeticToEcef(v[1], v[2], v[3]));
-            case "geodetic" -> {
-                GeodeticCoordinate r = Geocentric.ecefToGeodetic(v[1], v[2], v[3]);
-                yield new String[]{number(r.latitude()), number(r.longitude()), number(r.height())};
-            }
+            case "geodetic" -> geodetic(Geocentric.ecefToGeodetic(v[1], v[2], v[3]));
             case "units" -> {
                 UnitConversion r = UnitConverter.convert(v[1], v[2], v[3], v[4], Integer.parseInt(v[5]));
-                yield new String[]{r.value(), Boolean.toString(r.exactDecimal()), Boolean.toString(r.rounded())};
+                yield new String[]{r.value(), Boolean.toString(r.exactDecimal()), Boolean.toString(r.rounded()),
+                        fraction(r.exactValue()), fraction(r.exactMetres()), fraction(r.exactFactor()),
+                        r.factor(), r.from().symbol(), r.to().symbol()};
             }
             case "inverse" -> {
                 GeodesicResult r = Geodesic.inverse(point(v[1], v[2]), point(v[3], v[4]));
@@ -115,12 +142,66 @@ public final class ParityRunner {
                         point(v[1], v[2]), Double.parseDouble(v[3]), Double.parseDouble(v[4]));
                 yield new String[]{number(r.destination().latitude()), number(r.destination().longitude())};
             }
+            // list, name: the codes or units, in their order.
+            case "list" -> list(v[1]).toArray(String[]::new);
             default -> throw new IllegalStateException("unknown operation " + v[0]);
         };
     }
 
+    private static List<String> list(String name) {
+        return switch (name) {
+            case "crs codes" -> CrsTransformer.SUPPORTED_CRS_CODES;
+            case "turkiye codes" -> TurkiyeCrs.CODES;
+            case "categories" -> UnitCatalog.categories().stream().map(UnitCategory::id).toList();
+            default -> UnitCatalog.category(name.replace("units of ", "")).units().stream()
+                    .map(UnitDefinition::id).toList();
+        };
+    }
+
+    private static String fraction(Rational value) {
+        return value == null ? "null" : value.numerator() + "/" + value.denominator();
+    }
+
     private static String code(String cell) {
         return cell.equals("<nothing>") ? null : cell;
+    }
+
+    private static String[] definition(CrsDefinition r) {
+        return new String[]{r.code(), r.name(), kind(r.kind()), String.join(",", r.axes()),
+                r.unit(), r.datum(), number(r.areaOfUse().west()), number(r.areaOfUse().south()),
+                number(r.areaOfUse().east()), number(r.areaOfUse().north())};
+    }
+
+    private static String[] frame(String[] v) {
+        LocalFrame frame = LocalFrame.at(new GeodeticCoordinate(
+                degrees(v[1], v[3]), degrees(v[1], v[4]), metres(v[1], v[5])));
+        boolean fromDegrees = v[2].equals("toEnu") || v[2].equals("toNed");
+        double a = fromDegrees ? degrees(v[1], v[6]) : metres(v[1], v[6]);
+        double b = fromDegrees ? degrees(v[1], v[7]) : metres(v[1], v[7]);
+        double c = metres(v[1], v[8]);
+        return switch (v[2]) {
+            case "toEnu" -> enu(frame.toEnu(new GeodeticCoordinate(a, b, c)));
+            case "toNed" -> ned(frame.toNed(new GeodeticCoordinate(a, b, c)));
+            case "fromEnu" -> geodetic(frame.fromEnu(new EnuCoordinate(a, b, c)));
+            case "fromNed" -> geodetic(frame.fromNed(new NedCoordinate(a, b, c)));
+            case "ecefToEnu" -> enu(frame.ecefToEnu(new GeocentricCoordinate(a, b, c)));
+            case "ecefToNed" -> ned(frame.ecefToNed(new GeocentricCoordinate(a, b, c)));
+            case "enuToEcef" -> cartesian(frame.enuToEcef(new EnuCoordinate(a, b, c)));
+            case "nedToEcef" -> cartesian(frame.nedToEcef(new NedCoordinate(a, b, c)));
+            default -> throw new IllegalStateException("unknown method " + v[2]);
+        };
+    }
+
+    private static String[] enu(EnuCoordinate r) {
+        return new String[]{number(r.east()), number(r.north()), number(r.up())};
+    }
+
+    private static String[] ned(NedCoordinate r) {
+        return new String[]{number(r.north()), number(r.east()), number(r.down())};
+    }
+
+    private static String[] geodetic(GeodeticCoordinate r) {
+        return new String[]{number(r.latitude()), number(r.longitude()), number(r.height())};
     }
 
     private static String kind(CrsKind kind) {

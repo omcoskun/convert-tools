@@ -11,7 +11,8 @@ import static io.github.omcoskun.converttools.units.UnitDefinition.linear;
 
 public final class UnitCatalog {
     private static final List<UnitCategory> CATEGORY_LIST = List.of(
-            createLengthCategory()
+            createLengthCategory(),
+            createAngleCategory()
     );
     private static final Map<String, UnitCategory> CATEGORIES =
             indexCategories();
@@ -55,7 +56,25 @@ public final class UnitCatalog {
                 linear("foot", "ft", "0.3048"),
                 linear("yard", "yd", "0.9144"),
                 linear("mile", "mi", "1609.344"),
-                linear("nautical-mile", "NM", "1852")
+                linear("nautical-mile", "NM", "1852"),
+                linear("us-survey-foot", "ftUS", 1200, 3937),
+                linear("fathom", "ftm", "1.8288"),
+                linear("data-mile", "DM", "1828.8")
+        ));
+    }
+
+    /**
+     * The base unit is the degree. The radian is missing on purpose: 180/π is
+     * irrational, and every factor of this package is exact.
+     */
+    private static UnitCategory createAngleCategory() {
+        return new UnitCategory("angle", List.of(
+                linear("degree", "°", "1"),
+                linear("arcminute", "′", 1, 60),
+                linear("arcsecond", "″", 1, 3600),
+                linear("nato-mil", "mil", 9, 160),
+                linear("gon", "gon", 9, 10),
+                linear("turn", "tr", "360")
         ));
     }
 }

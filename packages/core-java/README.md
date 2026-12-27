@@ -1,7 +1,8 @@
 # Convert Tools — Java
 
-Java 17 için dış bağımlılığı olmayan kesin uzunluk dönüşümü, koordinat
-formatları, CRS dönüşümü ve WGS 84 geodezi çekirdeğidir. JavaScript
+Java 17 için dış bağımlılığı olmayan kesin uzunluk ve açı dönüşümü, koordinat
+formatları, CRS dönüşümü, yerel çerçeve (ENU, NED) ve WGS 84 geodezi
+çekirdeğidir. JavaScript
 çekirdeğiyle aynı birim kimliklerini, metre/derece sözleşmesini ve
 `contracts/test-vectors` referanslarını kullanır.
 
@@ -73,6 +74,22 @@ UnitConversion back = LengthConverter.convert(
 
 System.out.println(back.value()); // 1
 ```
+
+Açı ayrı bir kategoridir; `UnitConverter` kategori kimliğini de alır:
+
+```java
+UnitConversion mils = UnitConverter.convert("45", "angle", "degree", "nato-mil", 24);
+System.out.println(mils.value()); // 800
+```
+
+| Kategori | Birimler |
+|---|---|
+| `length` | `millimetre`, `centimetre`, `metre`, `kilometre`, `inch`, `foot`, `yard`, `mile`, `nautical-mile`, `us-survey-foot` (1200/3937 m), `fathom` (kulaç, 1,8288 m), `data-mile` (1828,8 m) |
+| `angle` | `degree`, `arcminute`, `arcsecond`, `nato-mil` (tam tur 6400), `gon` (tam tur 400), `turn` |
+
+Her oran tam kesirdir. Radyan bu yüzden yoktur: derece karşılığı irrasyoneldir.
+Açıda `exactMetres()` `null` döner. `UnitDefinition.metresPerUnit()` açıda
+birimin derece karşılığını verir; adı uzunluktan kalmadır.
 
 ## Koordinat formatları
 
@@ -261,6 +278,62 @@ definition.areaOfUse();  // AreaOfUse[west=30.0, south=0.0, east=36.0, north=84.
 
 `areaOfUse()` EPSG'nin önerdiği alandır; dönüşümler kendi sınırlarını uygular.
 
+### Türkiye: TUREF ve ED50
+
+`coordinates.turkiye.TurkiyeCrs` ayrı bir sınıftır; bu kodları `CrsTransformer`
+kabul etmez. Noktalar yine `CrsPoint`'tir:
+
+```java
+TurkiyeTransformation result = TurkiyeCrs.transform(
+    CrsPoint.geographic("EPSG:4326", 39.933365, 32.859742), "EPSG:5255");
+
+System.out.println(result.point().northing()); // 4422139.699…
+System.out.println(result.point().easting());  // 488011.192…
+System.out.println(result.operation());        // EPSG:5261
+System.out.println(result.accuracyMetres());   // 1.0
+
+TurkiyeCrs.CODES.size();                 // 39
+TurkiyeCrs.describe("EPSG:5255").name(); // TUREF / TM33
+```
+
+| Datum | Kodlar |
+|---|---|
+| TUREF | 5250 (x, y, z), 5251 (yükseklikli), 5252, 5253–5259 (TM27–TM45), 5269–5275 (3° dilim 9–15) |
+| ED50 | 4230, 2319–2325 (TM27–TM45), 2206–2212 (3° dilim 9–15), 23035–23038 (UTM) |
+| WGS 84 | 4326, 4979, 4978 |
+
+- **TUREF ile WGS 84 eşit sayılır** (EPSG:5261). Bu kabulün doğruluğu 1 m'dir;
+  sonuçta `operation()` ve `accuracyMetres()` olarak yazar. Aynı datum içinde
+  bunlar `null` ve 0'dır. İkisi yalnız o çağrıyı anlatır: art arda dönüşümlerde
+  en büyük `accuracyMetres()` değerini kendiniz saklayın.
+- **ED50 başka datuma çevrilmez**, `UNSUPPORTED_CRS` verir. Nedeni ve öbür
+  desteklenmeyenler: [CRS desteği](../../docs/CRS_SUPPORT.md).
+- Nokta 34,2–43,45° K ve 25,62–44,83° D arasında olmalıdır; değilse
+  `OUTSIDE_CRS_DOMAIN`.
+- 3° dilimlerin sağa değeri dilim numarasıyla başlar (`11488011`: dilim 11).
+  Başka numara ve dilimin orta boylamından 500 km'den uzak nokta
+  `OUTSIDE_CRS_DOMAIN` verir. TM kodlarında (5253–5259, 2319–2325) numara yoktur;
+  yanlış kod fark edilmez
+  ([örnekler](../../docs/KNOWN_LIMITATIONS.md#kütüphanenin-fark-edemediği-girdi-hataları)).
+
+## Yakınsama ve ölçek
+
+Harita (grid) kuzeyi ile gerçek kuzey arasındaki açı ve haritadaki uzunluğun
+gerçek uzunluğa oranı:
+
+```java
+GridFactors factors = UtmUps.gridFactors(new CoordinatePoint(39.933365, 32.859742));
+System.out.println(factors.zone());               // 36
+System.out.println(factors.convergenceDegrees()); // -0.09003…
+System.out.println(factors.scale());              // 0.999601…
+```
+
+- **Grid açısı = gerçek açı − yakınsama.** Yakınsama saat yönünde artıdır.
+- İkinci parametre başka bir zonu seçer; `0` UPS'tir. Nokta o zonun gridine
+  düşmüyorsa `OUTSIDE_UTM_DOMAIN` veya `OUTSIDE_UPS_DOMAIN` verir.
+- Kutupta yön, noktanın yazıldığı boylama bağlıdır.
+- Uzunluk elipsoit yüzeyindedir. Yükseklik düzeltmesi yapılmaz.
+
 ## Geodetik / ECEF
 
 WGS 84 geodetik koordinatları ile Earth-Centred Earth-Fixed (ECEF) kartezyen
@@ -283,6 +356,27 @@ record'larıdır. Enlem ±90°, boylam ±180° dışında
 `LATITUDE_OUT_OF_RANGE` / `LONGITUDE_OUT_OF_RANGE`, sonlu olmayan sayı
 `INVALID_NUMBER` verir. Ters dönüşüm |yükseklik| en küçük çözümü döndürür;
 merkez kuzey kutbu ve h = −b olur (GeographicLib ile aynı).
+
+### Yerel çerçeve: ENU ve NED
+
+`LocalFrame` bir başlangıç noktasına göre doğu, kuzey, yukarı (ENU) veya kuzey,
+doğu, aşağı (NED) metrelerini verir:
+
+```java
+LocalFrame frame = LocalFrame.at(new GeodeticCoordinate(39.933365, 32.859742, 938.25));
+EnuCoordinate enu = frame.toEnu(new GeodeticCoordinate(40, 33, 1000));
+System.out.println(enu.east());  // 11979.034…
+System.out.println(enu.north()); // 7409.322…
+System.out.println(enu.up());    // 46.204…
+
+GeodeticCoordinate back = frame.fromEnu(enu);
+System.out.println(back.height()); // 999.999…
+```
+
+`toNed` ve `fromNed` NED düzenini kullanır; `ecefToEnu`, `enuToEcef`,
+`ecefToNed` ve `nedToEcef` ECEF ile çalışır. Doğu-kuzey düzlemi düzdür, yeryüzü
+ise eğridir: başlangıçla aynı yükseklikteki bir nokta 1 km uzakta 8 cm, 100 km
+uzakta 785 m aşağıda çıkar. Nesne değişmez; iş parçacıkları paylaşabilir.
 
 ## İki harita noktası arasındaki mesafe
 

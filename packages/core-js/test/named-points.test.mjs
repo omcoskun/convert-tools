@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   coordinateResults,
+  createLocalFrame,
   ecefToGeodetic,
   encodeGars,
   encodeGeoref,
@@ -18,6 +19,7 @@ import {
   fromUtmBand,
   fromUtmUps,
   geodeticToEcef,
+  gridFactors,
   utmUpsForward,
 } from "@omcoskun/convert-tools";
 import { readCsv, readVectors, unescapeCell } from "./support/vectors.mjs";
@@ -215,4 +217,25 @@ test("encodeMgrs(source) follows the point when its grid values belong elsewhere
   const half = { ...source, sourceGrid: { ...source.sourceGrid, easting: 488015.9998 } };
   assert.equal(encodeMgrs(source), "36SVK8801620371");
   assert.equal(encodeMgrs(half), "36SVK8801620371");
+});
+
+// transformTurkiyePoint returns ED50 and TUREF points that have latitude and
+// longitude too. Taken as WGS 84, an ED50 point would be 112 m off here.
+test("a point that names another CRS than WGS 84 is refused", () => {
+  const ankara = { latitude: 39.933365, longitude: 32.859742 };
+  const calls = {
+    encodeMgrs, encodeGars, encodeGeoref, utmUpsForward, geodeticToEcef, gridFactors, coordinateResults, createLocalFrame,
+    toEnu: createLocalFrame({ ...ankara, height: 0 }).toEnu,
+    toNed: createLocalFrame({ ...ankara, height: 0 }).toNed,
+  };
+  for (const [name, call] of Object.entries(calls)) {
+    const plain = call({ ...ankara, height: 0 });
+    for (const crs of ["EPSG:4326", "EPSG:4979", 4326, "4979", " epsg:4326 ", undefined]) {
+      const result = call({ ...ankara, height: 0, crs });
+      if (name !== "createLocalFrame") assert.deepEqual(result, plain, `${name} ${crs}`);
+    }
+    for (const crs of ["EPSG:4230", "EPSG:5252", 5251, "EPSG:3857", "ED50", "", null, {}]) {
+      assert.throws(() => call({ ...ankara, height: 0, crs }), hasCode("UNSUPPORTED_CRS"), `${name} ${String(crs)}`);
+    }
+  }
 });

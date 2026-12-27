@@ -8,13 +8,18 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseSync } from "@babel/core";
-import * as library from "@omcoskun/convert-tools";
+import * as main from "@omcoskun/convert-tools";
+import * as turkiye from "@omcoskun/convert-tools/turkiye";
 import { literals, mismatches, readDeclarations, scopeOf } from "./support/declarations.mjs";
 
 const PACKAGE = new URL("../", import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL("package.json", PACKAGE), "utf8"));
 const entries = Object.entries(manifest.exports).filter(([, target]) => typeof target === "object");
 const root = readDeclarations(new URL("src/index.d.ts", PACKAGE));
+const turkiyeTypes = readDeclarations(new URL("src/turkiye/index.d.ts", PACKAGE));
+// Everything of the main entry point and of "/turkiye", which it leaves out.
+const library = { ...main, ...turkiye };
+const declaredOf = (name) => root.values.get(name) ?? turkiyeTypes.values.get(name);
 const SCOPE = { types: root.types, bound: new Map() };
 const named = (name) => literals({ type: "TSTypeReference", typeName: { name } }, SCOPE);
 const sorted = (values) => [...values].sort();
@@ -23,7 +28,7 @@ const sorted = (values) => [...values].sort();
 const NAMED_POINT = { encodeMgrs: 2, encodeGars: 1, encodeGeoref: 2, utmUpsForward: 1, geodeticToEcef: 1 };
 
 test("package.json names the types first, for import and for require", () => {
-  assert.equal(entries.length, 4);
+  assert.equal(entries.length, 5);
   for (const [name, target] of entries) {
     for (const [condition, start] of [["import", "./src/"], ["require", "./dist/cjs/"]]) {
       assert.deepEqual(Object.keys(target[condition]), ["types", "default"], `${name} ${condition}`);
@@ -47,7 +52,7 @@ test("every entry point declares exactly what it exports", async () => {
 
 test("functions declare the parameters they have", () => {
   for (const [name, value] of Object.entries(library)) {
-    const declared = root.values.get(name);
+    const declared = declaredOf(name);
     if (typeof value !== "function") {
       assert.ok(!declared.some((node) => node.type === "TSDeclareFunction"), name);
       continue;
@@ -77,6 +82,10 @@ test("unions of literals name every value there is", () => {
   assert.deepEqual(sorted(named("CrsAxis").filter((axis, i, all) => all.indexOf(axis) === i)), sorted(new Set(definitions.flatMap((crs) => crs.axes))));
   assert.deepEqual(sorted(named("UnitCategoryId")), sorted(library.UNIT_CATEGORIES.map((category) => category.id)));
   assert.deepEqual(sorted(named("LengthUnitId")), sorted(library.getCategory("length").units.map((unit) => unit.id)));
+  assert.deepEqual(sorted(named("AngleUnitId")), sorted(library.getCategory("angle").units.map((unit) => unit.id)));
+  assert.deepEqual(sorted(named("TurkiyeCrsCode")), sorted(library.TURKIYE_CRS_CODES));
+  const codesOf = (kind) => library.TURKIYE_CRS_CODES.filter((code) => library.getTurkiyeCrs(code).kind === kind);
+  assert.deepEqual(sorted(named("TurkiyeProjectedCode")), sorted(codesOf("projected")));
 });
 
 const P = { latitude: 39.933365, longitude: 32.859742 };
@@ -86,10 +95,10 @@ const [B1, B2] = [{ beta: 10, omega: 20 }, { beta: -30, omega: 40 }];
 // At least one result of every function.
 const RESULTS = {
   convertLength: () => [library.convertLength("1", "mile", "metre"), library.convertLength("1", "metre", "mile")],
-  convertUnits: () => [library.convertUnits("1", "length", "foot", "metre", 3)],
-  convertToAll: () => [library.convertToAll("1", "length", "mile")],
+  convertUnits: () => [library.convertUnits("1", "length", "foot", "metre", 3), library.convertUnits("1", "angle", "gon", "degree")],
+  convertToAll: () => [library.convertToAll("1", "length", "mile"), library.convertToAll("1", "angle", "turn")],
   formatRational: () => [library.formatRational("0.5")],
-  getCategory: () => [library.getCategory("length"), library.getCategory("x")],
+  getCategory: () => [library.getCategory("length"), library.getCategory("angle"), library.getCategory("x")],
   getUnit: () => [library.getUnit(library.getCategory("length"), "metre"), library.getUnit(undefined, "metre")],
   parseDecimal: () => [library.parseDecimal("0.5")],
   rationalToJson: () => [library.rationalToJson([1, 3])],
@@ -118,6 +127,17 @@ const RESULTS = {
   encodeGeoref: () => [library.encodeGeoref(P, 2)],
   decodeGeoref: () => [0, 1, 2, 3, 4, 5].map((p) => library.decodeGeoref(library.encodeGeoref(P, p))),
   utmUpsForward: () => [library.utmUpsForward(P), library.utmUpsForward(89, 32)],
+  gridFactors: () => [library.gridFactors(P), library.gridFactors({ latitude: 89, longitude: 32 }, { zone: 0 })],
+  createLocalFrame: () => [library.createLocalFrame({ ...P, height: 900 })],
+  getTurkiyeCrs: () => library.TURKIYE_CRS_CODES.map(library.getTurkiyeCrs),
+  transformTurkiyePoint: () => library.TURKIYE_CRS_CODES.flatMap((target) => {
+    const crs = library.getTurkiyeCrs(target).datum === "European Datum 1950" ? "EPSG:4230" : target < "EPSG:5" ? "EPSG:5251" : "EPSG:4979";
+    // The place must lie in the zone where the easting has the zone number.
+    const zone = /Gauss-Kruger zone (\d+)$/.exec(library.getTurkiyeCrs(target).name)?.[1];
+    const longitude = zone === undefined ? P.longitude : Math.min(3 * zone, 44.5);
+    const point = library.transformTurkiyePoint({ crs, ...P, longitude, ...(crs === "EPSG:4230" ? {} : { height: "10" }) }, target);
+    return [point, library.transformTurkiyePoint(point, target)];
+  }),
   utmUpsInverse: () => [library.utmUpsInverse(36, true, 5e5, 4e6, { latitudeLimit: false })],
   geodeticToEcef: () => [library.geodeticToEcef({ ...P, height: "1" })],
   ecefToGeodetic: () => [library.ecefToGeodetic(1e6, "2000000", 3e6)],
@@ -141,7 +161,7 @@ test("results have exactly the declared shape, readonly where they are frozen", 
   const found = [];
   for (const [name, value] of Object.entries(library)) {
     if (name === "ConvertToolsError") continue;
-    const declared = root.values.get(name);
+    const declared = declaredOf(name);
     if (typeof value !== "function") {
       found.push(...mismatches(value, declared[0], SCOPE, name));
       continue;
@@ -159,6 +179,23 @@ test("results have exactly the declared shape, readonly where they are frozen", 
   for (const field of fields) assert.deepEqual(mismatches(error[field.key.name], field.typeAnnotation.typeAnnotation, SCOPE, field.key.name), []);
 });
 
+test("the methods of a local frame take and return what is declared", () => {
+  const frame = library.createLocalFrame({ ...P, height: 900 });
+  const members = root.types.get("LocalFrame").body.body;
+  assert.deepEqual(members.map((member) => member.key.name), Object.keys(frame));
+  const place = { ...Q, height: 100 };
+  const enu = frame.toEnu(place);
+  const inputs = {
+    toEnu: place, toNed: place, fromEnu: enu, enuToEcef: enu, fromNed: frame.toNed(place), nedToEcef: frame.toNed(place),
+    ecefToEnu: library.geodeticToEcef(Q), ecefToNed: library.geodeticToEcef(Q),
+  };
+  for (const { key: { name }, typeAnnotation: { typeAnnotation: type } } of members.slice(1)) {
+    assert.equal(type.type, "TSFunctionType", name);
+    assert.equal(type.parameters.length, frame[name].length, name);
+    assert.deepEqual(mismatches(frame[name](inputs[name]), type.typeAnnotation.typeAnnotation, SCOPE, name), []);
+  }
+});
+
 test("the comparison finds a wrong declaration", () => {
   const type = (name) => ({ type: "TSTypeReference", typeName: { name } });
   const good = library.inverseGeodesic(P, Q);
@@ -172,6 +209,11 @@ test("the comparison finds a wrong declaration", () => {
   assert.equal(check(Object.freeze(incomplete), "GeodesicResult"), 1);
   assert.ok(check(library.decodeGars("426LV24"), "GeorefCell") > 0);
   assert.ok(check("EPSG:32661", "CrsCode") > 0);
+  const tm = library.transformTurkiyePoint({ crs: 4326, ...P }, 5255);
+  assert.equal(check(tm, "TurkiyePoint"), 0);
+  assert.ok(check({ ...tm, accuracyMetres: 0 }, "TurkiyePoint") > 0);
+  assert.ok(check({ ...tm, crs: "EPSG:4326" }, "TurkiyePoint") > 0);
+  assert.ok(check({ ...tm, latitude: 1 }, "TurkiyePoint") > 0);
 });
 
 test("JSDoc refers to types that exist", () => {

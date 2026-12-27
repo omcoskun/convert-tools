@@ -102,6 +102,13 @@ public final class CrsTransformer {
     public static CrsPoint transform(CrsPoint point, String targetCrs) {
         Objects.requireNonNull(point, "point");
         CrsDefinition target = CrsCatalog.find(targetCrs);
+        // Without this, latitude and longitude of TUREF would pass as WGS 84.
+        if (!isSupported(point.crs())) {
+            throw new ConvertToolsException(ErrorCode.UNSUPPORTED_CRS,
+                    "For a point in " + point.crs()
+                            + " use TurkiyeCrs.transform."
+            );
+        }
         CrsPoint result = hasThreeCoordinates(point.kind())
                 ? fromThreeCoordinates(point, target)
                 : fromTwoCoordinates(point, target);

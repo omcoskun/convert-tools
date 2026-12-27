@@ -10,6 +10,7 @@ import io.github.omcoskun.converttools.geodesy.PolylineMeasurement;
 import io.github.omcoskun.converttools.units.LengthConverter;
 import io.github.omcoskun.converttools.units.Rational;
 import io.github.omcoskun.converttools.units.UnitCatalog;
+import io.github.omcoskun.converttools.units.UnitCategory;
 import io.github.omcoskun.converttools.units.UnitConversion;
 import io.github.omcoskun.converttools.units.UnitConverter;
 import io.github.omcoskun.converttools.units.UnitDefinition;
@@ -33,6 +34,7 @@ public final class ContractTest {
         Path vectors = Path.of(args[0]);
         testUnits(vectors.resolve("unit-conversions.csv"));
         testAllLengthRoundTrips();
+        testAngles();
         testLengthContractLimits();
         testGeodesics(vectors.resolve("geodesic-wgs84.csv"));
         testSubMillimetreGeodesic();
@@ -109,16 +111,40 @@ public final class ContractTest {
         );
     }
 
+    /** Exact as for lengths, but a value in degrees is not a value in metres. */
+    private static void testAngles() {
+        for (UnitDefinition from : UnitCatalog.category("angle").units()) {
+            for (UnitDefinition to : UnitCatalog.category("angle").units()) {
+                UnitConversion forward = UnitConverter.convert(
+                        "123.456789012345678901234", "angle", from.id(), to.id(), 24);
+                UnitConversion reverse = UnitConverter.convert(
+                        forward.exactValue(), "angle", to.id(), from.id(), 24);
+                require(
+                        reverse.exactValue().equals(Rational.parse("123.456789012345678901234")),
+                        "Angle round trip mismatch: " + from.id() + " -> " + to.id()
+                );
+                require(forward.exactMetres() == null, "An angle has no value in metres.");
+            }
+        }
+        requireThrows(
+                () -> UnitConverter.convert("1", "angle", "degree", "metre", 24),
+                "An angle must not convert to a length."
+        );
+        requireThrows(
+                () -> UnitConverter.convert("1", "angle", "radian", "degree", 24),
+                "The radian is irrational in degrees, so it is not in this exact module."
+        );
+    }
+
     private static void testLengthContractLimits() {
         require(
-                UnitCatalog.categories().size() == 1
-                        && UnitCatalog.categories().get(0).id()
-                        .equals("length"),
-                "Only the length category must be public."
+                UnitCatalog.categories().stream().map(UnitCategory::id).toList()
+                        .equals(List.of("length", "angle")),
+                "The categories must be length and angle."
         );
         requireThrows(
                 () -> UnitCatalog.category("speed"),
-                "Non-length categories must be rejected."
+                "Unknown categories must be rejected."
         );
         requireThrows(
                 () -> Rational.parse("1e1001"),
