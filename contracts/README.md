@@ -64,7 +64,7 @@ kütüphanesi), Python 3.15.2, Apple clang 21.
 | `gars.csv` | 3072 | GeographicLib `GARS::Forward/Reverse` | birebir metin; merkez 1e-12° |
 | `georef.csv` | 3590 | GeographicLib `Georef::Forward/Reverse` | birebir metin; merkez 1e-12° |
 | `display-formats.csv` | 5416 | GeographicLib `DMS::Encode(açı, SECOND/MINUTE, basamak, LATITUDE/LONGITUDE, ':')`; DMS ve DDM, basamak 0–9; rastgele açılar ve taşma/yarım birim kenarları | birebir metin (bileşenler `:` ile) |
-| `display-ties.csv` | 1120 | GeographicLib `DMS::Encode`, `display-formats.csv` ile aynı biçim; gösterilen son hanesi tam yarımda kalan açılar (1/8°–1/512° katları), basamak 0–4. DMS satırları ve 0–1 basamaklı DDM satırları `GeoConvert -:` çıktısıyla da aynıdır | birebir metin (yarım, çift haneye) |
+| `display-ties.csv` | 2240 | GeographicLib `DMS::Encode`, `display-formats.csv` ile aynı biçim; gösterilen son hanesi tam yarımda kalan açılar (1/8°–1/512° katları), basamak 0–4. DMS satırları ve 0–1 basamaklı DDM satırları `GeoConvert -:` çıktısıyla da aynıdır | birebir metin (yarım, çift haneye) |
 | `nmea.csv` | 5416 | GeographicLib `DMS::Encode(açı, MINUTE, basamak, LATITUDE/LONGITUDE, ':')`, `:` kaldırılarak; çözümleme beklentisi tam tamsayı aritmetiğiyle `derece + dakika/60` | birebir metin; çözümlemede yarım son hane |
 | `unit-conversions.csv` | 4 | Tanımlar: 1 uluslararası deniz mili = 1852 m, 1 uluslararası ayak = 0,3048 m (kesin) | birebir kesir |
 | `holdout.txt` | 1 | Ayrılmış örneklerin anahtarı; `enabled` olmalıdır | birebir |
@@ -183,8 +183,9 @@ bir satır, sonuç doğru olsa bile testi düşürür.
 - **UTM/UPS/MGRS: 1e-8 m.** GeographicLib 6. derece Krüger serisini kullanır
   (Karney 2011; merkez meridyenden 3900 km içinde 5 nm doğruluk). Çekirdekler aynı
   seriyi uygular; ölçülen en büyük fark iki dilde 4,8 nm'dir. Eski 1 µm sınırı
-  seri katsayısı hatalarını kaçırıyordu: tek bir yanlış katsayı noktayı 42–196 nm
-  kaydırır. Aynı sınır EPSG:3857 için de geçerlidir. Enlem/boylam farkları, yerel küresel ölçekle (1°≈111,32
+  seri katsayısı hatalarını kaçırıyordu: denenen üç yanlış katsayı noktayı 42, 78 ve 196 nm
+  kaydırıyordu ve artık yakalanır. n⁶ terimlerindeki ve bazı n⁵ ters dönüşüm
+  terimlerindeki hatanın etkisi 8 nm'nin altındadır, bu sınırla görülmez. Aynı sınır EPSG:3857 için de geçerlidir. Enlem/boylam farkları, yerel küresel ölçekle (1°≈111,32
   km) metreye çevrilir; bu çevrimin %1'lik yaklaşıklığı hata miktarının kendisine
   uygulanır, sonuca değil.
 - **Jeodezik: 1e-7 m.** Çekirdekler Karney'nin (2013) algoritmasını uygular:

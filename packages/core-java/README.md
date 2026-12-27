@@ -347,14 +347,14 @@ Betik kaynakları `javac --release 17 -Xlint:all -Werror` ile derler ve
 `HoldoutTest` sınıflarını
 `contracts/` dosyalarına karşı çalıştırır. `HoldoutTest`,
 `contracts/test-vectors/holdout.txt` `enabled` olduğundan (depodaki durum)
-GeodTest ve Geod3Test örneklemlerini denetler; `disabled` iken yalnız bir
-satır yazar.
+GeodTest ve Geod3Test örneklemlerini denetler; `disabled` yazılırsa
+`EvidenceTest` hata verir.
 `ReferenceVectorTest` ayrıca `contracts/test-vectors/geodtest-sample.csv`
 dosyasını 1e-7 m toleransla doğrular.
 
 Karney'in tam `GeodTest.dat` seti (500.000 satır) isteğe bağlı bir ölçüm
 aracıyla çalıştırılabilir; GitHub'da `.github/workflows/full-validation.yml`
-(elle tetiklenir) aynısını yapar:
+(ayda bir, sürüm etiketinde ve elle çalışır) aynısını yapar:
 
 ```bash
 OUT=$(mktemp -d)

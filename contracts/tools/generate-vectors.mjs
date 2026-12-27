@@ -1134,6 +1134,11 @@ function displayTieVectors() {
         values.forEach((value, index) => {
           rows.push([`tie-${format}-p${digits}-${axis}-${String(index).padStart(2, "0")}`, format, axis, digits, value, encoded[index]]);
         });
+        // With one digit more the same values are exact and end in 5: an odd
+        // last digit that must stay, unlike the one of a tie.
+        helper(["dms-encode"], values.map((value) => `${component} ${axis} ${digits + 1} ${value}`)).forEach((text, index) => {
+          rows.push([`exact-${format}-p${digits + 1}-${axis}-${String(index).padStart(2, "0")}`, format, axis, digits + 1, values[index], text]);
+        });
       }
     }
   }

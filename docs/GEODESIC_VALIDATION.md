@@ -282,12 +282,13 @@ Kapı `contracts/test-vectors/holdout.txt` dosyasıdır. Bağımsız test aşama
 15–17 Kasım 2026'da bitti ve sonuçları aşağıdadır; o zamandan beri dosyada
 `enabled` durur, yani iki örneklem (`geodtest-sample.csv`,
 `geod3test-sample.csv`, 1000'er satır) her push'ta CI'da iki dilde denetlenir
-(`disabled` yazılırsa testler yalnız bir satır yazar). Artık hold-out değil,
+(`disabled` yazılırsa iki dilin testi de hata verir). Artık hold-out değil,
 gerileme testidir. Tam setler (500.000'er satır) depoda yoktur;
 `.github/workflows/full-validation.yml` onları Zenodo'dan indirip MD5 ile
 denetler, GeographicLib 2.7'yi sabit SHA-256'lı kaynaktan derler ve iki
 doğrulayıcıyı `GeodSolve`/`Geod3Solve` referansıyla, Java çıktısıyla
-birlikte çalıştırır (Actions > Full validation > Run workflow). Eşikler
+birlikte ayda bir, sürüm etiketlerinde ve elle (Actions > Full validation >
+Run workflow) çalıştırır. Eşikler
 önceden sabitlendi ve değiştirilmez: bizim değerimiz ≤ max(2 × referans
 ikili dosyanın en büyük hatası, taban). `validate-geodtest.mjs` ayrıca her
 satırda raporlanan belirsizliğin tuttuğunu denetler (`uncertaintyRatio` ≤ 1,

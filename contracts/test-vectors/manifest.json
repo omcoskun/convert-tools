@@ -23,8 +23,8 @@
     },
     {
       "name": "display-ties.csv",
-      "rows": 1120,
-      "sha256": "477ac3344468edba5ac45fa8b598ace022d72071560ca273f9702281b3651b70",
+      "rows": 2240,
+      "sha256": "d347d4b755414190816a32cbfe3b5568d5bc9409794148eadb4021d6b6a6e43d",
       "source": "GeographicLib DMS::Encode(angle, SECOND (dms) or MINUTE (ddm), digits, LATITUDE or LONGITUDE, ':') via geographiclib-helper; equal to GeoConvert -: for all dms rows and for ddm with 0 and 1 digits"
     },
     {
