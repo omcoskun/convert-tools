@@ -1,5 +1,6 @@
-import { inverseGeodesic } from "./geodesic.js";
 import { ConvertToolsError } from "../../errors.js";
+import { readPoint } from "./arguments.js";
+import { inverseGeodesic, readGeodesicOptions } from "./geodesic.js";
 
 function compensatedSum(values) {
   let sum = 0;
@@ -20,8 +21,12 @@ function compensatedSum(values) {
 /**
  * Sum of the ellipsoidal segment lengths of a polyline.
  * @param {readonly import("../../types.js").GeoPoint[]} points
- * @param {import("../../types.js").GeodesicOptions} [options]
- * @returns {import("../../types.js").PolylineMeasurement}
+ * @param {import("../../types.js").GeodesicOptions} [options] as in
+ *   inverseGeodesic, with the same accuracy for a large flattening
+ * @returns {import("../../types.js").PolylineMeasurement} length 0 without
+ *   segments for zero or one point
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_ARGUMENT,
+ *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
  */
 export function measureGeodesicPolyline(points, options = {}) {
   if (!Array.isArray(points)) {
@@ -29,13 +34,12 @@ export function measureGeodesicPolyline(points, options = {}) {
   }
 
   if (points.length < 2) {
+    // No segment to measure, but wrong input must not pass as a length of 0.
+    if (points.length === 1) readPoint(points[0], "points[0]");
     return Object.freeze({
       distanceMetres: 0,
       segmentCount: 0,
-      ellipsoid:
-        options.ellipsoid != null && options.ellipsoid.id != null
-          ? options.ellipsoid.id
-          : "WGS84",
+      ellipsoid: readGeodesicOptions(options).id,
       algorithm: "ellipsoidal-segments",
       segments: Object.freeze([]),
     });

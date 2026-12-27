@@ -101,6 +101,9 @@ public final class Geodesic {
      * Solves the inverse problem on the given ellipsoid. See the class
      * documentation for the exact {@code ambiguous} rule and the antipodal
      * convention.
+     *
+     * @param ellipsoid see {@link Ellipsoid} for the accuracy, which falls off
+     *     for a large flattening: 3e-8 m up to |f| = 0.02, 0.8 mm at 0.1
      */
     public static GeodesicResult inverse(
             GeoPoint start,
@@ -136,6 +139,9 @@ public final class Geodesic {
     /**
      * Solves the direct problem on the given ellipsoid. Distances are metres
      * and azimuths degrees; the distance must be finite and non-negative.
+     *
+     * @param ellipsoid see {@link Ellipsoid} for the accuracy, which falls off
+     *     for a large flattening
      */
     public static DirectResult direct(
             GeoPoint start,
@@ -192,7 +198,10 @@ public final class Geodesic {
 
     /**
      * Measures a polyline on the given ellipsoid. Each segment is a shortest
-     * geodesic.
+     * geodesic. The length of zero or one point is 0.
+     *
+     * @param ellipsoid see {@link Ellipsoid} for the accuracy, which falls off
+     *     for a large flattening
      */
     public static PolylineMeasurement measurePolyline(
             List<GeoPoint> points,
@@ -201,6 +210,7 @@ public final class Geodesic {
         Objects.requireNonNull(points, "points");
         Objects.requireNonNull(ellipsoid, "ellipsoid");
         if (points.size() < 2) {
+            points.forEach(point -> Objects.requireNonNull(point, "point"));
             return new PolylineMeasurement(
                     0,
                     0,
@@ -276,6 +286,9 @@ public final class Geodesic {
     /**
      * Samples a geodesic on the given ellipsoid. Interior points lie on the
      * same shortest geodesic returned by {@link #inverse}.
+     *
+     * @param ellipsoid see {@link Ellipsoid} for the accuracy, which falls off
+     *     for a large flattening
      */
     public static GeodesicPath samplePath(
             GeoPoint start,

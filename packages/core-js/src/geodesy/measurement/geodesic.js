@@ -1,10 +1,6 @@
-import { WGS84 } from "../core/ellipsoid.js";
-import {
-  normalizeLongitude,
-  parseCoordinateNumber,
-  validatePoint,
-} from "../core/numbers.js";
+import { normalizeLongitude, parseCoordinateNumber } from "../core/numbers.js";
 import { ConvertToolsError } from "../../errors.js";
+import { checkOptions, readEllipsoid, readPoint } from "./arguments.js";
 import { createGeodesicModel } from "./geodesic-series.js";
 import { solveInverse } from "./geodesic-inverse.js";
 import { createGeodesicLine, positionOnLine } from "./geodesic-direct.js";
@@ -23,43 +19,6 @@ const MODEL_CACHE_LIMIT = 16;
 
 function normalizeBearing(degrees) {
   return ((degrees % 360) + 360) % 360;
-}
-
-function readPoint(value, name) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new ConvertToolsError("INVALID_ARGUMENT", `${name} must be a { latitude, longitude } object.`);
-  }
-
-  return validatePoint(
-    parseCoordinateNumber(value.latitude, `${name}.latitude`),
-    parseCoordinateNumber(value.longitude, `${name}.longitude`),
-  );
-}
-
-function readEllipsoid(value) {
-  const ellipsoid = value == null ? WGS84 : value;
-  const a = Number(ellipsoid.a);
-  const f = Number(ellipsoid.f);
-  const b = Number(ellipsoid.b == null ? a * (1 - f) : ellipsoid.b);
-
-  if (
-    !Number.isFinite(a) ||
-    !Number.isFinite(b) ||
-    !Number.isFinite(f) ||
-    a <= 0 ||
-    b <= 0 ||
-    f <= -1 ||
-    f >= 1
-  ) {
-    throw new ConvertToolsError("INVALID_ARGUMENT", "Ellipsoid axes and flattening are invalid.");
-  }
-
-  return Object.freeze({
-    id: ellipsoid.id == null ? "CUSTOM" : ellipsoid.id,
-    a,
-    b,
-    f,
-  });
 }
 
 function geodesicModelFor(ellipsoid) {
@@ -93,6 +52,17 @@ function validateIterationOptions(options) {
   ) {
     throw new ConvertToolsError("INVALID_ARGUMENT", "Geodesic iteration options are invalid.");
   }
+}
+
+/**
+ * Checks every option of the inverse problem and returns the ellipsoid.
+ * @param {import("../../types.js").GeodesicOptions} options
+ */
+export function readGeodesicOptions(options) {
+  checkOptions(options);
+  const ellipsoid = readEllipsoid(options.ellipsoid);
+  validateIterationOptions(options);
+  return ellipsoid;
 }
 
 // The contract's azimuth tolerance as an endpoint offset, |delta azi| *
@@ -138,9 +108,18 @@ function coincident(start, end) {
  * Ellipsoidal inverse problem: distance, azimuths, arc length, reduced
  * length, geodesic scales and area between two points, solved with Karney's
  * algorithm (GeographicLib Geodesic) to sixth order.
+ *
+ * `options.ellipsoid` is { a, f } with an optional b, which must agree with
+ * a (1 - f) to 1.6e-7 a (about 1 m on the Earth) and is not used otherwise.
+ * Any f between -1 and 1 is accepted, but the sixth-order series are meant for
+ * small flattenings. Largest error measured in the distance on an ellipsoid
+ * of the Earth's size, against GeographicLib's exact solution (GeodSolve -E):
+ * 3e-8 m for |f| up to 0.02 (every Earth ellipsoid is near 0.0034), 5e-6 m at
+ * 0.05, 0.8 mm at 0.1, 0.16 m at 0.2, 390 m at 0.5.
  * @param {import("../../types.js").GeoPoint} startValue
  * @param {import("../../types.js").GeoPoint} endValue
- * @param {import("../../types.js").GeodesicOptions} [options]
+ * @param {import("../../types.js").GeodesicOptions} [options] a plain object;
+ *   unknown keys are refused
  * @returns {import("../../types.js").GeodesicResult}
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_ARGUMENT,
  *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
@@ -148,8 +127,7 @@ function coincident(start, end) {
 export function inverseGeodesic(startValue, endValue, options = {}) {
   const start = readPoint(startValue, "start");
   const end = readPoint(endValue, "end");
-  const ellipsoid = readEllipsoid(options.ellipsoid);
-  validateIterationOptions(options);
+  const ellipsoid = readGeodesicOptions(options);
 
   if (coincident(start, end)) {
     return Object.freeze({
@@ -208,7 +186,9 @@ export function inverseGeodesic(startValue, endValue, options = {}) {
  * @param {import("../../types.js").GeoPoint} startValue
  * @param {number | string} initialBearingDegreesValue
  * @param {number | string} distanceMetresValue non-negative
- * @param {import("../../types.js").GeodesicOptions} [options]
+ * @param {import("../../types.js").GeodesicOptions} [options] as in
+ *   {@link inverseGeodesic}; for a large flattening the position error is
+ *   about twice the distance error given there
  * @returns {import("../../types.js").DirectGeodesicResult}
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_ARGUMENT,
  *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
@@ -231,6 +211,7 @@ export function directGeodesic(
   if (distanceMetres < 0) {
     throw new ConvertToolsError("INVALID_ARGUMENT", "distanceMetres must not be negative.");
   }
+  checkOptions(options);
   const ellipsoid = readEllipsoid(options.ellipsoid);
 
   if (distanceMetres === 0) {

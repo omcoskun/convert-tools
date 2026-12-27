@@ -56,16 +56,21 @@ final class GeodesicEngine {
     private static final int N_C4 = ORDER;
     private static final int N_C4X = N_C4 * (N_C4 + 1) / 2;
 
-    private static final int MAXIT1 = 20;
-    private static final int MAXIT2 = MAXIT1 + 53 + 10;
+    // The iteration limits and tolerances are GeographicLib 2.8's. With the
+    // earlier ones (2.7 and before) points a few tens of nanometres off the
+    // equator, with a longitude difference near the cut locus (1 - f) 180
+    // degrees, could stop at a wrong azimuth: up to 0.2 mm off on WGS 84,
+    // more for a larger f.
+    private static final int MAXIT1 = 50;
+    private static final int MAXIT2 = MAXIT1 + 53 + 15;
 
     // Underflow guard: TINY * ulp(1) > 0 and TINY + ulp(1) == ulp(1).
     private static final double TINY = Math.sqrt(Double.MIN_NORMAL);
     private static final double TOL0 = Math.ulp(1.0);
-    private static final double TOL1 = 200 * TOL0;
+    private static final double TOL1 = 100 * TOL0;
     private static final double TOL2 = Math.sqrt(TOL0);
-    private static final double TOLB = TOL0;
-    private static final double XTHRESH = 1000 * TOL2;
+    private static final double TOLB = TOL0 / 32768;
+    private static final double XTHRESH = 10 * TOL0;
 
     private final double a;
     private final double f;
@@ -696,21 +701,19 @@ final class GeodesicEngine {
         // tan(omg2) = sin(alp0) * tan(sig2)
         double somg2 = salp0 * ssig2;
         double comg2 = csig2;
-        double east = Math.copySign(1.0, salp0);
-        double omg12 = east * (
-                sig12
-                        - (Math.atan2(ssig2, csig2)
-                        - Math.atan2(ssig1, csig1))
-                        + (Math.atan2(east * somg2, comg2)
-                        - Math.atan2(east * somg1, comg1))
-                );
+        // The difference in one atan2: exactly 0 along a meridian, where a sum
+        // of separate angles would drift off it by a unit in the last place.
+        double omg12 = Math.atan2(
+                somg2 * comg1 - comg2 * somg1,
+                comg2 * comg1 + somg2 * somg1
+        );
         double lam12 = omg12 + a3c * (
                 sig12
                         + (sinCosSeries(true, ssig2, csig2, c3a) - b31)
                 );
         double lon12 = Math.toDegrees(lam12);
         double longitude2 = angNormalize(
-                longitude1Degrees + angNormalize(lon12)
+                angNormalize(longitude1Degrees) + angNormalize(lon12)
         );
         double latitude2 = atan2d(sbet2, f1 * cbet2);
         double azimuth2 = atan2d(salp2, calp2);
@@ -962,14 +965,16 @@ final class GeodesicEngine {
         ssig1 = normalized[0];
         csig1 = normalized[1];
 
-        // Enforce symmetries when abs(bet2) = -bet1.
+        // Enforce symmetries when abs(bet2) = -bet1. Rounding can make the
+        // square root's argument slightly negative when f < 0 and
+        // bet2 = -bet1 to the last digits.
         double salp2 = cbet2 != cbet1 ? salp0 / cbet2 : salp1;
         double calp2 = cbet2 != cbet1 || Math.abs(sbet2) != -sbet1
-                ? Math.sqrt(
+                ? Math.sqrt(Math.max(0,
                         sq(calp1 * cbet1)
                                 + (cbet1 < -sbet1
                                 ? (cbet2 - cbet1) * (cbet1 + cbet2)
-                                : (sbet1 - sbet2) * (sbet1 + sbet2))
+                                : (sbet1 - sbet2) * (sbet1 + sbet2)))
                 ) / cbet2
                 : Math.abs(calp1);
 
