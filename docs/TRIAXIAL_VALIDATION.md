@@ -113,7 +113,7 @@ sağlamlık, çift hassasiyete yakın doğruluk, kod boyu.
   ikişer kat büyüyen adımlarla dış hatlar aranır (`addOuterLines`). (b) β₂ = −β₁
   ise ve hat bir kutba doğru çıkıp ötekine doğru varıyorsa, 180° − α₁ ile çıkan
   eş uzunlukta bir ikizi vardır; o da eklenir (`addMirrorLine`). Önceden bu
-  bölgede mesafe 3,3e-10 b'ye, azimut 0,64°'ye kadar yanlış olabiliyor,
+  bölgede mesafe 1,7e-10 b'ye, azimut 0,64°'ye kadar yanlış olabiliyor,
   `ambiguous` da uçtan 3e-5 b öteye kadar `false` kalabiliyordu.
 - **Bilinen sınır.** Yelpaze ayrıklığı nedeniyle çok yakın iki çözüm
   (eşlenik noktaya yakın durumlar) birleşebilir; inceltme yelpazesi ve işaret

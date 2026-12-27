@@ -62,6 +62,16 @@ sessizce yanlış okunuyordu.
   yaklaşık 1 m) fazla ayrılıyorsa `INVALID_ARGUMENT` verir.
 - **Çoklu çizgi.** `measureGeodesicPolyline` tek noktayı ve seçenekleri de
   denetler; Java `measurePolyline` tek `null` noktalı listeyi reddeder.
+- **Üç eksenli doğrudan problem.** İndirgenmiş uzunluğu `double` sınırını aşan
+  hat `INPUT_LIMIT_EXCEEDED` verir; önceden dakikalarca hesaplayıp `NaN`
+  dönebiliyordu.
+- **Üç eksenli ters problem.** Karşılıklı ya da neredeyse karşılıklı noktalar
+  saniyeler, bazen bir dakikadan uzun sürüyordu; şimdi ölçülen en uzun süre 2
+  saniyenin altındadır. Karşı umbilikin yakınında `NO_CONVERGENCE` ya da daha
+  uzun hat, cut locus'un ucunda ortadaki uzun hat artık dönmez.
+- **Üç eksenli `ambiguous`** kısa hatlarda yanlışlıkla `true` olmaz, cut
+  locus'un ucunda da iki eş hattı görür. 1e100'den büyük ve 1e-100'den küçük
+  yarı eksenler doğru hesaplanır.
 - **Uzun (prolate) elipsoitte `NaN`.** Boylamları 180° ayrı, enlemleri son
   basamak farkıyla karşılıklı noktalarda mesafe artık `NaN` değildir.
 - **Ham `TypeError` yerine hata kodu.** Sayıları metne dönmüş `sourceGrid` ve
