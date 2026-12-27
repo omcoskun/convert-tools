@@ -39,7 +39,7 @@ public final class Coordinates {
     private static final double UTM_FALSE_NORTHING = 10000000;
     private static final String LATITUDE_BANDS = "CDEFGHJKLMNPQRSTUVWX";
     // About 1.1 m: a coordinate written in whole metres can fall just outside
-    // the band it was taken from.
+    // the band it was taken from. The limits of UTM itself, 80°S and 84°N, stay.
     private static final double BAND_TOLERANCE_DEGREES = 1e-5;
     private static final Pattern ZONE = Pattern.compile("\\d{1,2}");
 

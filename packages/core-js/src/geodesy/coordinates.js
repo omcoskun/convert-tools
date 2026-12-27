@@ -45,7 +45,7 @@ const SOURCE_GRID_TOLERANCE_METRES = 1e-6;
 const UTM_FALSE_NORTHING = 10000000;
 const LATITUDE_BANDS = "CDEFGHJKLMNPQRSTUVWX";
 // About 1.1 m: a coordinate written in whole metres can fall just outside the
-// band it was taken from.
+// band it was taken from. The limits of UTM itself, 80°S and 84°N, stay.
 const BAND_TOLERANCE_DEGREES = 1e-5;
 // Length of a degree of latitude at the equator, where it is shortest.
 const MIN_METRES_PER_DEGREE = 110574;
@@ -73,6 +73,15 @@ function signedNorthing(grid) {
 function gridOf(point, latitude, longitude) {
   const entered = point.sourceGrid;
   if (entered == null) return utmUpsForward(latitude, longitude);
+  if (
+    !Number.isInteger(entered.zone) ||
+    typeof entered.north !== "boolean" ||
+    !Number.isFinite(entered.easting) ||
+    !Number.isFinite(entered.northing)
+  ) {
+    // Numbers that became text on the way would lose the last MGRS digit.
+    throw new ConvertToolsError("INVALID_ARGUMENT", "sourceGrid must have a whole zone, a boolean north and numeric metres.");
+  }
   if (point.sourceKind === "cell") {
     const centre = utmUpsInverse(
       entered.zone,

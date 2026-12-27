@@ -20,8 +20,12 @@ sessizce yanlış okunuyordu.
 - **Açı metni.** İşareti olan sayı, sırasına değil işaretine göre okunur:
   `39°30"` artık 39°00'30" (önceden 39°30'), `39'` artık 0°39' (önceden
   39°). Tanınmayan karakter, yarım küre harfiyle birlikte eksi, tekrar eden
-  veya ters sıralı birim, boşluktan sonra noktayla başlayan sayı
-  `INVALID_ANGLE` verir.
+  veya ters sıralı birim ve birimi belirsiz `39°.5` `INVALID_ANGLE` verir.
+  GeographicLib'in tanıdığı tipografik işaretler (`”`, `´`, `−` …) artık kabul
+  edilir.
+- **MGRS ve GEOREF'te eşit olmayan basamak grupları** reddedilir.
+  `36S VK 88015 370` önceden boşluk atılıp ikiye bölünerek 53 km ötedeki kare
+  olarak okunuyordu.
 - **Metre alanlarında `500,000`** (`fromUtmUps`, ECEF, metre birimli CRS)
   `INVALID_NUMBER` verir; önceden 500 m okunuyordu.
 - **JavaScript türleri.** `null`, `""`, `[]`, `true` ve benzerleri artık 0 veya
@@ -34,7 +38,7 @@ sessizce yanlış okunuyordu.
 - **Ekvator.** `fromUtmUps(36, "S", x, 10000000)` güney ızgarasında kalır
   (`36 M …`, `36S`); önceden kuzeye geçiyordu.
 - **EPSG:3857.** İleri dönüşüm `a·asinh(tan φ)` ile hesaplanır: ekvatorda tam
-  0 (önceden -7e-10 m), kenarlarda 31 nm'ye varan hata kalkar. Dünya kenarının
+  0 (önceden -7e-10 m), kenarlarda 34 nm'ye varan hata kalkar. Dünya kenarının
   yuvarlanmış yazımı (`20037508.34278925`) 1 µm pay ile kabul edilir. EPSG
   kodu baştaki sıfırlar olmadan döner.
 - **Java metin yuvarlaması** (`CoordinateMath.fixed`) sayının tam ikili

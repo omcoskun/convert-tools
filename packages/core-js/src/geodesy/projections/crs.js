@@ -74,7 +74,7 @@ function fromWgs84(definition, point) {
       throw new ConvertToolsError("OUTSIDE_CRS_DOMAIN", "Latitude is outside the Web Mercator domain.");
     }
     // asinh(tan φ) keeps full accuracy at the equator (exactly 0) and near
-    // the edges, where log(tan(π/4 + φ/2)) loses up to 31 nm.
+    // the edges, where log(tan(π/4 + φ/2)) loses up to 34 nm.
     return [
       WGS84.a * point.longitude * DEGREE,
       clampToWebMercator(WGS84.a * Math.asinh(tand(point.latitude))),

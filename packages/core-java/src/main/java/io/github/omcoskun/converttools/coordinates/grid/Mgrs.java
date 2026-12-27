@@ -307,6 +307,11 @@ public final class Mgrs {
      */
     public static GridCell decode(String value, boolean center) {
         String source = normalize(value);
+        if (TextInput.hasUnevenDigitGroups(value)) {
+            throw new ConvertToolsException(ErrorCode.INVALID_MGRS,
+                    "MGRS easting and northing must have the same number of digits."
+            );
+        }
         int position = 0;
         int zone = 0;
         while (position < source.length()
@@ -447,6 +452,9 @@ public final class Mgrs {
      */
     public static String format(String value) {
         String source = normalize(value);
+        if (TextInput.hasUnevenDigitGroups(value)) {
+            return source;
+        }
         Matcher utm = UTM_FORMAT.matcher(source);
         if (utm.matches()) {
             return spaced(

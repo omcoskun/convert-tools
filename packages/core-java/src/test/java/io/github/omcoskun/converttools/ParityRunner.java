@@ -74,7 +74,8 @@ public final class ParityRunner {
             case "format" -> format(Double.parseDouble(v[1]), Integer.parseInt(v[2]));
             case "crs" -> {
                 CrsTransformation r = CrsTransformer.transform(v[1], v[2], v[3], v[4]);
-                yield new String[]{number(r.x()), number(r.y()), r.source(), r.target()};
+                yield new String[]{number(r.x()), number(r.y()), r.source(), r.target(),
+                        "~" + r.formattedX(), "~" + r.formattedY()};
             }
             case "ecef" -> {
                 GeocentricCoordinate r = Geocentric.geodeticToEcef(v[1], v[2], v[3]);

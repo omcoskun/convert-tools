@@ -165,7 +165,7 @@ public final class CrsTransformer {
                 );
             }
             // asinh(tan φ) keeps full accuracy at the equator (exactly 0) and
-            // near the edges, where log(tan(π/4 + φ/2)) loses up to 31 nm.
+            // near the edges, where log(tan(π/4 + φ/2)) loses up to 34 nm.
             double y = Wgs84.SEMI_MAJOR_AXIS
                     * Angles.asinh(Angles.tand(point.latitude()));
             return new double[]{

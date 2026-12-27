@@ -9,7 +9,8 @@
 // Needs a JDK (javac and java on the PATH). Generated input only.
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -84,7 +85,7 @@ function angle(latitude) {
   if (chance(0.6)) parts[last] += `.${String(integer(0, 999999)).slice(0, integer(1, 6))}`;
   if (chance(0.03)) parts[integer(0, last)] = "60";
   const marks = pick([
-    ["°", "'", '"'], ["°", "′", "″"], ["d", "'", '"'], ["º", "’", "''"], ["D", "m", '"'], [":", ":", ""], [" ", " ", ""], ["d", "m", ""], ["°", "'", ""], ["", "", ""],
+    ["°", "'", '"'], ["°", "′", "″"], ["°", "’", "”"], ["˚", "´", "´´"], ["*", "`", "“"], ["d", "'", '"'], ["º", "’", "''"], ["D", "m", '"'], [":", ":", ""], [" ", " ", ""], ["d", "m", ""], ["°", "'", ""], ["", "", ""],
   ]);
   let body = "";
   parts.forEach((part, index) => {
@@ -95,7 +96,7 @@ function angle(latitude) {
   const style = random();
   if (style < 0.45) body += letter;
   else if (style < 0.6) body = letter + space() + body;
-  else if (style < 0.75) body = pick(["-", "+", "-"]) + body;
+  else if (style < 0.75) body = pick(["-", "+", "-", "−", "–"]) + body;
   else if (style < 0.8) body = pick(["-", "+"]) + body + letter;
   return damage(space() + body + space());
 }
@@ -124,7 +125,7 @@ function mgrs() {
   const [latitude, longitude] = point();
   let code = core.encodeMgrs(latitude, longitude, integer(0, 5));
   if (chance(0.2)) code = code.toLowerCase();
-  if (chance(0.2)) code = code.replace(/^(\d+)(.)(..)/, "$1 $2 $3 ");
+  if (chance(0.2)) code = code.replace(/^(\d+)(.)(..)/, "$1 $2 $3 ").replace(/ (\d+)$/, (_, digits) => ` ${digits.slice(0, digits.length / 2)} ${digits.slice(digits.length / 2)}`);
   return damage(code, 0.35);
 }
 
@@ -207,7 +208,7 @@ const OPERATIONS = {
   format: (a, d) => [core.formatDms, core.formatDdm, core.formatNmea].map((format) => format(Number(a), "longitude", Number(d))),
   crs: (a, b, x, y) => {
     const r = core.transformCrs(a, b, x, y);
-    return [number(r.x), number(r.y), r.source, r.target];
+    return [number(r.x), number(r.y), r.source, r.target, `~${r.formattedX}`, `~${r.formattedY}`];
   },
   ecef: (a, b, h) => {
     const r = core.geodeticToEcef(a, b, h);
@@ -257,9 +258,15 @@ function javaFiles(directory) {
 const escape = (text) => text.replace(/[^ -[\]-~]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 function runJava(calls) {
-  const classes = join(ROOT, "build", "java-parity");
-  rmSync(classes, { recursive: true, force: true });
-  mkdirSync(classes, { recursive: true });
+  const classes = mkdtempSync(join(tmpdir(), "convert-tools-parity-"));
+  try {
+    return compileAndRun(classes, calls);
+  } finally {
+    rmSync(classes, { recursive: true, force: true });
+  }
+}
+
+function compileAndRun(classes, calls) {
   run("javac", [
     "--release", "17", "-encoding", "UTF-8", "-d", classes,
     ...javaFiles(join(ROOT, "packages/core-java/src/main/java")),
@@ -287,10 +294,13 @@ function sameNumber(operation, column, first, second, row) {
   const a = Number(first.slice(1));
   const b = Number(second.slice(1));
   let tolerance = 5e-9;
-  if (DEGREES.has(operation)) {
+  // Positions computed by direct() add up more operations: twice the slack.
+  if (DEGREES.has(operation) || (operation === "crs" && row[3] === "EPSG:4326") || (operation === "geodetic" && column < 2)) {
     // A degree of longitude shrinks towards the poles.
-    const latitude = Number(row[0].slice(1));
-    tolerance = column === 1 ? 1e-13 / Math.max(Math.cos((latitude * Math.PI) / 180), 1e-9) : 1e-13;
+    const [latitudeColumn, longitudeColumn] = operation === "crs" ? [1, 0] : [0, 1];
+    const latitude = Number(row[latitudeColumn].slice(1));
+    tolerance = operation === "direct" ? 2e-13 : 1e-13;
+    if (column === longitudeColumn) tolerance /= Math.max(Math.cos((latitude * Math.PI) / 180), 1e-9);
   }
   tolerance = Math.max(tolerance, Math.abs(a) * 2e-15);
   return Math.abs(a - b) <= tolerance && (a !== 0 || b !== 0 || Object.is(a, b));
@@ -311,6 +321,10 @@ function sameButLastDigit(first, second) {
 function sameCell(operation, column, first, second, row) {
   if (first === second) return true;
   if (second === undefined) return false;
+  if (first.startsWith("~") && second.startsWith("~")) {
+    // 8 decimals of a value near 2e7 are its last bits.
+    return Math.abs(Number(first.slice(1)) - Number(second.slice(1))) <= 1.5e-8;
+  }
   if (first.startsWith("=") && second.startsWith("=")) return sameNumber(operation, column, first, second, row);
   if (row.length === 10 && ROUNDED_COLUMNS.has(column) && sameButLastDigit(first, second)) {
     lastDigits += 1;
@@ -358,14 +372,14 @@ if (options.geoconvert) {
   while (angles.length < COUNT) {
     const latitude = angles.length % 2 === 0;
     const text = angle(latitude).trim();
-    if (text !== "" && /^[ -~°º′″’]+$/.test(text) && !/[\s,mM]/.test(text)) angles.push({ text, latitude });
+    if (text !== "" && /^[ -~°º′″’”“˚´−–]+$/.test(text) && !/[\s,mM]/.test(text)) angles.push({ text, latitude });
   }
   const lines = run(
     "GeoConvert", ["-g", "-p", "9"],
     `${angles.map(({ text, latitude }) => (latitude ? `${text} 0E` : `0N ${text}`)).join("\n")}\n`,
     [0, 1], // 1: it refused a line
   ).split("\n");
-  const counts = { "same value": 0, "both refuse": 0, "we refuse: out of range": 0, "we refuse: sign and letter": 0, "we refuse: sum": 0 };
+  const counts = { "same value": 0, "both refuse": 0, "we refuse: out of range": 0, "we refuse: sign and letter": 0, "we refuse: sum": 0, "we refuse: 39°.5": 0 };
   angles.forEach(({ text, latitude }, index) => {
     let value;
     let code;
@@ -380,8 +394,9 @@ if (options.geoconvert) {
     if (value !== undefined && Math.abs(value - reference) <= 1e-12) result = "same value";
     else if (value === undefined && reference === undefined) result = "both refuse";
     else if (/_OUT_OF_RANGE$/.test(code)) result = "we refuse: out of range";
-    else if (code && /[NSEW]/i.test(text) && /[+-]/.test(text)) result = "we refuse: sign and letter";
-    else if (code && /.[+-]/.test(text)) result = "we refuse: sum";
+    else if (code && /[NSEW]/i.test(text) && /[+−–-]/.test(text)) result = "we refuse: sign and letter";
+    else if (code && /.[+−–-]/.test(text)) result = "we refuse: sum";
+    else if (code && /[^\d:]\.\d+[NSEW]?$/i.test(text)) result = "we refuse: 39°.5";
     else {
       failures.push(`${escape(text)}\n    js         ${value ?? code}\n    GeoConvert ${lines[index]}`);
       return;

@@ -10,7 +10,7 @@
 //                              ellipsoids
 //   geographiclib-helper.cpp   GeographicLib PolarStereographic (EPSG:5041/5042),
 //                              GARS and Georef classes
-//   web_mercator.py            EPSG:3857 defining formula in Python
+//   web_mercator.py            EPSG:3857 defining formula in 60-digit arithmetic
 //
 // This script never imports the code under test. Inputs are produced from a
 // fixed seed, so the same tool versions produce byte-identical files.
@@ -628,7 +628,7 @@ function crsVectors() {
     (line, index) => {
       const [x, y] = line.split(/\s+/);
       const point = mercator[index];
-      rows.push([`crs-${point.id}`, "CRS", point.lat, point.lon, "EPSG:3857", "", "", x, y, "0.000001", "0.000001"]);
+      rows.push([`crs-${point.id}`, "CRS", point.lat, point.lon, "EPSG:3857", "", "", x, y, UTM_TOLERANCE, UTM_TOLERANCE]);
     },
   );
 
@@ -1782,6 +1782,51 @@ function ecefVectors() {
   });
 }
 
+/**
+ * MGRS squares written again at every precision: the code of the square's
+ * centre, as GeoConvert gives it, with the zone of the source code. Has its
+ * own random sequence, so that the other files keep theirs.
+ */
+function mgrsCells() {
+  const next = mulberry32(20261227);
+  const between = (low, high) => low + next() * (high - low);
+  const whole = (low, high) => Math.floor(between(low, high + 1));
+  const longitude = () => between(-180, 180);
+  const groups = [
+    [500, () => [between(-80, 84), longitude()]],
+    [150, () => [between(84, 90), longitude()]],
+    [150, () => [between(-90, -80), longitude()]],
+    [150, () => [between(56, 64), between(0, 12)]], // Norway
+    [150, () => [between(72, 84), between(0, 42)]], // Svalbard
+    [150, () => [between(-0.02, 0.02), longitude()]],
+    [200, () => [between(-80, 84), Math.max(-180, Math.min(180, 6 * whole(-30, 30) + between(-0.02, 0.02)))]],
+    [200, () => [8 * whole(-10, 9) + between(-0.02, 0.02), longitude()]],
+    [200, () => [between(36, 42), between(26, 45)]],
+  ];
+  const points = groups.flatMap(([count, make]) => Array.from({ length: count }, () => make().map((value) => dec(value)).join(" ")));
+  const sources = [
+    "36SVK88", "36SVK88002000", "08SKD246261", "36XVV99", "36DUQ09", "31NAA0000000000", "60NYF9999900000",
+    "01NBA0000000000", "36MWE0000099999", "36NWF00", "YZG00", "ZAH00", "ATM00", "BAN99", "32VKR00", "31XFL11", "33XVG99",
+  ];
+  for (let precision = 0; precision <= 5; precision += 1) {
+    const lines = points.filter((_, index) => index % 6 === precision);
+    sources.push(...geoConvert(["-m", "-p", String(precision - 5)], lines).filter((line) => !isError(line)));
+  }
+  const unique = [...new Set(sources)];
+  const columns = [0, 1, 2, 3, 4, 5].map((precision) => geoConvert(["-m", "-p", String(precision - 5)], unique));
+  columns.push(geoConvert(["-u", "-p", "3"], unique));
+  const rows = [];
+  unique.forEach((source, index) => {
+    const cells = columns.map((column) => column[index]);
+    if (cells.some(isError)) skip("mgrs-cell.csv", "GeoConvert refuses the square or its centre");
+    else rows.push([source, ...cells]);
+  });
+  manifest.files.push({
+    ...writeCsv("mgrs-cell.csv", ["source", "p0", "p1", "p2", "p3", "p4", "p5", "utm_ups"], rows),
+    source: "GeoConvert -m -p (precision-5) and GeoConvert -u -p 3 on MGRS input",
+  });
+}
+
 // ------------------------------------------------------------------ run
 
 const forwardRows = utmUpsForward();
@@ -1789,6 +1834,7 @@ utmUpsInverse(forwardRows);
 const codes = mgrsForward();
 mgrsReverse(codes);
 mgrsFromGrid(forwardRows);
+mgrsCells();
 mgrsSquares();
 crsVectors();
 geodesicInverse();

@@ -36,7 +36,7 @@ dosyalarıyla çalıştırılmasından alındı. JS ve Java aynı sonuçları ve
 | EPSG:327xx | 212 | 10 000 km (ekvator) | ↑ | 3,268 nm | 3,268 nm |
 | EPSG:5041 | 215 | 2,328 nm | ↑ | 1,863 nm | 1,317 nm |
 | EPSG:5042 | 215 | 2,083 nm | ↑ | 2,083 nm | 2,083 nm |
-| EPSG:3857 | 504 | 14,90 nm | ↑ | 14,90 nm | 14,90 nm |
+| EPSG:3857 (27 Aralık 2026, 60 basamaklı referans) | 504 | 14,90 nm | ↑ | 4,17 nm | 4,17 nm |
 | CRS gidiş-dönüş | 1358 | — | ↑ | 4,746 nm | 4,746 nm |
 | GARS kodlama | 3072 | — | 6 | 0 | 0 |
 | GARS merkezi | 3072 | 1,421e-14° | — | 1,421e-14° | 1,421e-14° |

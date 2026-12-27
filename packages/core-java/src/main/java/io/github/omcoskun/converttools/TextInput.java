@@ -45,6 +45,40 @@ public final class TextInput {
         return c >= 'a' && c <= 'z' ? (char) (c - 'a' + 'A') : c;
     }
 
+    /**
+     * True when white space splits the digits at the end of a grid code other
+     * than into two equal halves: "36S VK 880 22000" lost a digit, and joining
+     * the groups would name another square.
+     */
+    public static boolean hasUnevenDigitGroups(String text) {
+        int start = text.length();
+        while (start > 0 && !isAsciiLetter(text.charAt(start - 1))) {
+            start--;
+        }
+        int groups = 0;
+        int[] lengths = new int[2];
+        boolean inGroup = false;
+        for (int index = start; index < text.length(); index++) {
+            if (isSpace(text.charAt(index))) {
+                inGroup = false;
+                continue;
+            }
+            if (!inGroup) {
+                groups++;
+                inGroup = true;
+            }
+            if (groups <= 2) {
+                lengths[groups - 1]++;
+            }
+        }
+        return groups > 1 && (groups != 2 || lengths[0] != lengths[1]);
+    }
+
+    private static boolean isAsciiLetter(char c) {
+        char upper = upperAscii(c);
+        return upper >= 'A' && upper <= 'Z';
+    }
+
     /** Upper-case text without any white space. */
     public static String compactCode(String text) {
         StringBuilder result = new StringBuilder(text.length());

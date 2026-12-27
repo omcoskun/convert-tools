@@ -14,11 +14,14 @@ public final class DmsFormat {
     private static final int DEGREES = 0;
     private static final int MINUTES = 1;
     private static final int SECONDS = 2;
-    private static final String DEGREE_MARKS = "°ºdD";
-    private static final String MINUTE_MARKS = "'′’mM";
-    private static final String SECOND_MARKS = "\"″";
+    // The marks GeographicLib knows, with those that word processors insert.
+    private static final String DEGREE_MARKS = "°º⁰˚∘*dD";
+    private static final String MINUTE_MARKS = "'′‵´‘’‛ʹˊˋ`mM";
+    private static final String SECOND_MARKS = "\"″‶˝“”‟ʺ";
     // Two of these in a row are a seconds mark.
-    private static final String PRIMES = "'′’";
+    private static final String PRIMES = "'′‵´‘’‛ʹˊˋ`";
+    // Hyphen, minus sign, dashes.
+    private static final String MINUS_SIGNS = "-−‐‑–—";
     private static final String HEMISPHERES = "NSEWnsew";
 
     private DmsFormat() {
@@ -63,9 +66,12 @@ public final class DmsFormat {
         }
 
         char explicitSign = 0;
-        if (!text.isEmpty() && (text.charAt(0) == '+' || text.charAt(0) == '-')) {
-            explicitSign = text.charAt(0);
-            text = text.substring(1);
+        if (!text.isEmpty()) {
+            char first = text.charAt(0);
+            explicitSign = first == '+' ? '+' : MINUS_SIGNS.indexOf(first) >= 0 ? '-' : 0;
+            if (explicitSign != 0) {
+                text = text.substring(1);
+            }
         }
         if (text.isEmpty()) {
             throw invalidAngle("Angle must contain degrees, minutes or seconds.");
@@ -123,14 +129,13 @@ public final class DmsFormat {
         int position = 0;
         boolean minuteLetter = false;
         boolean lastIsUnmarked = false;
+        boolean afterColon = false;
         while (position < text.length()) {
             if (next > DEGREES && parts[next - 1].indexOf('.') >= 0) {
                 throw invalidAngle("A decimal point is allowed only in the last component.");
             }
-            if (lastIsUnmarked && text.charAt(position) == '.') {
-                // 39 .5 is 39.5 with a stray space or 39 degrees and half a minute.
-                throw invalidAngle("A number after a space must start with a digit.");
-            }
+            boolean bareFraction =
+                    next > DEGREES && !afterColon && text.charAt(position) == '.';
             int end = numberEnd(text, position);
             if (end == position) {
                 throw invalidAngle("Angle must be numbers, each with at most one unit mark.");
@@ -165,6 +170,11 @@ public final class DmsFormat {
             } else {
                 marked = false; // another number after white space, or an error above
             }
+            if (bareFraction && (lastIsUnmarked || !marked)) {
+                // 39°.5 and 39 .5 are 39.5 degrees or 39 degrees and half a minute.
+                throw invalidAngle("A number that starts with a point needs its own unit mark.");
+            }
+            afterColon = colon;
             position = skipSpace(text, position);
             if (colon && position == text.length()) {
                 throw invalidAngle("A colon must be followed by a number.");

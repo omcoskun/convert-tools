@@ -111,6 +111,16 @@ test("a changed point no longer uses the grid coordinates of its MGRS square", (
   assert.equal(coordinateResults(moved).mgrs, coordinateResults({ latitude: 39.5, longitude: 33.5 }).mgrs);
 });
 
+test("a source grid whose numbers became text is refused", () => {
+  const source = fromUtmUps(36, "N", 488016, 4420371);
+  assert.equal(coordinateResults(JSON.parse(JSON.stringify(source))).mgrs, "36 S VK 88016 20371");
+  for (const change of [{ easting: "488016" }, { northing: null }, { zone: "36" }, { north: "N" }, { zone: 36.5 }]) {
+    const changed = { ...source, sourceGrid: { ...source.sourceGrid, ...change } };
+    assert.equal(codeOf(() => coordinateResults(changed)).code, "INVALID_ARGUMENT", JSON.stringify(change));
+  }
+  assert.equal(codeOf(() => library.getUnit("length", "metre")).code, "INVALID_ARGUMENT");
+});
+
 test("mgrsFinerThanSource marks digits the source cannot support", () => {
   const flag = (point, precision) => coordinateResults(point, precision).mgrsFinerThanSource;
   const tenMetres = fromMgrs("36SVK88002000");

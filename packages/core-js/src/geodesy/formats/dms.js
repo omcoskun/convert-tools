@@ -5,10 +5,12 @@ import { upperAscii } from "../../text.js";
 const DEGREES = 0;
 const MINUTES = 1;
 const SECONDS = 2;
-const DEGREE_MARKS = "°ºdD";
-const MINUTE_MARKS = "'′’mM";
-const SECOND_MARKS = "\"″";
-const PRIMES = "'′’"; // two in a row are a seconds mark
+// The marks GeographicLib knows, with those that word processors insert.
+const DEGREE_MARKS = "°º⁰˚∘*dD";
+const MINUTE_MARKS = "'′‵´‘’‛ʹˊˋ`mM";
+const SECOND_MARKS = "\"″‶˝“”‟ʺ";
+const PRIMES = "'′‵´‘’‛ʹˊˋ`"; // two in a row are a seconds mark
+const MINUS_SIGNS = "-−‐‑–—"; // hyphen, minus sign, dashes
 const NUMBER = /(?:\d+(?:\.\d*)?|\.\d+)/y;
 
 function invalidAngle(message) {
@@ -28,6 +30,7 @@ function readComponents(text) {
   let position = 0;
   let minuteLetter = false;
   let lastIsUnmarked = false;
+  let afterColon = false;
   const skipSpace = () => {
     while (position < text.length && /\s/.test(text[position])) position += 1;
   };
@@ -36,10 +39,7 @@ function readComponents(text) {
     if (next > DEGREES && parts[next - 1].includes(".")) {
       throw invalidAngle("A decimal point is allowed only in the last component.");
     }
-    if (lastIsUnmarked && text[position] === ".") {
-      // 39 .5 is 39.5 with a stray space or 39 degrees and half a minute.
-      throw invalidAngle("A number after a space must start with a digit.");
-    }
+    const bareFraction = next > DEGREES && !afterColon && text[position] === ".";
     NUMBER.lastIndex = position;
     const match = NUMBER.exec(text);
     if (!match) {
@@ -71,6 +71,11 @@ function readComponents(text) {
     } else {
       marked = false; // another number after white space, or an error above
     }
+    if (bareFraction && (lastIsUnmarked || !marked)) {
+      // 39°.5 and 39 .5 are 39.5 degrees or 39 degrees and half a minute.
+      throw invalidAngle("A number that starts with a point needs its own unit mark.");
+    }
+    afterColon = mark === ":";
     skipSpace();
     if (mark === ":" && position === text.length) {
       throw invalidAngle("A colon must be followed by a number.");
@@ -124,7 +129,7 @@ export function parseAngle(value, axis) {
     throw invalidAngle("Hemisphere does not match the coordinate axis.");
   }
 
-  const explicitSign = /^[+-]/.test(text) ? text[0] : "";
+  const explicitSign = text[0] === "+" ? "+" : text !== "" && MINUS_SIGNS.includes(text[0]) ? "-" : "";
   if (explicitSign) text = text.slice(1);
   if (!text) throw invalidAngle("Angle must contain degrees, minutes or seconds.");
   const { parts, ambiguousSeconds } = readComponents(text);

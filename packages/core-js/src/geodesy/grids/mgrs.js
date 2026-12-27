@@ -9,7 +9,7 @@
 import { latitudeBandIndex, utmUpsForward, utmUpsInverse } from "../projections/utm-ups.js";
 import { gridMetres } from "../core/arguments.js";
 import { ConvertToolsError } from "../../errors.js";
-import { compactCode } from "../../text.js";
+import { compactCode, hasUnevenDigitGroups } from "../../text.js";
 
 const TILE = 100000;
 const MICROMETRES_PER_METRE = 1e6;
@@ -247,6 +247,9 @@ export function decodeMgrs(value, center = true) {
   }
   const source = compactCode(value);
   if (source === null) throw new ConvertToolsError("INVALID_MGRS", "MGRS must be a text.");
+  if (hasUnevenDigitGroups(value)) {
+    throw new ConvertToolsError("INVALID_MGRS", "MGRS easting and northing must have the same number of digits.");
+  }
   let position = 0;
   let zone = 0;
   while (position < source.length && /\d/.test(source[position])) {
@@ -342,7 +345,7 @@ export function formatMgrs(value) {
   const utm = source.match(/^(\d{1,2})([C-HJ-NP-X])([A-HJ-NP-Z]{2})(\d*)$/);
   const ups = source.match(/^([ABYZ])([A-HJ-NP-Z]{2})(\d*)$/);
   const match = utm || ups;
-  if (!match) return source;
+  if (!match || hasUnevenDigitGroups(String(value))) return source;
 
   const numeric = match[match.length - 1];
   const prefix = match.slice(1, -1).join(" ");

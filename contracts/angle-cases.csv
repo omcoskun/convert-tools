@@ -61,6 +61,31 @@ W 32°51',longitude,-32.85,n/a
 \u0020\u002039°30'N\u0009,latitude,39.5,n/a
 \u00a039°\u00a030'\u202fN\ufeff,latitude,39.5,n/a
 \u200339\u200330\u3000N,latitude,39.5,n/a
+39⁰30'N,latitude,39.5,same
+39˚30'N,latitude,39.5,same
+39∘30'N,latitude,39.5,same
+39*30'N,latitude,39.5,same
+39°30‵N,latitude,39.5,same
+39°30´N,latitude,39.5,same
+39°30‘N,latitude,39.5,same
+39°30‛N,latitude,39.5,same
+39°30ʹN,latitude,39.5,same
+39°30ˊN,latitude,39.5,same
+39°30ˋN,latitude,39.5,same
+39°30`N,latitude,39.5,same
+39°30'36‶N,latitude,39.51,same
+39°30'36˝N,latitude,39.51,same
+39°30'36“N,latitude,39.51,same
+39°30'36”N,latitude,39.51,same
+39°30'36‟N,latitude,39.51,same
+39°30'36ʺN,latitude,39.51,same
+39°30'36’’N,latitude,39.51,same
+39°30´36´´N,latitude,39.51,same
+−39.5,latitude,-39.5,same
+‐39.5,latitude,-39.5,same
+‑39.5,latitude,-39.5,same
+–39.5,latitude,-39.5,same
+—39.5,latitude,-39.5,same
 39°.5',latitude,39.00833333333333,same
 39° .5',latitude,39.00833333333333,n/a
 39:.5,latitude,39.00833333333333,same
@@ -98,6 +123,14 @@ abc,latitude,INVALID_ANGLE,refused
 39°'N,latitude,INVALID_ANGLE,refused
 39°30'"N,latitude,INVALID_ANGLE,refused
 39°30'''N,latitude,INVALID_ANGLE,refused
+−39N,latitude,INVALID_ANGLE,-39.00000000000000
+39–30,latitude,INVALID_ANGLE,9.00000000000000
+＋39,latitude,INVALID_ANGLE,refused
+39°30„,latitude,INVALID_ANGLE,refused
+39°.5N,latitude,INVALID_ANGLE,39.00833333333333
+39°56'.5N,latitude,INVALID_ANGLE,39.93347222222222
+39°\u002c5,latitude,INVALID_ANGLE,refused
+39 .5',latitude,INVALID_ANGLE,n/a
 39 .5,latitude,INVALID_ANGLE,n/a
 39 \u002c5,latitude,INVALID_ANGLE,n/a
 39°30 .5,latitude,INVALID_ANGLE,n/a

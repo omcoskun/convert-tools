@@ -40,7 +40,7 @@ const STRICT = 1e-8; // metres; also for any file not listed here
 const timesB = (factor) => (row) => factor * Number(row.b);
 const CAPS = {
   // Web Mercator is computed by another formula in the reference (15 nm).
-  "coordinate-projections.csv": (row) => (row.target_crs === "EPSG:3857" ? 1e-6 : STRICT),
+  "coordinate-projections.csv": () => STRICT,
   "geodesic-direct-ellipsoids.csv": () => 1e-7,
   "geodesic-direct.csv": () => 1e-7,
   "geodesic-ellipsoids.csv": () => 1e-7,

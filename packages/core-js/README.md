@@ -144,7 +144,7 @@ ESM ve CommonJS kopyaları aynı uygulamada birlikte yüklenirse iki ayrı
 | UTM/UPS ileri ve ters | GeoConvert 2.7 | 4,8 nm |
 | MGRS kodlama (birebir metin) / kare merkezi | GeoConvert 2.7 | 0 / 3,2 nm |
 | EPSG:326xx, 327xx, 5041, 5042 | GeoConvert, PolarStereographic | 3,3 nm |
-| EPSG:3857 | tanım formülü (Python) | 15 nm |
+| EPSG:3857 | tanım formülü (60 basamaklı aritmetik) | 4,2 nm |
 | WGS 84 geodetik ↔ ECEF | CartConvert 2.7 | 7,5 nm (ileri/ters) |
 | Geodezik ters (mesafe) / doğrudan (konum) | GeodSolve 2.7, GeodTest 500.000 satır | 1,1e-8 m / 1,0e-8 m |
 | GARS, GEOREF (birebir metin) / hücre merkezi | GeographicLib | 0 / 1,4e-14° |
@@ -253,13 +253,17 @@ dosyalarındadır.
   zaman ondalıktır: `1,852` = 1.852.
 - **Boşluk.** Baştaki ve sondaki boşluk (kopyalanan belgelerdeki bölünmez
   boşluk dahil) atılır. Sayının içinde yalnız birim dönüşümünde ve yalnız
-  üçlü gruplar arasında kabul edilir (`1 852 000`).
+  üçlü gruplar arasında, ondalık ayırıcıdan önce kabul edilir (`1 852 000`).
 - **Açılar.** Sayının birimini işareti belirler: `39°30"` 39 derece 30
   saniyedir, `39'` 39 dakikadır. İşaretsiz sayılar sırayla derece, dakika,
   saniyedir. Birimler büyükten küçüğe ve birer kez yazılır; ondalık kısım
   yalnız son sayıda olabilir. İşaret ile yarım küre harfi bir arada
-  reddedilir (`-39S`), `+` ile `N`/`E` dışında. Boşluktan sonraki sayı
-  noktayla başlayamaz (`39 .5`).
+  reddedilir (`-39S`), `+` ile `N`/`E` dışında. `39°.5` ve `39 .5`
+  reddedilir: 39,5° ya da 39° 0,5' okunabilir. Belge düzenleyicilerin koyduğu
+  `’ ” ´ −` gibi işaretler kabul edilir.
+- **Kare kodları.** MGRS ve GEOREF basamakları boşlukla ayrılmışsa iki eşit
+  grup olmalıdır. `36S VK 88015 370` reddedilir; birleştirilseydi 53 km
+  ötedeki kareyi gösterirdi. Doğrusu `36S VK 88015 00370`.
 - **Türler.** Sayı alanları `number` veya metin ister; `null`, `""`, dizi,
   `boolean` ve `BigInt` sıfıra ya da bire çevrilmez, `INVALID_NUMBER` verir.
   `north` gerçek bir `boolean` olmalıdır (`"S"` verilirse

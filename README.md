@@ -93,8 +93,8 @@ Bütün fonksiyonlar ve kurallar: [JavaScript](packages/core-js/README.md),
 
 **Her commit'te** (JS ve Java, CI): GeographicLib 2.7 ile üretilmiş sözleşme vektörleri
 ([`contracts/`](contracts/README.md)). Metin çıktıları (MGRS, DMS, NMEA, GARS…) birebir aynı;
-sayısal farklar nanometre düzeyinde (UTM/UPS 4,8 nm, ECEF 7,5 nm, geodezik 11 nm, en büyüğü
-EPSG:3857'de 15 nm).
+sayısal farklar nanometre düzeyinde (UTM/UPS 4,8 nm, ECEF 7,5 nm, geodezik 11 nm,
+EPSG:3857 4,2 nm).
 
 **Bağımsız veri setleriyle** (Kasım–Aralık 2026; veri dosyaları lisans ve boyut nedeniyle depoya
 konmadı):

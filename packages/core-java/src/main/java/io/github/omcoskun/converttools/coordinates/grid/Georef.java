@@ -80,7 +80,8 @@ public final class Georef {
         Matcher matcher = VALUE.matcher(source);
         if (!matcher.matches()
                 || matcher.group(2).length() % 2 != 0
-                || matcher.group(2).length() > 10) {
+                || matcher.group(2).length() > 10
+                || TextInput.hasUnevenDigitGroups(value)) {
             throw new ConvertToolsException(ErrorCode.INVALID_GEOREF,
                     "Invalid GEOREF coordinate."
             );

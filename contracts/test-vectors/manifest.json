@@ -12,7 +12,7 @@
     {
       "name": "coordinate-projections.csv",
       "rows": 1358,
-      "sha256": "60553c49b3886ab721257ab8fca33f797abf4b6c7366d1c749a3c120ed85bd82",
+      "sha256": "ceb2ef01519ac3ced7cf351c72074d5013477cb46e77df2f3f8faeac1b1d37f2",
       "source": "EPSG:3857 web_mercator.py; EPSG:326xx/327xx GeoConvert -z ZONEh -u -p 9; EPSG:5041/5042 GeographicLib PolarStereographic::UPS() via geographiclib-helper"
     },
     {
@@ -91,8 +91,8 @@
     },
     {
       "name": "mgrs-cell.csv",
-      "rows": 1854,
-      "sha256": "79df29c690867fe3c56ae46a0c9d448526e60ff9ace84ed8f1072b50c02e16fe",
+      "rows": 1853,
+      "sha256": "295f53e07ba133c710c95aa1bfd09500df716b7e040f1121be41121d7393974f",
       "source": "GeoConvert -m -p (precision-5) and GeoConvert -u -p 3 on MGRS input"
     },
     {
