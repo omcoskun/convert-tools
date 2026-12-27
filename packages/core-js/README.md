@@ -278,6 +278,9 @@ dosyalarındadır.
   taşır; `coordinateResults` aynı haneleri geri yazar. Kaynaktan daha ince
   hassasiyet istenirse yazılan ek haneler kare merkezinindir ve sonuçtaki
   `mgrsFinerThanSource` `true` olur.
+- Bant harfi kare merkezinin enlemine göre yazılır (GeoConvert gibi). Bant
+  sınırını kesen kare bu yüzden komşu harfle dönebilir: `36SVK88` → `36TVK88`,
+  aynı kare.
 
 - MGRS basamakları yuvarlanmaz, kesilir: kod noktayı içeren kareyi adlandırır.
   Zon her zaman iki haneyle yazılır (`01HEU`); tek haneli girdi de çözülür.

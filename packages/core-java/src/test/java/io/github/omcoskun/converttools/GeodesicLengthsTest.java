@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Random;
 
 /**
@@ -275,6 +276,14 @@ public final class GeodesicLengthsTest {
      * both null without an azimuth (the mirror of geodesic-uncertainty.test.mjs).
      */
     private static void uncertainties() {
+        GeoPoint from = new GeoPoint(39.9, 32.8);
+        GeoPoint to = new GeoPoint(41.0, 29.0);
+        GeodesicResult whole = Geodesic.inverse(from, to);
+        GeodesicPath sampled = Geodesic.samplePath(from, to);
+        if (!Objects.equals(sampled.bearingUncertaintyDegrees(), whole.bearingUncertaintyDegrees())
+                || !Objects.equals(sampled.areaUncertaintySquareMetres(), whole.areaUncertaintySquareMetres())) {
+            throw new AssertionError("samplePath lost the uncertainties");
+        }
         GeodesicResult ordinary = Geodesic.inverse(new GeoPoint(39.933365, 32.859742),
                 new GeoPoint(41.008238, 28.978359));
         require(ordinary.bearingUncertaintyDegrees() > 1e-11

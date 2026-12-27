@@ -19,7 +19,9 @@ public record GeodesicPath(
         double reducedLengthMetres,
         double geodesicScale12,
         double geodesicScale21,
-        double areaSquareMetres
+        double areaSquareMetres,
+        Double bearingUncertaintyDegrees,
+        Double areaUncertaintySquareMetres
 ) {
     public GeodesicPath {
         points = List.copyOf(points);
@@ -48,7 +50,9 @@ public record GeodesicPath(
                 measurement.reducedLengthMetres(),
                 measurement.geodesicScale12(),
                 measurement.geodesicScale21(),
-                measurement.areaSquareMetres()
+                measurement.areaSquareMetres(),
+                measurement.bearingUncertaintyDegrees(),
+                measurement.areaUncertaintySquareMetres()
         );
     }
 }

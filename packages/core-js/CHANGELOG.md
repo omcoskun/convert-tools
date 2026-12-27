@@ -84,6 +84,8 @@ sessizce yanlış okunuyordu.
   UTM/UPS, MGRS, EPSG ve ECEF toleransı 1 µm yerine 10 nm'dir. Olası 192 772
   MGRS 100 km karesinin tamamı ve tam yarımda kalan DMS/DDM değerleri sınanır.
 - GitHub sürümlerine `SHA256SUMS` dosyası eklenir; paket Node 20'de de denenir.
+- Java `GeodesicPath`, JavaScript'teki gibi azimut ve alan belirsizliğini de
+  taşır (kaydın sonuna iki bileşen eklendi).
 - `npm run test:parity`: rastgele ve bozuk girdilerde iki çekirdeği
   karşılaştırır.
 - **UTM/UPS'ten doğrudan MGRS.** JavaScript'te `encodeMgrsFromUtmUps(zone,

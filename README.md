@@ -27,7 +27,8 @@ Kütüphaneyi kullanan harita uygulaması ayrı bir repodadır:
 ## Kurulum
 
 Paketler GitHub Packages'ta yayımlanır. Kurmak için `read:packages` yetkili bir GitHub token'ı
-(classic PAT) gerekir. Güncel sürüm **1.1.0**'dır (ECEF, NMEA ve son düzeltmeler bu sürümde).
+(classic PAT) gerekir. Güncel sürüm **1.1.0**'dır (ECEF ve NMEA bu sürümde; sonraki
+düzeltmeler henüz yayımlanmadı, bkz. [değişiklik günlüğü](packages/core-js/CHANGELOG.md)).
 Paketler şu an herkese açıktır; repo gizli yapılınca kurulum için repoya erişim de gerekecek.
 
 **JavaScript (npm).** Node.js 20 veya üstü.

@@ -160,7 +160,8 @@ dosyalarındadır.
 MGRS'ten okunan nokta karenin ızgara koordinatlarını ve zonunu taşır
 (`sourceGrid()`), bu yüzden `Coordinates.results` aynı haneleri geri yazar.
 Kaynaktan daha ince hassasiyet istenirse ek haneler kare merkezinindir ve
-`mgrsFinerThanSource()` `true` döner.
+`mgrsFinerThanSource()` `true` döner. Bant harfi kare merkezinin enlemine göre
+yazılır (GeoConvert gibi): `36SVK88` → `36TVK88`, aynı kare.
 
 ## CRS / EPSG dönüşümü
 
