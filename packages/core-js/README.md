@@ -31,7 +31,7 @@ npm install @omcoskun/convert-tools
 
 **GitHub erişimi olmadan.** Her sürümün GitHub Release'ında
 `omcoskun-convert-tools-<sürüm>.tgz` ve `convert-tools-<sürüm>.jar` dosyaları
-vardır. Tarball `npm install ./omcoskun-convert-tools-1.1.0.tgz` ile kurulur;
+vardır. Tarball `npm install ./omcoskun-convert-tools-1.2.0.tgz` ile kurulur;
 jar classpath'e eklenir. İkisi de hesap ve ağ gerektirmez.
 
 ## Kullanım

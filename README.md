@@ -27,8 +27,9 @@ Kütüphaneyi kullanan harita uygulaması ayrı bir repodadır:
 ## Kurulum
 
 Paketler GitHub Packages'ta yayımlanır. Kurmak için `read:packages` yetkili bir GitHub token'ı
-(classic PAT) gerekir. Güncel sürüm **1.1.0**'dır (ECEF ve NMEA bu sürümde; sonraki
-düzeltmeler henüz yayımlanmadı, bkz. [değişiklik günlüğü](packages/core-js/CHANGELOG.md)).
+(classic PAT) gerekir. Güncel sürüm **1.2.0**'dır. 1.1.0'dan geçerken
+[değişiklik günlüğünün](packages/core-js/CHANGELOG.md) başına bakın: belirsiz bazı girdiler artık
+reddedilir, bazı çıktılar değişti.
 Paketler şu an herkese açıktır; repo gizli yapılınca kurulum için repoya erişim de gerekecek.
 
 **JavaScript (npm).** Node.js 20 veya üstü.
@@ -59,13 +60,13 @@ npm install @omcoskun/convert-tools
   <dependency>
     <groupId>io.github.omcoskun</groupId>
     <artifactId>convert-tools</artifactId>
-    <version>1.1.0</version>
+    <version>1.2.0</version>
   </dependency>
 </dependencies>
 ```
 
 **Token olmadan.** Her sürümün GitHub Release sayfasında `omcoskun-convert-tools-<sürüm>.tgz` ve
-`convert-tools-<sürüm>.jar` vardır: `npm install ./omcoskun-convert-tools-1.1.0.tgz` ile kurulur,
+`convert-tools-<sürüm>.jar` vardır: `npm install ./omcoskun-convert-tools-1.2.0.tgz` ile kurulur,
 jar classpath'e eklenir.
 
 ## Kısa örnek
