@@ -42,6 +42,7 @@ public final class InputRulesTest {
         checkBeyondUtm();
         checkEquator();
         checkLetterS();
+        checkUtmText();
         checkWebMercator();
         checkNumbers();
         checkResolutionOrder();
@@ -98,11 +99,12 @@ public final class InputRulesTest {
     private static void checkInputs(Path file) throws IOException {
         List<String> failures = new ArrayList<>();
         List<String[]> rows = rows(file, "id,operation,a,b,c,d,first,second");
-        check(rows.size() == 37, "input-cases.csv has " + rows.size() + " rows, not 37");
+        check(rows.size() == 57, "input-cases.csv has " + rows.size() + " rows, not 57");
         for (String[] row : rows) {
             double[] actual = switch (row[1]) {
                 case "decimal-degrees" -> pair(Coordinates.fromDecimalDegrees(row[2], row[3]));
                 case "utm-ups" -> pair(Coordinates.fromUtmUps(row[2], row[3], row[4], row[5]));
+                case "utm-text" -> pair(Coordinates.fromUtmText(row[2]));
                 case "utm-band" -> pair(Coordinates.fromUtmBand(row[2], row[3], row[4], row[5]));
                 case "mgrs" -> pair(Coordinates.fromMgrs(row[2]));
                 case "crs" -> {
@@ -262,6 +264,49 @@ public final class InputRulesTest {
             CoordinatePoint back = Coordinates.fromUtmUps(zone, hemisphere, parts[1], parts[3]).point();
             check(Math.abs(back.latitude() - latitude) < 1e-8, latitude + ", " + longitude + ": " + text);
             expect(ErrorCode.INVALID_BAND, () -> Coordinates.fromUtmBand(zone, hemisphere, parts[1], parts[3]));
+        }
+    }
+
+    /** fromUtmText only cuts the text up: the four values decide, as in fromUtmUps and fromUtmBand. */
+    private static void checkUtmText() {
+        String[] letters = {"N", "S", "n", "s", "north", "South", "C", "F", "k", "R", "T", "X", "I", "A", "nord"};
+        String[] eastings = {"166021.443", "304024", "500000,5", "834000", "1000001", "3e5"};
+        String[] northings = {"0", "1118414.183", "3540435", "4085894", "4257699.394", "4427759", "6200000", "9329005.1", "1e7"};
+        for (String zone : new String[] {"0", "1", "36", "60", "61"}) {
+            for (String letter : letters) {
+                boolean band = letter.length() == 1 && "NSns".indexOf(letter.charAt(0)) < 0
+                        && !letter.equals("I") && !letter.equals("A");
+                for (String easting : eastings) {
+                    for (String northing : northings) {
+                        String expected = outcome(() -> band
+                                ? Coordinates.fromUtmBand(zone, letter, easting, northing)
+                                : Coordinates.fromUtmUps(zone, letter, easting, northing));
+                        for (String text : new String[] {
+                            zone + letter + " " + easting + " " + northing,
+                            "\t" + zone + " " + letter + "\u00a0 " + easting + " E  " + northing + "\nN ",
+                            zone + letter + " " + easting + "mE " + northing + "mn",
+                        }) {
+                            equal(outcome(() -> Coordinates.fromUtmText(text)), expected, text);
+                        }
+                    }
+                }
+            }
+        }
+        // Every text the library writes is read back to the same grid values.
+        // Away from the zone borders, 80°S and 84°N: rounded to millimetres, a
+        // point on one of them can lie just beyond it, in the next zone.
+        for (double latitude = -89.9; latitude < 90; latitude += 0.5) {
+            double longitude = (latitude * 977 + 0.123) % 180;
+            for (int precision = 0; precision <= 5; precision += 5) {
+                String text = Coordinates.results(new CoordinatePoint(latitude, longitude), precision).utmUps();
+                CoordinateSource read = Coordinates.fromUtmText(text);
+                equal(Coordinates.results(read, precision).utmUps(), text, "read back");
+                check(Math.abs(read.point().latitude() - latitude) < 1e-8, latitude + ", " + longitude + ": " + text);
+            }
+        }
+        for (String space : new String[] {" ", "\u00a0", "1", "N", "E", "mE"}) {
+            String text = "36N 1" + space.repeat(200_000) + "x";
+            check(!outcome(() -> Coordinates.fromUtmText(text)).startsWith("Coord"), "long text");
         }
     }
 

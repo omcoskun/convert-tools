@@ -149,6 +149,17 @@ function band() {
   ];
 }
 
+/** Zone, letter or word, easting and northing in one text. */
+function utmText() {
+  const [, zone, letter, x, y, precision] = chance(0.5)
+    ? band()
+    : ["", String(integer(0, 61)), pick(["N", "S", "n", "s", "north", "south", "SOUTH"]), decimal(easting()), decimal(northing()), String(integer(0, 5))];
+  const [gap, between1, between2] = [pick(["", "", " "]), pick([" ", "  ", "\t", "\u00a0"]), pick([" ", "  ", "\n"])];
+  const [e, n] = pick([["", ""], ["", ""], [" E", " N"], ["E", "N"], ["mE", "mN"], [" me", " mn"], ["", " N"], [" N", " E"]]);
+  const head = chance(0.15) ? `${pick(["UPS", "ups", "UPS ", ""])}${gap}${letter}` : `${zone}${gap}${letter}`;
+  return ["utm-text", damage(`${head}${between1}${x}${e}${between2}${y}${n}`, 0.15), precision];
+}
+
 /** A point in a random supported system, to another one. */
 function crs() {
   const latitude = chance(0.2) ? between(-90, 90) : between(-80, 84);
@@ -379,6 +390,7 @@ const GENERATORS = [
   [4, () => ["dd", ...point().map((value) => decimal(value, integer(0, 15))), String(integer(0, 5))]],
   [3, () => ["utm", zone(), damage(pick(["N", "S", "S", "n", " s ", "north", "south", " South"]), 0.05), decimal(easting()), decimal(northing()), String(integer(0, 5))]],
   [3, band],
+  [4, utmText],
   [4, () => ["mgrs", mgrs(), String(integer(0, 5))]],
   [1, () => ["gars", damage(core.encodeGars(...point().reverse()), 0.4)]],
   [1, () => ["georef", damage(core.encodeGeoref(...point().reverse(), integer(0, 5)), 0.4)]],
@@ -457,6 +469,7 @@ const OPERATIONS = {
   nmea: (a, b) => source(core.fromNmea(a, b), 5),
   dd: (a, b, p) => source(core.fromDecimalDegrees(a, b), Number(p)),
   utm: (z, h, x, y, p) => source(core.fromUtmUps(z, h, x, y), Number(p)),
+  "utm-text": (text, p) => source(core.fromUtmText(text), Number(p)),
   band: (z, h, x, y, p) => source(core.fromUtmBand(z, h, x, y), Number(p)),
   mgrs: (a, p) => source(core.fromMgrs(a), Number(p)),
   gars: (a) => source(core.fromGars(a), 2),
@@ -572,7 +585,7 @@ function compileAndRun(classes, calls) {
 // a few units in the last place. A value on a rounding border may then be
 // written with another last digit; those are counted. MGRS, GARS and GEOREF
 // codes must be equal.
-const SOURCES = new Set(["dms", "nmea", "dd", "utm", "band", "mgrs", "gars", "georef"]);
+const SOURCES = new Set(["dms", "nmea", "dd", "utm", "utm-text", "band", "mgrs", "gars", "georef"]);
 const ROUNDED_COLUMNS = new Set([2, 3, 4, 6]); // dd, dms, ddm, utmUps
 let lastDigits = 0;
 let formattedDigits = 0;

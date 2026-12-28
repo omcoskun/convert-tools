@@ -50,7 +50,7 @@ vardır. Tarball `npm install ./omcoskun-convert-tools-1.2.0.tgz` ile kurulur;
 jar classpath'e eklenir. İkisi de hesap ve ağ gerektirmez.
 
 **Sürüm.** Bu belge 1.2.0'dan sonraki kodu anlatır. 1.2.0'da şunlar yoktur:
-`CrsPoint`, `CrsTransformer`'ın `describe`, `isSupported` ve
+`Coordinates.fromUtmText`, `CrsPoint`, `CrsTransformer`'ın `describe`, `isSupported` ve
 `SUPPORTED_CRS_CODES` üyeleri, `UtmUps.gridFactors`, `LocalFrame`, `TurkiyeCrs`,
 açı birimleri, `us-survey-foot`, `fathom`, `data-mile`, modül adı ve `Mgrs`,
 `UtmUps`, `Geocentric` sınıflarının nokta alan şu yöntemleri:
@@ -119,7 +119,7 @@ System.out.println(result.resolution().get(CoordinateFormat.MGRS));
 ```
 
 Girdi için `fromDecimalDegrees`, `fromDms`, `fromDdm`, `fromNmea`, `fromMgrs`,
-`fromUtmUps`, `fromUtmBand`, `fromGars` ve `fromGeoref` kullanılabilir. MGRS, GARS ve GEOREF
+`fromUtmUps`, `fromUtmBand`, `fromUtmText`, `fromGars` ve `fromGeoref` kullanılabilir. MGRS, GARS ve GEOREF
 bir nokta yerine hücre tanımlar; çözümleme hücre merkezini ve hücre
 çözünürlüğünü birlikte döndürür.
 
@@ -189,6 +189,15 @@ dosyalarındadır.
   `fromUtmUps` yarım küre alır: `"north"` veya `"south"`. Kısaca `N` ve `S` de
   yazılabilir, ama sayılar S bandına da uyuyorsa tek `S` tahmin edilmez,
   `AMBIGUOUS_HEMISPHERE` verir. `utmUps` metni güneyi bu yüzden `21south` diye yazar.
+- **Tek parça UTM metni.** `fromUtmText` zonu, yarım küreyi, doğu ve kuzey değerini bu
+  sırayla tek metinden okur: `36N 304024 4085894`, `21south 400357 4257699`,
+  `UPS N 2000000 1500000`. Metrelerin ikisi de etiketli olabilir (`304024 E  4085894 N`
+  veya `304024mE 4085894mN`). Tek anlamlı bant harfi de okunur (`35T 666000 4540000`);
+  `S` iki anlama uyuyorsa `AMBIGUOUS_HEMISPHERE` verir. Harf yoksa, zon sondaysa,
+  sayılar boşlukla bölünmüşse (`304 024`), virgül sayının önündeyse (`304024 ,4085894`)
+  veya etiketsiz doğu değeri 1000 m'nin altındaysa (binlik noktayla yazılmış `304.024`)
+  `INVALID_UTM` verir. Geçersiz zon, harf veya sayı, `fromUtmUps` ve `fromUtmBand` ile
+  aynı kodu verir.
 - **Virgül.** Ondalık ayırıcı olarak kabul edilir (`39,93`). Metre alanlarında
   `500,000` biçimi (üçlü gruplar) reddedilir: hem 500 m hem 500 km
   okunabilir. `500000,123` ve `0,123` kabul edilir. **Nokta her zaman ondalık
@@ -533,7 +542,7 @@ kendi adlarıyla okunur.
 
 | Sınıf | Yöntemler | Sonuç |
 |---|---|---|
-| `coordinates.Coordinates` | `fromDecimalDegrees`, `fromDms`, `fromDdm`, `fromNmea` (enlem, boylam); `fromUtmUps` (zon, `north`/`south`, doğu, kuzey), `fromUtmBand` (zon, bant, doğu, kuzey); `fromMgrs`, `fromGars`, `fromGeoref` (kod) | `CoordinateSource` |
+| `coordinates.Coordinates` | `fromDecimalDegrees`, `fromDms`, `fromDdm`, `fromNmea` (enlem, boylam); `fromUtmUps` (zon, `north`/`south`, doğu, kuzey), `fromUtmBand` (zon, bant, doğu, kuzey), `fromUtmText` (tek metin); `fromMgrs`, `fromGars`, `fromGeoref` (kod) | `CoordinateSource` |
 | | `results(kaynak veya nokta, MGRS hassasiyeti)`: bütün biçimler | `CoordinateResult` |
 | | `toGeoPoint(kaynak veya nokta)`, `fromGeoPoint(nokta)`: `Geodesic`'in nokta türüne ve geri | `GeoPoint`, `CoordinatePoint` |
 | `coordinates.format.DmsFormat` | `parse(metin, eksen)`, `parsePair(enlem, boylam)`: DD, DMS ve DDM metni | Derece, `CoordinatePoint` |
@@ -566,7 +575,7 @@ kendi adlarıyla okunur.
 | `units.UnitCatalog` | `categories()`, `category(kimlik)`, `length()`; `UnitCategory`: `id`, `unit(kimlik)`, `units` | `UnitCategory`, `UnitDefinition` |
 | `units.UnitDefinition` | `id`, `symbol`, `metresPerUnit`; `linear(kimlik, simge, oran)` bir tanım kurar | `UnitDefinition` |
 | `units.Rational` | `of`, `parse`, `add`, `subtract`, `multiply`, `divide`, `format(basamak)`, `hasTerminatingDecimal`, `exactFractionDigits` | Kesin kesir |
-| `ConvertToolsException`, `ErrorCode` | `code()`; 25 kod | |
+| `ConvertToolsException`, `ErrorCode` | `code()`; 26 kod | |
 
 `eksen`, `coordinates.format.CoordinateAxis` değeridir. Koordinat kayıtları
 `coordinates.model` paketindedir. `CrsDefinition` `CrsKind` ve `AreaOfUse`

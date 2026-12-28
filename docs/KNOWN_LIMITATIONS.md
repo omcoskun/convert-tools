@@ -129,6 +129,7 @@ sağa ve yukarı değeri yakalar, tablodaki TUREF ve ED50 satırlarını yakalam
 | ED50 değeri TUREF koduyla verilmiş (1.2.0'dan sonra) | `EPSG:2321` değerini `EPSG:5255` diye vermek | Hata çıkmaz; konum 178–193 m kayar |
 | Java: `CrsPoint.projected`'a önce kuzey, sonra doğu verilmiş (doğrusu önce doğu; 1.2.0'dan sonra). Türkiye'deki UTM değerlerinde ve Türkiye modülünde yakalanır, EPSG:3857 ve UPS'te yakalanmaz | `CrsPoint.projected("EPSG:3857", 4856263.78, 3657929.75)` | 31,19° K, 43,62° D; doğrusu 39,93° K, 32,86° D |
 | `S` harfini güney anlamında kullanan bir UTM metni `fromUtmBand` ile okunmuş (başka programlar ve 1.2.0 `21S` yazar). `fromUtmBand` onu reddedemez: Türkiye haritalarındaki `36S` de aynı yazımdır. Yalnız yaklaşık 50°–58° güney arasında olur | `fromUtmBand(21, "S", 400357.344, 4257699.394)` | 38,46° kuzey; doğrusu 51,82° güney. Güney için `fromUtmUps(21, "south", …)` (1.2.0'dan sonra; 1.2.0'da `"S"`) |
+| UTM metninde kuzey değerine binlik nokta konmuş; nokta her zaman ondalıktır (`fromUtmText` 1.2.0'dan sonra) | `fromUtmText("36N 304024 4085.894")` | 0,04° kuzey; doğrusu 36,90° kuzey |
 | Yalnız 1.2.0 ve öncesi: `fromUtmUps`'a haritadaki bant harfi verilmiş. Sonraki kod `AMBIGUOUS_HEMISPHERE` verir | `fromUtmUps(36, "S", 500000, 4420370)` | 50,37° güney; bant için `fromUtmBand` 39,93° kuzey verir |
 
 JavaScript'te `noktalar.map(coordinateResults)` yazmayın: `map` ikinci parametre

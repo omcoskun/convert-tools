@@ -56,9 +56,10 @@ listeler.
 
 ### Uzayan listeler: birimler, `convertToAll` ve hata kodları
 
-- **24 yerine 25 hata kodu vardır.** `AMBIGUOUS_HEMISPHERE`, `ERROR_CODES` ve Java'daki
-  `ErrorCode` listesinde `INVALID_HEMISPHERE`'den sonra gelir. Java'da `default` dalı
-  olmayan bir `switch` ifadesi yeniden derlenirken bu kodu da ister.
+- **24 yerine 26 hata kodu vardır.** `ERROR_CODES` ve Java'daki `ErrorCode` listesinde
+  `AMBIGUOUS_HEMISPHERE`, `INVALID_HEMISPHERE`'den sonra; `INVALID_UTM`,
+  `INVALID_MGRS`'ten önce gelir. Java'da `default` dalı
+  olmayan bir `switch` ifadesi yeniden derlenirken bu kodları da ister.
 - **Uzunlukta 9 yerine 12 birim vardır.** `us-survey-foot`, `fathom` ve
   `data-mile` listenin sonundadır. `convertToAll(değer, "length", birim)` bu
   yüzden 8 yerine 11 satır döndürür; eski satırların değeri ve sırası değişmedi.
@@ -70,6 +71,12 @@ listeler.
 
 ### Eklenenler
 
+- **Tek parça UTM metni.** `fromUtmText("36N 304024 4085894")`; Java'da
+  `Coordinates.fromUtmText`. Zon, yarım küre, doğu ve kuzeyi tek metinden okur:
+  `21south …`, `UPS N …`, `utmUps` çıktısı ve tek anlamlı bant harfi (`35T …`). `36S`
+  iki anlama uyuyorsa `AMBIGUOUS_HEMISPHERE`, bu sıraya uymayan metin yeni
+  `INVALID_UTM` kodunu verir. Geçersiz zon, harf veya sayının kodu `fromUtmUps` ve
+  `fromUtmBand`'dakiyle aynıdır.
 - **`fromUtmUps` kelime de alır:** `"north"` ve `"south"`, büyük veya küçük harfle.
   `N` ve `S` de geçerlidir.
 - **Yakınsama ve ölçek.** `gridFactors({ latitude, longitude }, { zone })`;

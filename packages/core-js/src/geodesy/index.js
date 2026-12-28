@@ -18,6 +18,7 @@ export {
   fromMgrs,
   fromNmea,
   fromUtmBand,
+  fromUtmText,
   fromUtmUps,
   normalizeEpsg,
   parseNmea,

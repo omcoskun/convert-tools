@@ -249,6 +249,75 @@ export function fromUtmBand(zoneValue, bandValue, eastingValue, northingValue) {
   return point;
 }
 
+/** The field without its axis label ("304024mE", "304024E"), or null if it has none. */
+function withoutLabel(field, letter) {
+  const text = upperAscii(field);
+  if (!text.endsWith(letter)) return null;
+  return field.slice(0, text.endsWith(`M${letter}`) ? -2 : -1);
+}
+
+// Three slips in a UTM text that would still be read as numbers, of a point far
+// away: a comma or dot in front of a number (it was meant to separate the two),
+// a comma that joins easting and northing, and an easting below 1 km, which is
+// the first group of "304 024" or the thousands dot of "304.024". No real UTM or
+// UPS easting is that small; with the labels E and N it is taken as written.
+const MISPLACED_COMMA = /^[+-]?[.,]|,\d{6}/;
+const SHORT_EASTING = /^[+-]?\d{1,3}(?:[.,]\d*)?$/;
+
+/** The easting and northing texts of what follows zone and letter, or null. */
+function metreFields(fields) {
+  let metres = fields;
+  if (fields.length === 4 || fields.length === 6) {
+    // 304024 E  4085894 N, or 304024 m E  4085894 m N
+    const half = fields.length / 2;
+    const labels = [fields.slice(1, half).join(""), fields.slice(half + 1).join("")];
+    if (withoutLabel(labels[0], "E") !== "" || withoutLabel(labels[1], "N") !== "") return null;
+    metres = [fields[0], fields[half]];
+  } else if (fields.length === 2) {
+    const easting = withoutLabel(fields[0], "E");
+    const northing = withoutLabel(fields[1], "N");
+    if (easting !== null && northing !== null) metres = [easting, northing];
+    else if (easting !== null || northing !== null || SHORT_EASTING.test(fields[0])) return null;
+  } else {
+    return null;
+  }
+  return metres.some((field) => MISPLACED_COMMA.test(field)) ? null : metres;
+}
+
+/**
+ * UTM or UPS coordinates in one text: zone, hemisphere, easting, northing, as
+ * in "36N 304024 4085894", "21south 400357 4257699" and "UPS N 2000000
+ * 1500000", or as {@link coordinateResults} writes them in `utmUps`. The metres
+ * can carry the labels E and N, or mE and mN, both or neither. A text whose
+ * comma or spaces leave open where a number ends is refused.
+ *
+ * The letter can also be a latitude band, as on maps: "35T 666000 4540000" is
+ * read by {@link fromUtmBand}. N is north and S is south as in
+ * {@link fromUtmUps}, so "36S 304024 4085894" is refused: it can be south or
+ * band S. Ask which one is meant, then write "36south …" or call fromUtmBand.
+ * @param {string} value
+ * @returns {import("../types.js").GridPointSource} as {@link fromUtmUps}
+ * @throws {import("../errors.js").ConvertToolsError} INVALID_UTM, INVALID_ZONE,
+ *   INVALID_HEMISPHERE, INVALID_NUMBER, GRID_COORDINATE_OUT_OF_RANGE,
+ *   AMBIGUOUS_HEMISPHERE, INVALID_BAND
+ */
+export function fromUtmText(value) {
+  const fields = typeof value === "string" ? value.trim().split(/\s+/) : [""];
+  const head = /^(\d+|UPS)([A-Z]*)$/.exec(upperAscii(fields[0]));
+  const attached = head !== null && head[2] !== "";
+  const letters = attached ? head[2] : upperAscii(fields[1] || "");
+  const metres = metreFields(fields.slice(attached ? 1 : 2));
+  if (head === null || !/^[A-Z]+$/.test(letters) || metres === null) {
+    throw new ConvertToolsError("INVALID_UTM",
+      "UTM text must be zone, hemisphere, easting and northing: \"36N 500000 4420370\", or \"UPS N 2000000 2000000\".",
+    );
+  }
+  const zone = head[1];
+  if (zone === "UPS") return fromUtmUps(0, letters, ...metres);
+  const isBand = letters.length === 1 && !"NS".includes(letters) && LATITUDE_BANDS.includes(letters);
+  return (isBand ? fromUtmBand : fromUtmUps)(zone, letters, ...metres);
+}
+
 /**
  * Decodes GARS to the centre of its cell.
  * @param {string} value

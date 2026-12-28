@@ -86,6 +86,7 @@ public final class ParityRunner {
             case "nmea" -> source(Coordinates.fromNmea(v[1], v[2]), 5);
             case "dd" -> source(Coordinates.fromDecimalDegrees(v[1], v[2]), Integer.parseInt(v[3]));
             case "utm" -> source(Coordinates.fromUtmUps(v[1], v[2], v[3], v[4]), Integer.parseInt(v[5]));
+            case "utm-text" -> source(Coordinates.fromUtmText(v[1]), Integer.parseInt(v[2]));
             case "band" -> source(Coordinates.fromUtmBand(v[1], v[2], v[3], v[4]), Integer.parseInt(v[5]));
             case "mgrs" -> source(Coordinates.fromMgrs(v[1]), Integer.parseInt(v[2]));
             case "gars" -> source(Coordinates.fromGars(v[1]), 2);

@@ -26,6 +26,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
@@ -45,6 +46,16 @@ public final class Coordinates {
     private static final double BAND_S_MIN_NORTHING = 3500000;
     private static final double BAND_S_MAX_NORTHING = 4500000;
     private static final Pattern ZONE = Pattern.compile("\\d{1,2}");
+    private static final Pattern UTM_HEAD = Pattern.compile("(\\d+|UPS)([A-Z]*)");
+    private static final Pattern LETTERS = Pattern.compile("[A-Z]+");
+    // Three slips in a UTM text that would still be read as numbers, of a point
+    // far away: a comma or dot in front of a number (it was meant to separate
+    // the two), a comma that joins easting and northing, and an easting below
+    // 1 km, which is the first group of "304 024" or the thousands dot of
+    // "304.024". No real UTM or UPS easting is that small; with the labels E and
+    // N it is taken as written.
+    private static final Pattern MISPLACED_COMMA = Pattern.compile("^[+-]?[.,]|,\\d{6}");
+    private static final Pattern SHORT_EASTING = Pattern.compile("[+-]?\\d{1,3}(?:[.,]\\d*)?");
     // By MGRS precision, 0 to 5.
     private static final List<Map<CoordinateFormat, CoordinateResolution>>
             RESOLUTIONS = IntStream.rangeClosed(0, 5)
@@ -216,6 +227,86 @@ public final class Coordinates {
             );
         }
         return source;
+    }
+
+    /**
+     * UTM or UPS coordinates in one text: zone, hemisphere, easting, northing,
+     * as in "36N 304024 4085894", "21south 400357 4257699" and
+     * "UPS N 2000000 1500000", or as {@link #results} writes them in
+     * {@code utmUps()}. The metres can carry the labels E and N, or mE and mN,
+     * both or neither. A text whose comma or spaces leave open where a number
+     * ends is refused.
+     *
+     * <p>The letter can also be a latitude band, as on maps:
+     * "35T 666000 4540000" is read by {@link #fromUtmBand}. N is north and S is
+     * south as in {@link #fromUtmUps}, so "36S 304024 4085894" is refused: it
+     * can be south or band S. Ask which one is meant, then write "36south …" or
+     * call {@code fromUtmBand}.
+     */
+    public static CoordinateSource fromUtmText(String value) {
+        List<String> fields = TextInput.fields(value);
+        Matcher head = UTM_HEAD.matcher(TextInput.upperAscii(fields.get(0)));
+        boolean valid = head.matches();
+        int used = 1;
+        String letters = valid ? head.group(2) : "";
+        if (letters.isEmpty() && fields.size() > 1) {
+            letters = TextInput.upperAscii(fields.get(1));
+            used = 2;
+        }
+        String[] metres = metreFields(fields.subList(used, fields.size()));
+        if (!valid || !LETTERS.matcher(letters).matches() || metres == null) {
+            throw new ConvertToolsException(ErrorCode.INVALID_UTM,
+                    "UTM text must be zone, hemisphere, easting and northing: "
+                            + "\"36N 500000 4420370\", or \"UPS N 2000000 2000000\"."
+            );
+        }
+        String zone = head.group(1);
+        if (zone.equals("UPS")) {
+            return fromUtmUps("0", letters, metres[0], metres[1]);
+        }
+        boolean isBand = letters.length() == 1 && !"NS".contains(letters)
+                && LATITUDE_BANDS.contains(letters);
+        return isBand
+                ? fromUtmBand(zone, letters, metres[0], metres[1])
+                : fromUtmUps(zone, letters, metres[0], metres[1]);
+    }
+
+    /** The easting and northing texts of what follows zone and letter, or null. */
+    private static String[] metreFields(List<String> fields) {
+        String[] metres = fields.toArray(new String[0]);
+        if (metres.length == 4 || metres.length == 6) {
+            // 304024 E  4085894 N, or 304024 m E  4085894 m N
+            int half = metres.length / 2;
+            String eastingLabel = String.join("", fields.subList(1, half));
+            String northingLabel = String.join("", fields.subList(half + 1, metres.length));
+            if (!"".equals(withoutLabel(eastingLabel, "E"))
+                    || !"".equals(withoutLabel(northingLabel, "N"))) {
+                return null;
+            }
+            metres = new String[] {metres[0], metres[half]};
+        } else if (metres.length == 2) {
+            String easting = withoutLabel(metres[0], "E");
+            String northing = withoutLabel(metres[1], "N");
+            if (easting != null && northing != null) {
+                metres = new String[] {easting, northing};
+            } else if (easting != null || northing != null
+                    || SHORT_EASTING.matcher(metres[0]).matches()) {
+                return null;
+            }
+        } else {
+            return null;
+        }
+        return MISPLACED_COMMA.matcher(metres[0]).find()
+                || MISPLACED_COMMA.matcher(metres[1]).find() ? null : metres;
+    }
+
+    /** The field without its axis label ("304024mE", "304024E"), or null if it has none. */
+    private static String withoutLabel(String field, String letter) {
+        String text = TextInput.upperAscii(field);
+        if (!text.endsWith(letter)) {
+            return null;
+        }
+        return field.substring(0, field.length() - (text.endsWith("M" + letter) ? 2 : 1));
     }
 
     private static int parseZone(String value, int minimum) {

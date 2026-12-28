@@ -75,7 +75,7 @@ test("functions declare the parameters they have", () => {
 
 test("unions of literals name every value there is", () => {
   assert.deepEqual(sorted(named("ErrorCode")), sorted(library.ERROR_CODES));
-  assert.equal(named("ErrorCode").length, 25);
+  assert.equal(named("ErrorCode").length, 26);
   assert.deepEqual(sorted(named("CrsCode")), sorted(library.SUPPORTED_CRS_CODES));
   const definitions = library.SUPPORTED_CRS_CODES.map(library.getCrs);
   assert.deepEqual(sorted(named("CrsKind")), sorted(new Set(definitions.map((crs) => crs.kind))));
@@ -114,6 +114,7 @@ const RESULTS = {
   fromGeoref: () => [library.fromGeoref("QJCK5158")],
   fromMgrs: () => [library.fromMgrs("36SVK88")],
   fromUtmBand: () => [library.fromUtmBand(36, "S", 500000, 4420370)],
+  fromUtmText: () => [library.fromUtmText("36N 500000 4420370")],
   fromUtmUps: () => [library.fromUtmUps("36", "N", "500000", 4420370)],
   formatDms: () => [library.formatDms(39.9, "latitude")],
   formatDdm: () => [library.formatDdm(39.9, "latitude", 2)],

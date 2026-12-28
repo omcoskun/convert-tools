@@ -36,6 +36,7 @@ export {
   fromMgrs,
   fromNmea,
   fromUtmBand,
+  fromUtmText,
   fromUtmUps,
   geodeticToEcef,
   getCrs,

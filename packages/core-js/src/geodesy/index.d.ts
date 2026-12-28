@@ -102,6 +102,14 @@ export function fromUtmUps(
 ): GridPointSource;
 
 /**
+ * UTM or UPS coordinates in one text: "36N 304024 4085894", "21south 400357
+ * 4257699", "UPS N 2000000 1500000", or what `coordinateResults` writes in
+ * `utmUps`. A latitude band letter is read too ("35T 666000 4540000"), except
+ * where it can also be a hemisphere: "36S 304024 4085894" is refused.
+ */
+export function fromUtmText(value: string): GridPointSource;
+
+/**
  * UTM coordinates with a latitude band letter, as printed on maps and by GPS
  * receivers. The point must lie in the band.
  * @param zone 1 … 60

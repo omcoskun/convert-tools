@@ -61,6 +61,7 @@ public final class ErrorContractTest {
             Map.entry("dms", v -> Coordinates.fromDms(v[0], v[1])),
             Map.entry("nmea", v -> Coordinates.fromNmea(v[0], v[1])),
             Map.entry("utm-ups", v -> Coordinates.fromUtmUps(v[0], v[1], v[2], v[3])),
+            Map.entry("utm-text", v -> Coordinates.fromUtmText(v[0])),
             Map.entry("utm-band", v -> Coordinates.fromUtmBand(v[0], v[1], v[2], v[3])),
             Map.entry("mgrs", v -> Coordinates.fromMgrs(v[0])),
             Map.entry("mgrs-encode", v -> Mgrs.encode(
@@ -151,8 +152,8 @@ public final class ErrorContractTest {
             throw new AssertionError("error-cases.csv: " + failures.size() + " of " + rows
                     + " rows failed\n  " + String.join("\n  ", failures));
         }
-        if (rows != 151) {
-            throw new AssertionError("error-cases.csv has " + rows + " rows, not 151");
+        if (rows != 196) {
+            throw new AssertionError("error-cases.csv has " + rows + " rows, not 196");
         }
         System.out.println("ok error-cases (" + rows + " rows)");
     }

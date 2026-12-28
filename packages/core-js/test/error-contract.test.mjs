@@ -22,6 +22,7 @@ import {
   fromMgrs,
   fromNmea,
   fromUtmBand,
+  fromUtmText,
   fromUtmUps,
   geodeticToEcef,
   inverseGeodesic,
@@ -49,6 +50,7 @@ const OPERATIONS = {
   dms: ({ a, b }) => fromDms(a, b),
   nmea: ({ a, b }) => fromNmea(a, b),
   "utm-ups": ({ a, b, c, d }) => fromUtmUps(a, b, c, d),
+  "utm-text": ({ a }) => fromUtmText(a),
   "utm-band": ({ a, b, c, d }) => fromUtmBand(a, b, c, d),
   mgrs: ({ a }) => fromMgrs(a),
   "mgrs-encode": ({ a, b, c }) => encodeMgrs(Number(a), Number(b), Number(c)),
@@ -91,7 +93,7 @@ test("geçersiz girdiler sözleşmedeki kodla reddedilir", () => {
   const rows = readCsv(new URL("error-cases.csv", CONTRACTS), [
     "id", "operation", "a", "b", "c", "d", "expected_code",
   ]);
-  assert.equal(rows.length, 151);
+  assert.equal(rows.length, 196);
   const failures = [];
   for (const row of rows) {
     const operation = OPERATIONS[row.operation];

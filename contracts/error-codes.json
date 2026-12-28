@@ -18,6 +18,7 @@
     { "code": "OUTSIDE_UTM_DOMAIN", "meaning": "The point cannot be expressed in the requested UTM zone or hemisphere." },
     { "code": "OUTSIDE_UPS_DOMAIN", "meaning": "The point is more than 30 degrees from the requested pole." },
     { "code": "GRID_COORDINATE_OUT_OF_RANGE", "meaning": "A UTM/UPS easting or northing is outside the projection's accepted area." },
+    { "code": "INVALID_UTM", "meaning": "UTM/UPS text is not zone, hemisphere or band, easting and northing." },
     { "code": "INVALID_MGRS", "meaning": "MGRS text is malformed." },
     { "code": "MGRS_SQUARE_NOT_IN_BAND", "meaning": "The MGRS 100 km square cannot lie in its zone and latitude band." },
     { "code": "OUTSIDE_MGRS_DOMAIN", "meaning": "The grid position cannot be lettered as MGRS." },

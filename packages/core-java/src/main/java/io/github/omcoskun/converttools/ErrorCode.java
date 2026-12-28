@@ -39,6 +39,8 @@ public enum ErrorCode {
     OUTSIDE_UPS_DOMAIN,
     /** A UTM/UPS easting or northing is outside the projection's accepted area. */
     GRID_COORDINATE_OUT_OF_RANGE,
+    /** UTM/UPS text is not zone, hemisphere or band, easting and northing. */
+    INVALID_UTM,
     /** MGRS text is malformed. */
     INVALID_MGRS,
     /** The MGRS 100 km square cannot lie in its zone and latitude band. */

@@ -36,7 +36,7 @@ vardır. Tarball `npm install ./omcoskun-convert-tools-1.2.0.tgz` ile kurulur;
 jar classpath'e eklenir. İkisi de hesap ve ağ gerektirmez.
 
 **Sürüm.** Bu belge 1.2.0'dan sonraki kodu anlatır. 1.2.0'da şunlar yoktur:
-`transformPoint`, `gridFactors`, `createLocalFrame`, `getCrs`, `isSupportedCrs`,
+`transformPoint`, `fromUtmText`, `gridFactors`, `createLocalFrame`, `getCrs`, `isSupportedCrs`,
 `SUPPORTED_CRS_CODES`, `/turkiye` alt yolu, [adlı nokta](#adlı-nokta), açı
 birimleri, `us-survey-foot`, `fathom`, `data-mile` ve TypeScript tipleri.
 1.2.0'da `fromUtmUps` yalnız `N` ve `S` alır ve iki anlama uyan `S`'yi hata vermeden
@@ -78,6 +78,16 @@ Haritadaki veya GPS alıcısındaki bant harfli yazım:
 import { fromUtmBand } from "@omcoskun/convert-tools/geodesy";
 
 fromUtmBand(36, "S", 500000, 4420370);      // 39.9334° K; güney için fromUtmUps(36, "south", …)
+```
+
+Tek parça UTM metni; `utmUps` çıktısını da geri okur:
+
+```js
+import { fromUtmText } from "@omcoskun/convert-tools/geodesy";
+
+fromUtmText("36N 304024 4085894");          // 36.8987° K, 30.8005° D
+fromUtmText("36N  304024.000 E  4085894.000 N");   // aynı nokta
+fromUtmText("36S 304024 4085894");          // AMBIGUOUS_HEMISPHERE: S bandı mı, güney mi?
 ```
 
 NMEA 0183 konum alanları (`ddmm.mmmm` + N/S, `dddmm.mmmm` + E/W):
@@ -157,7 +167,7 @@ encodeMgrs(fromUtmUps(36, "N", 500000, 4420370));   // "36SWK0000020370"
 encodeMgrs({ ...ankara, crs: "EPSG:4230" });        // UNSUPPORTED_CRS: nokta ED50'dir
 ```
 
-`fromUtmUps`, `fromUtmBand`, `fromMgrs` ve `decodeMgrs` sonucunu olduğu gibi
+`fromUtmUps`, `fromUtmBand`, `fromUtmText`, `fromMgrs` ve `decodeMgrs` sonucunu olduğu gibi
 verin: kod, nesnenin taşıdığı metrelerden yazılır. Yalnız enlem ve boylamı
 aktarılırsa komşu kare çıkabilir. Yukarıdaki örnek `36SWK0000020369` olur;
 `encodeMgrs(decodeMgrs("36SVK82"), 2)` `36SVK8525` verir, yalnız enlem ve
@@ -523,6 +533,15 @@ dosyalarındadır.
   `fromUtmUps` yarım küre alır: `"north"` veya `"south"`. Kısaca `N` ve `S` de
   yazılabilir, ama sayılar S bandına da uyuyorsa tek `S` tahmin edilmez,
   `AMBIGUOUS_HEMISPHERE` verir. `utmUps` metni güneyi bu yüzden `21south` diye yazar.
+- **Tek parça UTM metni.** `fromUtmText` zonu, yarım küreyi, doğu ve kuzey değerini bu
+  sırayla tek metinden okur: `36N 304024 4085894`, `21south 400357 4257699`,
+  `UPS N 2000000 1500000`. Metrelerin ikisi de etiketli olabilir (`304024 E  4085894 N`
+  veya `304024mE 4085894mN`). Tek anlamlı bant harfi de okunur (`35T 666000 4540000`);
+  `S` iki anlama uyuyorsa `AMBIGUOUS_HEMISPHERE` verir. Harf yoksa, zon sondaysa,
+  sayılar boşlukla bölünmüşse (`304 024`), virgül sayının önündeyse (`304024 ,4085894`)
+  veya etiketsiz doğu değeri 1000 m'nin altındaysa (binlik noktayla yazılmış `304.024`)
+  `INVALID_UTM` verir. Geçersiz zon, harf veya sayı, `fromUtmUps` ve `fromUtmBand` ile
+  aynı kodu verir.
 - **Virgül.** Ondalık ayırıcı olarak kabul edilir (`39,93`). Metre alanlarında
   `500,000` biçimi (üçlü gruplar) reddedilir: hem 500 m hem 500 km
   okunabilir. `500000,123` ve `0,123` kabul edilir. **Nokta her zaman ondalık
@@ -613,6 +632,7 @@ köşeleridir. Paket harita motoru içermez.
 | `fromDecimalDegrees(enlem, boylam)`, `fromDms(enlem, boylam)`, `fromDdm(enlem, boylam)`, `fromNmea(enlem, boylam)` | DD, DMS, DDM ve NMEA okur | Nokta: `latitude`, `longitude`, `sourceKind` |
 | `fromUtmUps(zon, yarım küre, doğu, kuzey)` | UTM veya UPS (zon 0) okur; yarım küre `"north"` veya `"south"` | Nokta ve `sourceGrid` |
 | `fromUtmBand(zon, bant, doğu, kuzey)` | Bant harfli UTM okur | Nokta ve `sourceGrid` |
+| `fromUtmText(metin)` | Tek parça UTM veya UPS metni okur (`"36N 304024 4085894"`) | Nokta ve `sourceGrid` |
 | `fromMgrs(kod)` | Kareyi okur; nokta karenin merkezidir | Nokta, `sourceCellMetres` ve `sourceGrid` |
 | `fromGars(kod)`, `fromGeoref(kod)` | Hücreyi okur; nokta hücrenin merkezidir | Nokta ve `sourceCellDegrees` |
 | `parseNmea(metin, eksen)` | Tek NMEA alanını okur | Derece |
@@ -663,7 +683,7 @@ köşeleridir. Paket harita motoru içermez.
 | **Türkiye** (`/turkiye`) | | |
 | `transformTurkiyePoint(nokta, hedef)`, `getTurkiyeCrs(kod)`, `TURKIYE_CRS_CODES` | [TUREF ve ED50](#türkiye-turef-ve-ed50) | Hedefin alanları, `operation`, `accuracyMetres`; bilgi nesnesi; 39 kod |
 | **Hatalar** (her alt yolda) | | |
-| `ConvertToolsError`, `ERROR_CODES` | [Hata tipi](#hatalar) ve 25 kodun listesi | |
+| `ConvertToolsError`, `ERROR_CODES` | [Hata tipi](#hatalar) ve 26 kodun listesi | |
 
 ## Geliştirme
 
