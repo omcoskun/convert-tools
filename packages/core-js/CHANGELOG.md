@@ -5,12 +5,26 @@ Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-t
 ## Yayımlanmamış
 
 1.2.0'da çalışan bir çağrı aynı değeri ve aynı metni verir. İstisnalar ilk iki
-başlıktadır: JavaScript'te `decodeMgrs` sonucundan yazılan MGRS ve UTM metni,
+başlıktadır: güney yarım kürenin UTM metni ve `fromUtmUps`'ta `S` harfi,
+JavaScript'te `decodeMgrs` sonucundan yazılan MGRS ve UTM metni,
 JavaScript'te noktadaki `crs` alanının denetlenmesi, Java modül adı ve uzayan
 listeler.
 
 ### Çıktısı veya kabulü değişenler
 
+- **Güney yarım kürenin UTM metni** (iki dil). `utmUps` artık `21S  400357.344 E …`
+  yerine `21south  400357.344 E …` yazar (GeoConvert'in `-l` seçeneğindeki yazım).
+  `21S`, S enlem bandı (32°–40° kuzey) diye de okunur: aynı sayılar `fromUtmBand`'da
+  hata vermeden 10.000 km uzaktaki noktayı veriyordu. Bütün güney noktalarında
+  geçerlidir. Kuzey (`36N  …`) ve UPS (`UPS S  …`) metinleri değişmedi. Bu metni
+  ayrıştıran kod `south` kelimesini de tanımalıdır; yalnız `S` harfine bakan kod
+  güneyi kuzey sayabilir.
+- **`fromUtmUps`'ta tek `S` harfi** (iki dil). Aynı sayılar S bandına da uyuyorsa
+  yeni `AMBIGUOUS_HEMISPHERE` kodunu verir. Haritadaki `36S 304024 4085894`
+  (Antalya, 36,90° kuzey) önceden hata vermeden 53,34° güney okunuyordu. Güney yarım
+  kürede yalnız yaklaşık 50°–58° arası (Falkland, Patagonya'nın güneyi) etkilenir;
+  başka yerde `S` yine güneydir. Güney için her zaman `"south"` yazın; haritadaki bant harfi
+  için `fromUtmBand` kullanın.
 - **`decodeMgrs` sonucundan yazılan metin** (JavaScript).
   `coordinateResults(decodeMgrs(kod), hassasiyet)` MGRS ve UTM/UPS metnini artık,
   `fromMgrs` sonucunda olduğu gibi, karenin kendi ızgara değerinden yazar. Önceden
@@ -40,8 +54,11 @@ listeler.
   jar'ın dosya adından geliyordu (`convert.tools`). `module-info.java`
   kullanıyorsanız `requires` satırını değiştirin; classpath'te fark yoktur.
 
-### Uzayan listeler: birimler ve `convertToAll`
+### Uzayan listeler: birimler, `convertToAll` ve hata kodları
 
+- **24 yerine 25 hata kodu vardır.** `AMBIGUOUS_HEMISPHERE`, `ERROR_CODES` ve Java'daki
+  `ErrorCode` listesinde `INVALID_HEMISPHERE`'den sonra gelir. Java'da `default` dalı
+  olmayan bir `switch` ifadesi yeniden derlenirken bu kodu da ister.
 - **Uzunlukta 9 yerine 12 birim vardır.** `us-survey-foot`, `fathom` ve
   `data-mile` listenin sonundadır. `convertToAll(değer, "length", birim)` bu
   yüzden 8 yerine 11 satır döndürür; eski satırların değeri ve sırası değişmedi.
@@ -53,6 +70,8 @@ listeler.
 
 ### Eklenenler
 
+- **`fromUtmUps` kelime de alır:** `"north"` ve `"south"`, büyük veya küçük harfle.
+  `N` ve `S` de geçerlidir.
 - **Yakınsama ve ölçek.** `gridFactors({ latitude, longitude }, { zone })`;
   Java'da `UtmUps.gridFactors`. UTM ve UPS'te grid kuzeyinin gerçek kuzeyden
   açısını ve nokta ölçeğini verir.

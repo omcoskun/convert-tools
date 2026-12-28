@@ -174,7 +174,7 @@ public final class CoordinateContractTest {
                 new CoordinatePoint(-0.0, -0.0),
                 5
         );
-        require(result.utmUps().startsWith("31S"),
+        require(result.utmUps().startsWith("31south "),
                 "negative-zero utmUps text");
         require(result.dms().contains("S") && result.ddm().contains("W"),
                 "negative-zero display text");

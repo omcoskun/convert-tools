@@ -350,8 +350,8 @@ function factorsOf(zone, north, { convergence, scale }) {
 /**
  * Inverse of {@link utmUpsForward}.
  * @param {number} zone 0 for UPS, otherwise 1–60
- * @param {boolean} north true or false; a letter is refused. In fromUtmUps,
- *   which takes "N" or "S", S means south, not latitude band S.
+ * @param {boolean} north true or false; a letter is refused, because "S" is
+ *   also latitude band S
  * @param {number | string} easting metres
  * @param {number | string} northing metres
  * @param {UtmInverseOptions} [options] passed on to {@link utmInverse}

@@ -75,7 +75,7 @@ test("functions declare the parameters they have", () => {
 
 test("unions of literals name every value there is", () => {
   assert.deepEqual(sorted(named("ErrorCode")), sorted(library.ERROR_CODES));
-  assert.equal(named("ErrorCode").length, 24);
+  assert.equal(named("ErrorCode").length, 25);
   assert.deepEqual(sorted(named("CrsCode")), sorted(library.SUPPORTED_CRS_CODES));
   const definitions = library.SUPPORTED_CRS_CODES.map(library.getCrs);
   assert.deepEqual(sorted(named("CrsKind")), sorted(new Set(definitions.map((crs) => crs.kind))));

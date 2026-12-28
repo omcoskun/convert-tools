@@ -45,6 +45,9 @@ const LATITUDE_BANDS = "CDEFGHJKLMNPQRSTUVWX";
 // About 1.1 m: a coordinate written in whole metres can fall just outside the
 // band it was taken from. The limits of UTM itself, 80°S and 84°N, stay.
 const BAND_TOLERANCE_DEGREES = 1e-5;
+// Northings of latitude band S, 32°N to 40°N, lie between these at every
+// easting UTM accepts (about 3,540,435 m to 4,444,213 m).
+const BAND_S_NORTHINGS = [3500000, 4500000];
 // Length of a degree of latitude at the equator, where it is shortest.
 const MIN_METRES_PER_DEGREE = 110574;
 
@@ -159,12 +162,27 @@ export function fromMgrs(value) {
   };
 }
 
+function isInBand(latitude, letter) {
+  const south = -80 + 8 * LATITUDE_BANDS.indexOf(letter);
+  const north = letter === "X" ? 84 : south + 8;
+  return latitude >= south - BAND_TOLERANCE_DEGREES && latitude <= north + BAND_TOLERANCE_DEGREES;
+}
+
+/** Whether zone, easting and northing are also a point of latitude band S. */
+function fitsBandS(zone, easting, northing) {
+  return zone !== 0 &&
+    northing > BAND_S_NORTHINGS[0] && northing < BAND_S_NORTHINGS[1] &&
+    isInBand(utmUpsInverse(zone, true, easting, northing).latitude, "S");
+}
+
 /**
- * UTM or UPS coordinates with a hemisphere letter. S is south, not latitude
- * band S: Turkey is in bands S and T, so "36S 500000 4420370" copied from a map
- * means the band there and must go to {@link fromUtmBand}.
+ * UTM or UPS coordinates with a hemisphere. Write it as a word: the letter S is
+ * also latitude band S, where southern Turkey lies. "36S 304024 4085894" copied
+ * from a map is 37° north and must go to {@link fromUtmBand}; read as south it
+ * would be a point 10,000 km away. So "S" is refused where the same numbers fit
+ * band S too (southern points from about 50° to 58°), and is south elsewhere.
  * @param {string | number} zoneValue 0 (UPS) … 60
- * @param {string} hemisphereValue "N" or "S"
+ * @param {string} hemisphereValue "north" or "south"; "N" and "S" for short
  * @param {string | number} eastingValue metres; "500,000" is refused, because
  *   the comma can be a decimal or a thousands separator
  * @param {string | number} northingValue metres
@@ -172,22 +190,31 @@ export function fromMgrs(value) {
  *   given in `sourceGrid`, which {@link coordinateResults} writes back as
  *   they are
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ZONE,
- *   INVALID_HEMISPHERE, INVALID_NUMBER, GRID_COORDINATE_OUT_OF_RANGE
+ *   INVALID_HEMISPHERE, INVALID_NUMBER, GRID_COORDINATE_OUT_OF_RANGE,
+ *   AMBIGUOUS_HEMISPHERE
  */
 export function fromUtmUps(zoneValue, hemisphereValue, eastingValue, northingValue) {
   const zone = parseZone(zoneValue, 0);
   const hemisphere = parseLetter(hemisphereValue);
-  if (hemisphere !== "N" && hemisphere !== "S") {
+  const north = hemisphere === "N" || hemisphere === "NORTH";
+  if (!north && hemisphere !== "S" && hemisphere !== "SOUTH") {
     throw new ConvertToolsError("INVALID_HEMISPHERE",
-      "Hemisphere must be N or S. Use fromUtmBand for a latitude band letter.",
+      "Hemisphere must be north, south, N or S. Use fromUtmBand for a latitude band letter.",
     );
   }
-  return gridPointSource(
+  const point = gridPointSource(
     zone,
-    hemisphere === "N",
+    north,
     parseMetres(eastingValue, "Easting"),
     parseMetres(northingValue, "Northing"),
   );
+  const { easting, northing } = point.sourceGrid;
+  if (hemisphere === "S" && fitsBandS(zone, easting, northing)) {
+    throw new ConvertToolsError("AMBIGUOUS_HEMISPHERE",
+      "S can be south or latitude band S here. Write \"south\", or use fromUtmBand for the band.",
+    );
+  }
+  return point;
 }
 
 /**
@@ -208,7 +235,7 @@ export function fromUtmBand(zoneValue, bandValue, eastingValue, northingValue) {
   const letter = parseLetter(bandValue);
   const band = letter.length === 1 ? LATITUDE_BANDS.indexOf(letter) : -1;
   if (band < 0) {
-    throw new ConvertToolsError("INVALID_BAND", "Latitude band must be a letter from C to X without I and O.");
+    throw new ConvertToolsError("INVALID_BAND", "Latitude band must be a letter from C to X without I and O. Use fromUtmUps for north or south.");
   }
   const point = gridPointSource(
     zone,
@@ -216,12 +243,7 @@ export function fromUtmBand(zoneValue, bandValue, eastingValue, northingValue) {
     parseMetres(eastingValue, "Easting"),
     parseMetres(northingValue, "Northing"),
   );
-  const south = -80 + 8 * band;
-  const north = letter === "X" ? 84 : south + 8;
-  if (
-    point.latitude < south - BAND_TOLERANCE_DEGREES ||
-    point.latitude > north + BAND_TOLERANCE_DEGREES
-  ) {
+  if (!isInBand(point.latitude, letter)) {
     throw new ConvertToolsError("INVALID_BAND", `The point is not in latitude band ${letter}.`);
   }
   return point;
@@ -297,10 +319,12 @@ export function coordinateResults(point, mgrsPrecision = 5) {
   // write its UPS coordinates, which fromUtmUps reads back.
   const beyondUtm = grid.zone !== 0 && !(latitude >= -80 && latitude < 84);
   const written = beyondUtm ? utmUpsForward(latitude, longitude) : grid;
+  // "21S" would also be latitude band S, 10,000 km away; no band is called N
+  // that is not north, and UPS has no bands with these letters.
   const gridPrefix =
     written.zone === 0
       ? `UPS ${written.north ? "N" : "S"}`
-      : `${written.zone}${written.north ? "N" : "S"}`;
+      : `${written.zone}${written.north ? "N" : "south"}`;
   const ddStepDegrees = 10 ** -DD_DIGITS;
   const dmsStepDegrees = 10 ** -DMS_SECOND_DIGITS / 3600;
   const ddmStepDegrees = 10 ** -DDM_MINUTE_DIGITS / 60;

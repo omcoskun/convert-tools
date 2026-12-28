@@ -40,6 +40,10 @@ public final class Coordinates {
     // About 1.1 m: a coordinate written in whole metres can fall just outside
     // the band it was taken from. The limits of UTM itself, 80°S and 84°N, stay.
     private static final double BAND_TOLERANCE_DEGREES = 1e-5;
+    // Northings of latitude band S, 32°N to 40°N, lie between these at every
+    // easting UTM accepts (about 3,540,435 m to 4,444,213 m).
+    private static final double BAND_S_MIN_NORTHING = 3500000;
+    private static final double BAND_S_MAX_NORTHING = 4500000;
     private static final Pattern ZONE = Pattern.compile("\\d{1,2}");
     // By MGRS precision, 0 to 5.
     private static final List<Map<CoordinateFormat, CoordinateResolution>>
@@ -117,12 +121,35 @@ public final class Coordinates {
         );
     }
 
+    private static boolean isInBand(double latitude, char letter) {
+        double south = -80 + 8 * LATITUDE_BANDS.indexOf(letter);
+        double north = letter == 'X' ? 84 : south + 8;
+        return latitude >= south - BAND_TOLERANCE_DEGREES
+                && latitude <= north + BAND_TOLERANCE_DEGREES;
+    }
+
+    /** Whether the southern grid coordinate is also a point of latitude band S. */
+    private static boolean fitsBandS(GridCoordinate grid) {
+        return grid.zone() != 0
+                && grid.northing() > BAND_S_MIN_NORTHING
+                && grid.northing() < BAND_S_MAX_NORTHING
+                && isInBand(UtmUps.inverse(grid.zone(), true, grid.easting(), grid.northing()).latitude(), 'S');
+    }
+
     /**
-     * UTM or UPS coordinates with a hemisphere letter. S is south, not
-     * latitude band S: Turkey is in bands S and T, so "36S 500000 4420370"
-     * copied from a map means the band there and must go to
-     * {@link #fromUtmBand}. An easting such as "500,000" is refused, because
-     * the comma can be a decimal or a thousands separator.
+     * UTM or UPS coordinates with a hemisphere. Write it as a word: the letter
+     * S is also latitude band S, where southern Turkey lies.
+     * "36S 304024 4085894" copied from a map is 37° north and must go to
+     * {@link #fromUtmBand}; read as south it would be a point 10,000 km away.
+     * So "S" is refused where the same numbers fit band S too (southern points
+     * from about 50° to 58°), and is south elsewhere. An easting such as
+     * "500,000" is refused, because the comma can be a decimal or a thousands
+     * separator.
+     *
+     * @param zoneValue 0 (UPS) to 60
+     * @param hemisphereValue "north" or "south"; "N" and "S" for short
+     * @param eastingValue metres
+     * @param northingValue metres
      */
     public static CoordinateSource fromUtmUps(
             String zoneValue,
@@ -134,18 +161,21 @@ public final class Coordinates {
         String hemisphere = TextInput.upperAscii(
                 TextInput.strip(hemisphereValue)
         );
-        if (!"N".equals(hemisphere) && !"S".equals(hemisphere)) {
+        boolean north = "N".equals(hemisphere) || "NORTH".equals(hemisphere);
+        if (!north && !"S".equals(hemisphere) && !"SOUTH".equals(hemisphere)) {
             throw new ConvertToolsException(ErrorCode.INVALID_HEMISPHERE,
-                    "Hemisphere must be N or S. Use fromUtmBand for a "
-                            + "latitude band letter."
+                    "Hemisphere must be north, south, N or S. Use fromUtmBand "
+                            + "for a latitude band letter."
             );
         }
-        return gridPoint(
-                zone,
-                "N".equals(hemisphere),
-                eastingValue,
-                northingValue
-        );
+        CoordinateSource source = gridPoint(zone, north, eastingValue, northingValue);
+        if ("S".equals(hemisphere) && fitsBandS(source.sourceGrid())) {
+            throw new ConvertToolsException(ErrorCode.AMBIGUOUS_HEMISPHERE,
+                    "S can be south or latitude band S here. Write \"south\", "
+                            + "or use fromUtmBand for the band."
+            );
+        }
+        return source;
     }
 
     /**
@@ -170,7 +200,8 @@ public final class Coordinates {
         int band = letter.length() == 1 ? LATITUDE_BANDS.indexOf(letter) : -1;
         if (band < 0) {
             throw new ConvertToolsException(ErrorCode.INVALID_BAND,
-                    "Latitude band must be a letter from C to X without I and O."
+                    "Latitude band must be a letter from C to X without I and O. "
+                            + "Use fromUtmUps for north or south."
             );
         }
         CoordinateSource source = gridPoint(
@@ -179,11 +210,7 @@ public final class Coordinates {
                 eastingValue,
                 northingValue
         );
-        double south = -80 + 8 * band;
-        double north = "X".equals(letter) ? 84 : south + 8;
-        double latitude = source.point().latitude();
-        if (latitude < south - BAND_TOLERANCE_DEGREES
-                || latitude > north + BAND_TOLERANCE_DEGREES) {
+        if (!isInBand(source.point().latitude(), letter.charAt(0))) {
             throw new ConvertToolsException(ErrorCode.INVALID_BAND,
                     "The point is not in latitude band " + letter + "."
             );
@@ -269,9 +296,11 @@ public final class Coordinates {
         GridCoordinate written = beyondUtm
                 ? UtmUps.forward(point.latitude(), point.longitude())
                 : grid;
+        // "21S" would also be latitude band S, 10,000 km away; no band is
+        // called N that is not north, and UPS has no bands with these letters.
         String gridPrefix = written.zone() == 0
                 ? "UPS " + (written.north() ? "N" : "S")
-                : written.zone() + (written.north() ? "N" : "S");
+                : written.zone() + (written.north() ? "N" : "south");
 
         return new CoordinateResult(
                 point,

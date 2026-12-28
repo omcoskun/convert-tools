@@ -377,7 +377,7 @@ const GENERATORS = [
   [8, () => ["dms", angle(true), angle(false)]],
   [2, () => ["nmea", nmea(true), nmea(false)]],
   [4, () => ["dd", ...point().map((value) => decimal(value, integer(0, 15))), String(integer(0, 5))]],
-  [3, () => ["utm", zone(), damage(pick(["N", "S", "n", " s "]), 0.05), decimal(easting()), decimal(northing()), String(integer(0, 5))]],
+  [3, () => ["utm", zone(), damage(pick(["N", "S", "S", "n", " s ", "north", "south", " South"]), 0.05), decimal(easting()), decimal(northing()), String(integer(0, 5))]],
   [3, band],
   [4, () => ["mgrs", mgrs(), String(integer(0, 5))]],
   [1, () => ["gars", damage(core.encodeGars(...point().reverse()), 0.4)]],

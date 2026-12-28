@@ -39,6 +39,8 @@ jar classpath'e eklenir. İkisi de hesap ve ağ gerektirmez.
 `transformPoint`, `gridFactors`, `createLocalFrame`, `getCrs`, `isSupportedCrs`,
 `SUPPORTED_CRS_CODES`, `/turkiye` alt yolu, [adlı nokta](#adlı-nokta), açı
 birimleri, `us-survey-foot`, `fathom`, `data-mile` ve TypeScript tipleri.
+1.2.0'da `fromUtmUps` yalnız `N` ve `S` alır ve iki anlama uyan `S`'yi hata vermeden
+güney okur; `utmUps` güneyi `21S` diye yazar.
 
 ## Kullanım
 
@@ -75,7 +77,7 @@ Haritadaki veya GPS alıcısındaki bant harfli yazım:
 ```js
 import { fromUtmBand } from "@omcoskun/convert-tools/geodesy";
 
-fromUtmBand(36, "S", 500000, 4420370);      // 39.9334° K; fromUtmUps'ta "S" güney demektir
+fromUtmBand(36, "S", 500000, 4420370);      // 39.9334° K; güney için fromUtmUps(36, "south", …)
 ```
 
 NMEA 0183 konum alanları (`ddmm.mmmm` + N/S, `dddmm.mmmm` + E/W):
@@ -515,10 +517,12 @@ yüzden belirsiz metin ve yanlış tür tahmin edilmez, hata koduyla reddedilir.
 `contracts/angle-cases.csv`, `input-cases.csv` ve `error-cases.csv`
 dosyalarındadır.
 
-- **UTM'de S harfi.** `fromUtmUps` yarım küre harfi alır: `S` güneydir.
-  Haritadaki `36S 500000 4420370` yazımında `S` enlem bandıdır (32°–40° K) ve
-  `fromUtmBand` ile okunur; nokta verilen bantta değilse (yaklaşık 1 m pay
-  ile) `INVALID_BAND` verir.
+- **UTM'de S harfi.** `S` hem güney hem 32°–40° kuzeydeki enlem bandıdır.
+  Haritadaki `36S 500000 4420370` yazımında banttır ve `fromUtmBand` ile okunur;
+  nokta verilen bantta değilse (yaklaşık 1 m pay ile) `INVALID_BAND` verir.
+  `fromUtmUps` yarım küre alır: `"north"` veya `"south"`. Kısaca `N` ve `S` de
+  yazılabilir, ama sayılar S bandına da uyuyorsa tek `S` tahmin edilmez,
+  `AMBIGUOUS_HEMISPHERE` verir. `utmUps` metni güneyi bu yüzden `21south` diye yazar.
 - **Virgül.** Ondalık ayırıcı olarak kabul edilir (`39,93`). Metre alanlarında
   `500,000` biçimi (üçlü gruplar) reddedilir: hem 500 m hem 500 km
   okunabilir. `500000,123` ve `0,123` kabul edilir. **Nokta her zaman ondalık
@@ -607,7 +611,7 @@ köşeleridir. Paket harita motoru içermez.
 |---|---|---|
 | **Okuma** (`/geodesy`) | | |
 | `fromDecimalDegrees(enlem, boylam)`, `fromDms(enlem, boylam)`, `fromDdm(enlem, boylam)`, `fromNmea(enlem, boylam)` | DD, DMS, DDM ve NMEA okur | Nokta: `latitude`, `longitude`, `sourceKind` |
-| `fromUtmUps(zon, yarım küre, doğu, kuzey)` | UTM veya UPS (zon 0) okur | Nokta ve `sourceGrid` |
+| `fromUtmUps(zon, yarım küre, doğu, kuzey)` | UTM veya UPS (zon 0) okur; yarım küre `"north"` veya `"south"` | Nokta ve `sourceGrid` |
 | `fromUtmBand(zon, bant, doğu, kuzey)` | Bant harfli UTM okur | Nokta ve `sourceGrid` |
 | `fromMgrs(kod)` | Kareyi okur; nokta karenin merkezidir | Nokta, `sourceCellMetres` ve `sourceGrid` |
 | `fromGars(kod)`, `fromGeoref(kod)` | Hücreyi okur; nokta hücrenin merkezidir | Nokta ve `sourceCellDegrees` |
@@ -659,7 +663,7 @@ köşeleridir. Paket harita motoru içermez.
 | **Türkiye** (`/turkiye`) | | |
 | `transformTurkiyePoint(nokta, hedef)`, `getTurkiyeCrs(kod)`, `TURKIYE_CRS_CODES` | [TUREF ve ED50](#türkiye-turef-ve-ed50) | Hedefin alanları, `operation`, `accuracyMetres`; bilgi nesnesi; 39 kod |
 | **Hatalar** (her alt yolda) | | |
-| `ConvertToolsError`, `ERROR_CODES` | [Hata tipi](#hatalar) ve 24 kodun listesi | |
+| `ConvertToolsError`, `ERROR_CODES` | [Hata tipi](#hatalar) ve 25 kodun listesi | |
 
 ## Geliştirme
 

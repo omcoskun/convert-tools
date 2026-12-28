@@ -164,7 +164,7 @@ public final class NamedPointTest {
             try {
                 sources.add(Coordinates.fromUtmUps(
                         Integer.toString(rounded.zone()),
-                        rounded.north() ? "N" : "S",
+                        rounded.north() ? "north" : "south",
                         Long.toString(Math.round(rounded.easting())),
                         Long.toString(Math.round(rounded.northing()))));
             } catch (ConvertToolsException outsideUtm) {

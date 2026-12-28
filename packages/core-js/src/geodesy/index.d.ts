@@ -86,11 +86,11 @@ export function fromGars(value: string): GarsSource;
 export function fromGeoref(value: string): GeorefSource;
 
 /**
- * UTM or UPS coordinates with a hemisphere letter. S is south, not latitude
- * band S: "36S 500000 4420370" copied from a map of Turkey goes to
- * {@link fromUtmBand}.
+ * UTM or UPS coordinates with a hemisphere. Write it as a word: the letter S is
+ * also latitude band S, and is refused where the numbers fit both. "36S 500000
+ * 4420370" copied from a map of Turkey goes to {@link fromUtmBand}.
  * @param zone 0 (UPS) … 60
- * @param hemisphere "N" or "S"
+ * @param hemisphere "north" or "south"; "N" and "S" for short
  * @param easting metres; "500,000" is refused as ambiguous
  * @param northing metres
  */

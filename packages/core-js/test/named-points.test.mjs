@@ -104,7 +104,7 @@ test("encodeMgrs(source, p) is coordinateResults(source, p).mgrs for every kind 
   for (let index = 0; index < 400; index += 1) {
     const zone = 1 + ((index * 7) % 60);
     const north = index % 2 === 0;
-    sources.push(fromUtmUps(zone, north ? "N" : "S", 300000 + index * 997, north ? index * 21001 : 9999999 - index * 21001));
+    sources.push(fromUtmUps(zone, north ? "north" : "south", 300000 + index * 997, north ? index * 21001 : 9999999 - index * 21001));
     sources.push(fromUtmUps(0, north ? "N" : "S", 1500000 + index * 2503, 2000000 + index * 7));
   }
   const failures = [];

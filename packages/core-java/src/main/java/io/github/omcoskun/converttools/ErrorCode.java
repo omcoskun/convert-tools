@@ -27,8 +27,10 @@ public enum ErrorCode {
     INVALID_ANGLE,
     /** A UTM/UPS zone number is outside 0..60 (or 1..60 where UPS is not allowed). */
     INVALID_ZONE,
-    /** A UTM/UPS hemisphere designator is not N or S. */
+    /** A UTM/UPS hemisphere designator is not north, south, N or S. */
     INVALID_HEMISPHERE,
+    /** The hemisphere letter S fits these UTM numbers both as south and as latitude band S. */
+    AMBIGUOUS_HEMISPHERE,
     /** A UTM latitude band is not a letter C..X without I and O, or the point is not in it. */
     INVALID_BAND,
     /** The point cannot be expressed in the requested UTM zone or hemisphere. */

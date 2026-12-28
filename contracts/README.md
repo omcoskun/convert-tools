@@ -150,8 +150,8 @@ hesaplar.
 | Dosya | Satır | İçerik |
 |---|---|---|
 | `angle-cases.csv` | 188 | Açı metni, eksen, beklenen derece veya hata kodu. Son sütun GeoConvert 2.7'nin sonucudur: `same`, `refused`, `n/a` (metin GeoConvert'e tek parça verilemez) ya da farklı okuduğu değer |
-| `input-cases.csv` | 28 | Kabul edilen UTM, bant harfli UTM, derece, MGRS, CRS ve uzunluk metinleri; beklenen değerler GeoConvert'ten veya tanımdan |
-| `error-cases.csv` | 138 | Reddedilen girdiler ve hata kodları. `NO_CONVERGENCE` için satır ve test yoktur: üç eksenli ters problemde bu kodu üreten bir girdi bilinmiyor |
+| `input-cases.csv` | 37 | Kabul edilen UTM, bant harfli UTM, derece, MGRS, CRS ve uzunluk metinleri; beklenen değerler GeoConvert'ten veya tanımdan |
+| `error-cases.csv` | 151 | Reddedilen girdiler ve hata kodları. `NO_CONVERGENCE` için satır ve test yoktur: üç eksenli ters problemde bu kodu üreten bir girdi bilinmiyor |
 | `named-point-cases.csv` | 31 | `{ latitude, longitude }` nesnesinden MGRS, GARS ve GEOREF kodu. `first` beklenen koddur, `second` boştur. Beklenen değerler GeoConvert'ten ve GeographicLib 2.7'nin GARS ve GEOREF sınıflarındandır |
 | `crs-catalog.csv` | 126 | Desteklenen her CRS kodunun adı, türü, eksenleri (EPSG sırasında), birimi, datumu ve kullanım alanı |
 | `turkiye-crs.csv` | 36 | TUREF ve ED50 kodlarının adı, türü, eksenleri (EPSG sırasında), birimi, datumu, taban coğrafi kodu, elipsoidi (a, 1/f), dilim orta meridyeni, ölçeği, doğu ve kuzey başlangıç değeri (false easting, false northing), kullanım alanı |
@@ -161,7 +161,8 @@ okuyan testlerdeki sayıyı da değiştirin; kırpılmış bir dosya böylece te
 
 Hücrelerde virgül, denetim karakteri ve olağan dışı boşluk `\uXXXX` olarak
 yazılır. GeoConvert'in kabul edip bizim reddettiklerimiz bilinçlidir:
-yarım küre harfiyle birlikte işaret, toplam biçimi (`39+30`, `39–30`), `39°.5`, `NaN`, 180°'yi
+UTM'de iki anlama gelen `S` harfi (`36S 500000 4420370`), yarım küre
+harfiyle birlikte işaret, toplam biçimi (`39+30`, `39–30`), `39°.5`, `NaN`, 180°'yi
 aşan boylam, görünmeyen karakterler (U+200B, U+2063, U+2064) ve `➕` `➖`. Bizim kabul edip onun reddettikleri: ondalık virgül ve `m` harfi.
 
 `crs-catalog.csv`, `node contracts/tools/build-crs-catalog.mjs` ile `projinfo`

@@ -179,7 +179,7 @@ public final class ReferenceVectorTest {
             String written = check.attempt(id, () -> Coordinates.results(
                     Coordinates.fromUtmUps(
                             row.get("zone"),
-                            row.get("hemisphere"),
+                            row.get("hemisphere").equals("S") ? "south" : row.get("hemisphere"),
                             row.get("easting"),
                             row.get("northing")
                     ),

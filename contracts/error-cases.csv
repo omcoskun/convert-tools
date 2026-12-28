@@ -97,12 +97,25 @@ utm-easting-empty,utm-ups,36,N,,4420370,INVALID_NUMBER
 utm-easting-inner-space,utm-ups,36,N,500 000,4420370,INVALID_NUMBER
 utm-hemisphere-long-s,utm-ups,36,\u017f,500000,4420370,INVALID_HEMISPHERE
 utm-hemisphere-band-t,utm-ups,36,T,500000,4420370,INVALID_HEMISPHERE
+utm-hemisphere-band-f,utm-ups,21,F,400357.344,4257699.394,INVALID_HEMISPHERE
+utm-hemisphere-abbreviated-south,utm-ups,36,sou,500000,4420370,INVALID_HEMISPHERE
+utm-hemisphere-word-long-s,utm-ups,36,\u017fouth,500000,4420370,INVALID_HEMISPHERE
+utm-s-falklands,utm-ups,21,S,400357.344,4257699.394,AMBIGUOUS_HEMISPHERE
+utm-s-antalya-map-text,utm-ups,36,S,304024,4085894,AMBIGUOUS_HEMISPHERE
+utm-s-lower-case-spaces,utm-ups,36, s ,500000,4420370,AMBIGUOUS_HEMISPHERE
+utm-s-first-metre-of-band-s,utm-ups,36,S,500000,3540435,AMBIGUOUS_HEMISPHERE
+utm-s-last-metre-of-band-s,utm-ups,36,S,500000,4427758,AMBIGUOUS_HEMISPHERE
+utm-s-last-metre-far-from-the-meridian,utm-ups,36,S,0,4444213,AMBIGUOUS_HEMISPHERE
+utm-s-zone-first,utm-ups,61,S,500000,4420370,INVALID_ZONE
+utm-s-number-first,utm-ups,36,S,abc,4420370,INVALID_NUMBER
+utm-s-range-first,utm-ups,36,S,1000000.001,4420370,GRID_COORDINATE_OUT_OF_RANGE
 utm-zone-empty,utm-ups,,N,500000,4420370,INVALID_ZONE
 utm-band-i,utm-band,36,I,500000,4420370,INVALID_BAND
 utm-band-o,utm-band,36,O,500000,4420370,INVALID_BAND
 utm-band-b,utm-band,36,B,500000,4420370,INVALID_BAND
 utm-band-two-letters,utm-band,36,ST,500000,4420370,INVALID_BAND
 utm-band-empty,utm-band,36,,500000,4420370,INVALID_BAND
+utm-band-word-south,utm-band,21,south,400357.344,4257699.394,INVALID_BAND
 utm-band-wrong-letter,utm-band,36,T,500000,4420370,INVALID_BAND
 utm-band-n-is-not-north,utm-band,36,N,500000,4420370,INVALID_BAND
 utm-band-zone-0,utm-band,0,S,500000,4420370,INVALID_ZONE

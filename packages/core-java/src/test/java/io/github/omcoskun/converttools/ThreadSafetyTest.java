@@ -129,7 +129,7 @@ public final class ThreadSafetyTest {
             calls.add(() -> {
                 GridCoordinate grid = UtmUps.forward(point);
                 CoordinateSource source = Coordinates.fromUtmUps(
-                        Integer.toString(grid.zone()), grid.north() ? "N" : "S",
+                        Integer.toString(grid.zone()), grid.north() ? "north" : "south",
                         String.format(Locale.ROOT, "%.3f", grid.easting()),
                         String.format(Locale.ROOT, "%.3f", grid.northing()));
                 return Mgrs.encode(source, precision) + " " + source;

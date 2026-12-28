@@ -56,6 +56,8 @@ açı birimleri, `us-survey-foot`, `fathom`, `data-mile`, modül adı ve `Mgrs`,
 `UtmUps`, `Geocentric` sınıflarının nokta alan şu yöntemleri:
 `encode(CoordinateSource, int)`, `forward(CoordinatePoint)`, `geodeticToEcef(CoordinatePoint)`,
 `geodeticToEcef(GeodeticCoordinate)` ve `Geocentric`'in `Ellipsoid` alan iki yöntemi.
+1.2.0'da `fromUtmUps` yalnız `N` ve `S` alır ve iki anlama uyan `S`'yi hata vermeden
+güney okur; `utmUps()` güneyi `21S` diye yazar.
 
 Bütün sınıfların listesi [sondadır](#bütün-sınıflar).
 
@@ -181,10 +183,12 @@ yüzden belirsiz metin ve yanlış tür tahmin edilmez, hata koduyla reddedilir.
 `contracts/angle-cases.csv`, `input-cases.csv` ve `error-cases.csv`
 dosyalarındadır.
 
-- **UTM'de S harfi.** `fromUtmUps` yarım küre harfi alır: `S` güneydir.
-  Haritadaki `36S 500000 4420370` yazımında `S` enlem bandıdır (32°–40° K) ve
-  `fromUtmBand` ile okunur; nokta verilen bantta değilse (yaklaşık 1 m pay
-  ile) `INVALID_BAND` verir.
+- **UTM'de S harfi.** `S` hem güney hem 32°–40° kuzeydeki enlem bandıdır.
+  Haritadaki `36S 500000 4420370` yazımında banttır ve `fromUtmBand` ile okunur;
+  nokta verilen bantta değilse (yaklaşık 1 m pay ile) `INVALID_BAND` verir.
+  `fromUtmUps` yarım küre alır: `"north"` veya `"south"`. Kısaca `N` ve `S` de
+  yazılabilir, ama sayılar S bandına da uyuyorsa tek `S` tahmin edilmez,
+  `AMBIGUOUS_HEMISPHERE` verir. `utmUps` metni güneyi bu yüzden `21south` diye yazar.
 - **Virgül.** Ondalık ayırıcı olarak kabul edilir (`39,93`). Metre alanlarında
   `500,000` biçimi (üçlü gruplar) reddedilir: hem 500 m hem 500 km
   okunabilir. `500000,123` ve `0,123` kabul edilir. **Nokta her zaman ondalık
@@ -529,7 +533,7 @@ kendi adlarıyla okunur.
 
 | Sınıf | Yöntemler | Sonuç |
 |---|---|---|
-| `coordinates.Coordinates` | `fromDecimalDegrees`, `fromDms`, `fromDdm`, `fromNmea` (enlem, boylam); `fromUtmUps` (zon, yarım küre, doğu, kuzey), `fromUtmBand` (zon, bant, doğu, kuzey); `fromMgrs`, `fromGars`, `fromGeoref` (kod) | `CoordinateSource` |
+| `coordinates.Coordinates` | `fromDecimalDegrees`, `fromDms`, `fromDdm`, `fromNmea` (enlem, boylam); `fromUtmUps` (zon, `north`/`south`, doğu, kuzey), `fromUtmBand` (zon, bant, doğu, kuzey); `fromMgrs`, `fromGars`, `fromGeoref` (kod) | `CoordinateSource` |
 | | `results(kaynak veya nokta, MGRS hassasiyeti)`: bütün biçimler | `CoordinateResult` |
 | | `toGeoPoint(kaynak veya nokta)`, `fromGeoPoint(nokta)`: `Geodesic`'in nokta türüne ve geri | `GeoPoint`, `CoordinatePoint` |
 | `coordinates.format.DmsFormat` | `parse(metin, eksen)`, `parsePair(enlem, boylam)`: DD, DMS ve DDM metni | Derece, `CoordinatePoint` |
@@ -562,7 +566,7 @@ kendi adlarıyla okunur.
 | `units.UnitCatalog` | `categories()`, `category(kimlik)`, `length()`; `UnitCategory`: `id`, `unit(kimlik)`, `units` | `UnitCategory`, `UnitDefinition` |
 | `units.UnitDefinition` | `id`, `symbol`, `metresPerUnit`; `linear(kimlik, simge, oran)` bir tanım kurar | `UnitDefinition` |
 | `units.Rational` | `of`, `parse`, `add`, `subtract`, `multiply`, `divide`, `format(basamak)`, `hasTerminatingDecimal`, `exactFractionDigits` | Kesin kesir |
-| `ConvertToolsException`, `ErrorCode` | `code()`; 24 kod | |
+| `ConvertToolsException`, `ErrorCode` | `code()`; 25 kod | |
 
 `eksen`, `coordinates.format.CoordinateAxis` değeridir. Koordinat kayıtları
 `coordinates.model` paketindedir. `CrsDefinition` `CrsKind` ve `AreaOfUse`

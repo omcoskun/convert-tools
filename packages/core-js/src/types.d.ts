@@ -373,7 +373,7 @@ export interface CoordinateResults extends NumericGeoPoint {
   ddm: string;
   /** With spaces between the parts: "36 S VK 88015 20370". */
   mgrs: string;
-  /** "36N  488015.988 E  4420370.844 N", or "UPS N  …" near the poles. */
+  /** "36N  488015.988 E  4420370.844 N", "21south  …", or "UPS N  …" near the poles. */
   utmUps: string;
   gars: string;
   georef: string;
