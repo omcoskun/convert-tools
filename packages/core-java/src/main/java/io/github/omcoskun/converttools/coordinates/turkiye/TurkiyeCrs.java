@@ -18,8 +18,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The coordinate reference systems of Türkiye: TUREF and ED50 with their 3°
@@ -63,6 +65,11 @@ public final class TurkiyeCrs {
     private static final Pattern EPSG =
             Pattern.compile("(?:EPSG:)?0*(\\d{1,9})");
     private static final Map<Integer, Definition> DEFINITIONS = definitions();
+    // The usual spelling, "EPSG:5254", is found without the pattern.
+    private static final Map<String, Definition> BY_CODE =
+            DEFINITIONS.values().stream().collect(Collectors.toMap(
+                    definition -> definition.crs().code(),
+                    Function.identity()));
 
     /** Every code {@link #transform} takes, ascending by number. */
     public static final List<String> CODES = DEFINITIONS.values().stream()
@@ -253,6 +260,10 @@ public final class TurkiyeCrs {
     }
 
     private static Definition find(String value) {
+        Definition byCode = BY_CODE.get(value);
+        if (byCode != null) {
+            return byCode;
+        }
         Matcher matcher = EPSG.matcher(value == null
                 ? ""
                 : TextInput.upperAscii(TextInput.strip(value)));

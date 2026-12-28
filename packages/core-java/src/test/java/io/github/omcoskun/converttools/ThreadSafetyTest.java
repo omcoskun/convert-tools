@@ -1,9 +1,12 @@
 package io.github.omcoskun.converttools;
 
 import io.github.omcoskun.converttools.coordinates.Coordinates;
+import io.github.omcoskun.converttools.coordinates.core.CoordinateMath;
 import io.github.omcoskun.converttools.coordinates.format.CoordinateAxis;
 import io.github.omcoskun.converttools.coordinates.format.DmsFormat;
 import io.github.omcoskun.converttools.coordinates.format.NmeaFormat;
+import io.github.omcoskun.converttools.coordinates.grid.Gars;
+import io.github.omcoskun.converttools.coordinates.grid.Georef;
 import io.github.omcoskun.converttools.coordinates.grid.Mgrs;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 import io.github.omcoskun.converttools.coordinates.model.CoordinateSource;
@@ -167,11 +170,17 @@ public final class ThreadSafetyTest {
             calls.add(() -> Geodesic.inverse(start, end));
             calls.add(() -> Geodesic.inverse(start, end, sphere));
             calls.add(() -> Geodesic.direct(start, azimuth, distance));
+            calls.add(() -> Geodesic.direct(start, azimuth, distance, sphere));
+            calls.add(() -> Mgrs.format(Mgrs.encode(point, precision)) + " "
+                    + Georef.encode(point, 2 + precision) + " " + Gars.encode(point));
+            calls.add(() -> CoordinateMath.fixed(latitude * distance, precision) + " "
+                    + CoordinateMath.fixed(longitude * 1e30, precision));
             calls.add(() -> LengthConverter.convert(latitudeText, "nautical-mile", "foot", 24));
             calls.add(() -> UnitConverter.convert(longitudeText, "length", "metre", "mile", 24));
             calls.add(() -> UnitConverter.convert(longitudeText, "angle", "degree", "nato-mil", 24));
             if (index % 20 == 0) {
                 calls.add(() -> Geodesic.samplePath(start, end, 500000, 200));
+                calls.add(() -> Geodesic.samplePath(start, end, 500000, 200, sphere));
                 calls.add(() -> Geodesic.measurePolyline(List.of(start, end, new GeoPoint(0, 0))));
                 TriaxialGeodesic.Point from = new TriaxialGeodesic.Point(latitude, longitude);
                 TriaxialGeodesic.Point to = new TriaxialGeodesic.Point(latitude2, longitude2);

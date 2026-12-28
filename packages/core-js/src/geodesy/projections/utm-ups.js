@@ -117,6 +117,12 @@ function isInsideUtmGrid(easting, northing) {
  * @returns {{zone: number, north: boolean, easting: number, northing: number}}
  */
 export function utmForward(latitude, longitude, requestedZone, requestedNorth) {
+  const { zone, north } = utmZoneOf(latitude, longitude, requestedZone, requestedNorth);
+  return utmGridPoint(zone, north, UTM.forward(centralMeridian(zone), latitude, longitude));
+}
+
+/** Zone and hemisphere of a point for UTM; see {@link utmForward}. */
+function utmZoneOf(latitude, longitude, requestedZone, requestedNorth) {
   validatePoint(latitude, longitude);
   if (latitude < -80 - UTM_LATITUDE_SLACK || latitude > 84 + UTM_LATITUDE_SLACK) {
     throw new ConvertToolsError("OUTSIDE_UTM_DOMAIN", "UTM is defined between 80°S and 84°N.");
@@ -131,8 +137,11 @@ export function utmForward(latitude, longitude, requestedZone, requestedNorth) {
   ) {
     throw new ConvertToolsError("OUTSIDE_UTM_DOMAIN", "Latitude is in the other UTM hemisphere.");
   }
-  const lon0 = centralMeridian(zone);
-  const { x, y } = UTM.forward(lon0, latitude, longitude);
+  return { zone, north };
+}
+
+/** Grid coordinates of a projected point, which must lie on the grid. */
+function utmGridPoint(zone, north, { x, y }) {
   const easting = x + UTM_FALSE_EASTING;
   const northing = y + (north ? 0 : UTM_FALSE_NORTHING);
   if (!isInsideUtmGrid(easting, northing)) {
@@ -328,8 +337,10 @@ export function gridFactors(point, options = {}) {
     const { north } = upsForward(latitude, longitude);
     return factorsOf(0, north, upsFactors(latitude, longitude, north));
   }
-  const { north } = utmForward(latitude, longitude, zone);
-  return factorsOf(zone, north, UTM.factors(centralMeridian(zone), latitude, longitude));
+  const { north } = utmZoneOf(latitude, longitude, zone);
+  const projected = UTM.factors(centralMeridian(zone), latitude, longitude);
+  utmGridPoint(zone, north, projected); // refuses a point outside the grid of the zone
+  return factorsOf(zone, north, projected);
 }
 
 function factorsOf(zone, north, { convergence, scale }) {

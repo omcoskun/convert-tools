@@ -1,5 +1,5 @@
 import { ConvertToolsError } from "../../errors.js";
-import { epsgDigitsOf, epsgNumberOf } from "../projections/crs-catalog.js";
+import { epsgDigitsOf, findCrs } from "../projections/crs-catalog.js";
 import { parseCoordinateNumber, parseMetres, validatePoint } from "./numbers.js";
 
 /**
@@ -37,7 +37,9 @@ export function isNamedPoint(value) {
  * @param {{ crs?: unknown }} point
  */
 export function requireWgs84({ crs }) {
-  if (crs === undefined || [4326, 4979].includes(epsgNumberOf(crs))) return;
+  if (crs === undefined) return;
+  const entry = findCrs(crs);
+  if (entry !== undefined && (entry.number === 4326 || entry.number === 4979)) return;
   const digits = epsgDigitsOf(crs);
   throw new ConvertToolsError(
     "UNSUPPORTED_CRS",

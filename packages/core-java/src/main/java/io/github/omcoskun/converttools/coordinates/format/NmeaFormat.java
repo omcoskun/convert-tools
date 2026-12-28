@@ -9,6 +9,9 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
+import static io.github.omcoskun.converttools.coordinates.core.DecimalText.appendFraction;
+import static io.github.omcoskun.converttools.coordinates.core.DecimalText.appendPadded;
+
 /**
  * NMEA 0183 latitude/longitude text: {@code ddmm.mmmm} + N/S and
  * {@code dddmm.mmmm} + E/W. Degrees are padded to 2 or 3 digits and the
@@ -47,14 +50,12 @@ public final class NmeaFormat {
                 minuteDigits
         );
         int degreeWidth = axis == CoordinateAxis.LONGITUDE ? 3 : 2;
-        return String.format(
-                Locale.ROOT,
-                "%0" + degreeWidth + "d%02d%s%s",
-                parts.degrees(),
-                parts.units(),
-                parts.fraction(),
-                DmsFormat.hemisphere(value, axis)
-        );
+        StringBuilder text = new StringBuilder();
+        appendPadded(text, parts.degrees(), degreeWidth);
+        appendPadded(text, parts.units(), 2);
+        return appendFraction(text, parts.fraction(), minuteDigits)
+                .append(DmsFormat.hemisphere(value, axis))
+                .toString();
     }
 
     /**

@@ -253,6 +253,28 @@ test("aşırı büyük ondalık ve kesin kesir bileşenleri reddedilir", () => {
   );
 });
 
+test("BigInt girdinin hane sınırları tamdır ve büyük sayı beklemeden reddedilir", () => {
+  const forms = [
+    { limit: 4096n, message: "Decimal values must contain at most 4096 digits.", read: parseDecimal },
+    { limit: 4096n, message: "Rational components must contain at most 4096 digits.", read: (value) => toRational([value, 1n]) },
+    { limit: 8192n, message: "Rational numerator must contain at most 8192 digits.", read: toRational },
+  ];
+  for (const { limit, message, read } of forms) {
+    const longest = 10n ** limit - 1n;
+    const refused = { code: "INPUT_LIMIT_EXCEEDED", message };
+    assert.equal(read(longest).n, longest);
+    assert.equal(read(-longest).n, -longest);
+    assert.throws(() => read(longest + 1n), refused);
+    assert.throws(() => read(-longest - 1n), refused);
+
+    // Writing these 40 million bits out in decimal takes seconds.
+    const huge = 1n << 40000000n;
+    const started = process.cpuUsage();
+    assert.throws(() => read(huge), refused);
+    assert.ok(process.cpuUsage(started).user < 500000);
+  }
+});
+
 test("belgelenen kesin girdi sınırı dönüşüm büyüse de korunur", () => {
   const maximumInteger = "9".repeat(4096);
   const expanded = convertLength(

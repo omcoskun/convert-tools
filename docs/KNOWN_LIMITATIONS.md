@@ -139,7 +139,7 @@ olarak sırayı verir ve bu değer hassasiyet sayılır. Aynı iki nokta `36 S V
 | Geodezik için a/c en çok 10'dur | `{ a: 10.1, b: 1, c: 1 }` | `INPUT_LIMIT_EXCEEDED` |
 | Doğrudan çizgi en çok 20.000 adımdır (adım 0,4 c²/a) | `{ a: √2, b: 1, c: 1/√2 }`, uzunluk 2829 | `INPUT_LIMIT_EXCEEDED` |
 | `y = 0` elipsi kararsızdır, sonuç sayı aralığını aşabilir | Aynı elipsoit, (0, 0) noktasından azimut 0, uzunluk 2262 | `INPUT_LIMIT_EXCEEDED` |
-| Bazı çiftler yavaştır ve JavaScript'te o sırada başka iş çalışmaz | (10, 1, 1), (0, 0) → karşı kutbun yanı | 1,2 s işlemci süresi (yüklü makinede) |
+| Bazı çiftler yavaştır ve JavaScript'te o sırada başka iş çalışmaz | (10, 10, 1), (−90, 42,304) → (−89,99999999999999, 42,961) | 1,5 s işlemci süresi (Java 0,74 s) |
 
 a/c = 10 olan 40 rastgele çiftte ters problem ortalama 0,19 s, en çok 0,46 s
 işlemci süresi aldı. Yöntem ve öbür ölçümler:
@@ -159,9 +159,14 @@ işlemci süresi aldı. Yöntem ve öbür ölçümler:
 | Java: `GeoPoint.normalizeLongitude(Double.NaN)` | `NaN` |
 | Java: `new TriaxialGeodesic.Cartesian(Double.NaN, 0, 0)` | Kayıt oluşur; `fromCartesian` onu `INVALID_NUMBER` ile reddeder |
 
-Çok uzun girdiler sınırlıdır: 4096 haneden uzun sayı ve ±1000'den büyük üs
-`INPUT_LIMIT_EXCEEDED`, 60'tan büyük ondalık hassasiyet `INVALID_PRECISION`
-verir.
+Birim dönüşümünde uzun girdiler sınırlıdır: 4096 haneden uzun sayı metni ve
+±1000'den büyük üs `INPUT_LIMIT_EXCEEDED`, 60'tan büyük ondalık hassasiyet
+`INVALID_PRECISION` verir. Tek başına verilen `BigInt` için sınır 8192 hanedir.
+
+Koordinat metinlerinde uzunluk sınırı yoktur; süre metnin uzunluğuyla orantılı
+artar. JavaScript'te 280 MB'lık, boşluklarla bölünmüş bir MGRS veya GEOREF metni
+hata kodu yerine süreci bellek hatasıyla kapatır. Yabancıdan gelen metnin
+uzunluğunu kütüphaneyi çağırmadan önce sınırlayın.
 
 ## Test kapsamının sınırları
 

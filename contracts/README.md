@@ -53,6 +53,20 @@ kütüphanesi), Python 3.15.2, Apple clang 21. Projeksiyon dosyalarında ayrıca
 `TransverseMercatorProj`, `ConicProj` ve `CartConvert` (GeographicLib 2.7) ile
 `cs2cs` (PROJ 9.9.0, EPSG v13.102).
 
+### Hız ölçümü
+
+Bu iki araç yalnız ölçer; süre sınırı koymaz ve CI'da çalışmaz. İkincisi önce
+`npm run test:java` ister.
+
+```bash
+node contracts/tools/benchmark.mjs [--only METİN] [--against DİZİN]   # JavaScript
+java -cp build/java-contract io.github.omcoskun.converttools.CoreBenchmark [ESKİ_SINIFLAR]
+```
+
+`DİZİN`, deponun başka bir sürümünün açıldığı klasördür. O zaman iki sürüm aynı
+süreçte sırayla ölçülür ve oran yazılır; makinenin yükü süreleri değiştirir,
+oranları çok az değiştirir.
+
 ## Dosyalar
 
 | Dosya | Satır | Kaynak | Tolerans |

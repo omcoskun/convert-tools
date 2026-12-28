@@ -41,6 +41,7 @@ test("easting, northing, convergence and scale agree with TransverseMercatorProj
       close(point.x, x, 1e-8, `${label} x`);
       close(point.y, y, 1e-8, `${label} y`);
       const factors = projection.factors(meridian, latitude, longitude);
+      assert.deepEqual({ x: factors.x, y: factors.y }, point, `${label} position`);
       close(factors.convergence, convergence, 1e-11, `${label} convergence`);
       close(factors.scale, scale, 1e-13, `${label} scale`);
       const back = projection.inverse(meridian, x, y);

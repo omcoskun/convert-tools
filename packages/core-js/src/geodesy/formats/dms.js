@@ -287,7 +287,7 @@ export function parseNmea(text, axis) {
   }
   const source = typeof text === "string" ? text.trim() : "";
   if (!source) throw new ConvertToolsError("INVALID_ANGLE", "NMEA angle is empty or not a text.");
-  const fields = source.split(",");
+  const fields = source.split(",", 3);
   if (fields.length > 2) {
     throw new ConvertToolsError("INVALID_ANGLE", "NMEA angle has more than two comma-separated fields.");
   }

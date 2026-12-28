@@ -16,6 +16,7 @@ import io.github.omcoskun.converttools.units.UnitConverter;
 import io.github.omcoskun.converttools.units.UnitDefinition;
 
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -158,6 +159,28 @@ public final class ContractTest {
                 () -> Rational.parse("0".repeat(4096) + "1"),
                 "Leading zeroes must count toward the input limit."
         );
+
+        BigInteger longest = BigInteger.TEN.pow(8192).subtract(BigInteger.ONE);
+        require(
+                new Rational(longest.negate(), longest).numerator()
+                        .equals(BigInteger.ONE.negate()),
+                "8192 digits must be accepted."
+        );
+        for (BigInteger tooLong : List.of(
+                BigInteger.TEN.pow(8192),
+                BigInteger.TEN.pow(8192).negate(),
+                // Written out in decimal, it would take seconds to refuse.
+                BigInteger.ONE.shiftLeft(20_000_000)
+        )) {
+            requireThrows(
+                    () -> new Rational(tooLong, BigInteger.ONE),
+                    "A numerator of 8193 digits must be rejected."
+            );
+            requireThrows(
+                    () -> new Rational(BigInteger.ONE, tooLong),
+                    "A denominator of 8193 digits must be rejected."
+            );
+        }
 
         String maximumInteger = "9".repeat(4096);
         UnitConversion expanded = LengthConverter.convert(

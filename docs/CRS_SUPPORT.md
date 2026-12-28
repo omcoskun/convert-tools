@@ -87,7 +87,7 @@ ve girdideki ölçümün hatasını içermez.
 | Izgara tabanlı datum dönüşümü | Kurumun ızgara dosyası gerekir |
 | WKT okuma ve yazma | Kütüphane sabit bir kod listesiyle çalışır; genel bir CRS motoru değildir. WKT için PROJ kullanın |
 | CCG, GK, GEOREFS ve GEOREFD adlı yazımlar | Elimizde yayımlanmış tanımları yoktur. Tahminle uygulanmaz |
-| Toplu dönüşüm fonksiyonu | Döngü aynı işi görür: `noktalar.map((n) => transformPoint(n, hedef))` |
+| Toplu dönüşüm fonksiyonu | Döngü aynı sonucu verir: `noktalar.map((n) => transformPoint(n, hedef))`. Bir milyon nokta JavaScript'te 0,2–0,5 s sürer; ayrı bir fonksiyon bunu nokta başına en çok 0,2 µs kısaltırdı |
 
 ## Özelliklerin sınıflandırılması
 

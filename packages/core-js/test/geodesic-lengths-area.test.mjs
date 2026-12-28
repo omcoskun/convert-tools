@@ -15,6 +15,7 @@ import {
   createGeodesicLine,
   positionOnLine,
 } from "../src/geodesy/measurement/geodesic-direct.js";
+import { solveInverse } from "../src/geodesy/measurement/geodesic-inverse.js";
 import { createGeodesicModel } from "../src/geodesy/measurement/geodesic-series.js";
 
 const RAD = Math.PI / 180;
@@ -352,4 +353,14 @@ test("path samples and polyline segments carry the new outputs", () => {
   assert.equal(polyline.segments[0].areaSquareMetres, inverse.areaSquareMetres);
   assert.ok(Math.abs(polyline.segments[1].areaSquareMetres + inverse.areaSquareMetres) < 0.05);
   assert.equal(polyline.segments[1].geodesicScale12, inverse.geodesicScale21);
+});
+
+test("solving leaves the model unchanged, which all calls share", () => {
+  const model = createGeodesicModel(WGS84.a, WGS84.f);
+  const before = structuredClone(model);
+  for (const [start, end] of randomPairs(0x5ba7e, 50)) {
+    solveInverse(model, start.latitude, start.longitude, end.latitude, end.longitude);
+    positionOnLine(createGeodesicLine(model, start.latitude, start.longitude, end.longitude), 1e6);
+  }
+  assert.deepEqual(model, before);
 });

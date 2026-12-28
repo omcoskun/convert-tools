@@ -51,8 +51,9 @@ const isNegative = (value) => value < 0 || Object.is(value, -0);
  * @property {(centralLongitude: number, x: number, y: number) =>
  *   { latitude: number, longitude: number }} inverse
  * @property {(centralLongitude: number, latitude: number, longitude: number) =>
- *   { convergence: number, scale: number }} factors bearing of grid north in
- *   degrees clockwise from true north, and point scale
+ *   { x: number, y: number, convergence: number, scale: number }} factors the
+ *   position of forward, the bearing of grid north in degrees clockwise from
+ *   true north, and the point scale
  */
 
 /**
@@ -120,8 +121,8 @@ export function transverseMercator(ellipsoid, centralScale) {
 
   /** Karney (2011), Sect. 2. */
   function forward(centralLongitude, latitude, longitude) {
-    const { xip, etap, latitudeSign, longitudeSign, backside } =
-      gaussSchreiber(centralLongitude, latitude, longitude);
+    const point = gaussSchreiber(centralLongitude, latitude, longitude);
+    const { xip, etap } = point;
 
     // Eq. 11
     let xi = xip;
@@ -130,8 +131,11 @@ export function transverseMercator(ellipsoid, centralScale) {
       xi += alpha[j] * Math.sin(2 * j * xip) * Math.cosh(2 * j * etap);
       eta += alpha[j] * Math.cos(2 * j * xip) * Math.sinh(2 * j * etap);
     }
+    return position(point, xi, eta);
+  }
 
-    // Eq. 13
+  /** Karney (2011), Eq. 13. */
+  function position({ latitudeSign, longitudeSign, backside }, xi, eta) {
     return {
       x: radius * eta * longitudeSign,
       y: radius * (backside ? Math.PI - xi : xi) * latitudeSign,
@@ -194,16 +198,26 @@ export function transverseMercator(ellipsoid, centralScale) {
     }
 
     // dζ/dζ′ = 1 + Σ 2j α_j cos(2j ζ′) with ζ = ξ + iη takes both to
-    // Gauss-Krüger; the imaginary part has GeographicLib's sign.
+    // Gauss-Krüger; the imaginary part has GeographicLib's sign. ξ and η are
+    // those of forward: the same sines and cosines give them.
+    let xi = xip;
+    let eta = etap;
     let real = 1;
     let imaginary = 0;
     for (let j = 1; j <= 6; j += 1) {
-      real += 2 * j * alpha[j] * Math.cos(2 * j * xip) * Math.cosh(2 * j * etap);
-      imaginary -= 2 * j * alpha[j] * Math.sin(2 * j * xip) * Math.sinh(2 * j * etap);
+      const sin = Math.sin(2 * j * xip);
+      const cos = Math.cos(2 * j * xip);
+      const sinh = Math.sinh(2 * j * etap);
+      const cosh = Math.cosh(2 * j * etap);
+      xi += alpha[j] * sin * cosh;
+      eta += alpha[j] * cos * sinh;
+      real += 2 * j * alpha[j] * cos * cosh;
+      imaginary -= 2 * j * alpha[j] * sin * sinh;
     }
     convergence -= atan2d(imaginary, real);
     if (backside) convergence = 180 - convergence;
     return {
+      ...position(point, xi, eta),
       // + 0 turns -0 into 0.
       convergence: angNormalize(convergence * latitudeSign * longitudeSign) + 0,
       scale: scale * (rectifyingRadius / a) * Math.hypot(real, imaginary) * centralScale,

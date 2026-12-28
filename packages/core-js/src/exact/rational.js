@@ -5,6 +5,10 @@ const MAX_DECIMAL_EXPONENT = 1000;
 const MAX_OUTPUT_DIGITS = 60;
 const MAX_INPUT_DIGITS = 4096;
 const MAX_RATIONAL_DIGITS = 8192;
+/** First whole number with more digits, for each limit of a BigInt. */
+const FIRST_TOO_LONG = new Map(
+  [MAX_INPUT_DIGITS, MAX_RATIONAL_DIGITS].map((digits) => [digits, TEN ** BigInt(digits)]),
+);
 const INTEGER_PATTERN = /^[+-]?\d+$/;
 // White space inside a number only between groups of three digits, counted from
 // the decimal separator to both sides ("1 852 000", "1.609 344", "0.304 8").
@@ -29,8 +33,8 @@ function greatestCommonDivisor(left, right) {
 }
 
 function assertBigIntDigits(value, maximum, label) {
-  const digitCount = absolute(value).toString().length;
-  if (digitCount > maximum) {
+  // Compared, not written out: the text of a BigInt of 12 MB takes 7 seconds.
+  if (absolute(value) >= FIRST_TOO_LONG.get(maximum)) {
     throw new ConvertToolsError("INPUT_LIMIT_EXCEEDED", `${label} must contain at most ${maximum} digits.`);
   }
 }
@@ -104,6 +108,7 @@ export function parseDecimal(input) {
     throw new ConvertToolsError("INVALID_NUMBER", "Decimal values must be provided as strings or safe integers.");
   }
 
+  if (typeof input === "bigint") assertBigIntDigits(input, MAX_INPUT_DIGITS, "Decimal values");
   const text = String(input).trim();
   if (/\s/.test(text) && !SPACE_GROUPS.test(text)) {
     throw new ConvertToolsError("INVALID_NUMBER", "White space is accepted only between groups of three digits.");

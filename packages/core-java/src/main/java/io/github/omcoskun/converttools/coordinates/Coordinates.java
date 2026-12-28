@@ -21,10 +21,13 @@ import io.github.omcoskun.converttools.coordinates.model.GridCoordinate;
 import io.github.omcoskun.converttools.coordinates.projection.UtmUps;
 import io.github.omcoskun.converttools.geodesy.GeoPoint;
 
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 public final class Coordinates {
     private static final int DD_DIGITS = 10;
@@ -38,6 +41,11 @@ public final class Coordinates {
     // the band it was taken from. The limits of UTM itself, 80°S and 84°N, stay.
     private static final double BAND_TOLERANCE_DEGREES = 1e-5;
     private static final Pattern ZONE = Pattern.compile("\\d{1,2}");
+    // By MGRS precision, 0 to 5.
+    private static final List<Map<CoordinateFormat, CoordinateResolution>>
+            RESOLUTIONS = IntStream.rangeClosed(0, 5)
+                    .mapToObj(Coordinates::resolution)
+                    .toList();
 
     private Coordinates() {
     }
@@ -265,47 +273,6 @@ public final class Coordinates {
                 ? "UPS " + (written.north() ? "N" : "S")
                 : written.zone() + (written.north() ? "N" : "S");
 
-        double ddStepDegrees = Math.pow(10, -DD_DIGITS);
-        double dmsStepDegrees =
-                Math.pow(10, -DMS_SECOND_DIGITS) / 3600;
-        double ddmStepDegrees =
-                Math.pow(10, -DDM_MINUTE_DIGITS) / 60;
-        double mgrsCellMetres = Math.pow(10, 5 - mgrsPrecision);
-        double gridStepMetres = Math.pow(10, -GRID_METRE_DIGITS);
-        double georefCellDegrees =
-                Math.pow(10, 2 - GEOREF_PRECISION) / 60;
-
-        Map<CoordinateFormat, CoordinateResolution> resolution =
-                new EnumMap<>(CoordinateFormat.class);
-        resolution.put(
-                CoordinateFormat.DD,
-                CoordinateResolution.angularRounding(ddStepDegrees)
-        );
-        resolution.put(
-                CoordinateFormat.DMS,
-                CoordinateResolution.angularRounding(dmsStepDegrees)
-        );
-        resolution.put(
-                CoordinateFormat.DDM,
-                CoordinateResolution.angularRounding(ddmStepDegrees)
-        );
-        resolution.put(
-                CoordinateFormat.MGRS,
-                CoordinateResolution.gridCell(mgrsCellMetres)
-        );
-        resolution.put(
-                CoordinateFormat.UTM_UPS,
-                CoordinateResolution.gridRounding(gridStepMetres)
-        );
-        resolution.put(
-                CoordinateFormat.GARS,
-                CoordinateResolution.angularCell(GARS_CELL_DEGREES)
-        );
-        resolution.put(
-                CoordinateFormat.GEOREF,
-                CoordinateResolution.angularCell(georefCellDegrees)
-        );
-
         return new CoordinateResult(
                 point,
                 CoordinateMath.fixed(point.latitude(), DD_DIGITS)
@@ -353,11 +320,34 @@ public final class Coordinates {
                         + " N",
                 Gars.encode(point),
                 Georef.encode(point, GEOREF_PRECISION),
-                resolution,
+                RESOLUTIONS.get(mgrsPrecision),
                 source.kind(),
                 source.cellMetres(),
                 source.cellDegrees()
         );
+    }
+
+    /** What the texts of a result resolve; only that of MGRS varies. */
+    private static Map<CoordinateFormat, CoordinateResolution> resolution(
+            int mgrsPrecision
+    ) {
+        Map<CoordinateFormat, CoordinateResolution> result =
+                new EnumMap<>(CoordinateFormat.class);
+        result.put(CoordinateFormat.DD, CoordinateResolution.angularRounding(
+                Math.pow(10, -DD_DIGITS)));
+        result.put(CoordinateFormat.DMS, CoordinateResolution.angularRounding(
+                Math.pow(10, -DMS_SECOND_DIGITS) / 3600));
+        result.put(CoordinateFormat.DDM, CoordinateResolution.angularRounding(
+                Math.pow(10, -DDM_MINUTE_DIGITS) / 60));
+        result.put(CoordinateFormat.MGRS, CoordinateResolution.gridCell(
+                Math.pow(10, 5 - mgrsPrecision)));
+        result.put(CoordinateFormat.UTM_UPS, CoordinateResolution.gridRounding(
+                Math.pow(10, -GRID_METRE_DIGITS)));
+        result.put(CoordinateFormat.GARS, CoordinateResolution.angularCell(
+                GARS_CELL_DEGREES));
+        result.put(CoordinateFormat.GEOREF, CoordinateResolution.angularCell(
+                Math.pow(10, 2 - GEOREF_PRECISION) / 60));
+        return Collections.unmodifiableMap(result);
     }
 
     private static void validateMgrsPrecision(int precision) {

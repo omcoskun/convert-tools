@@ -3,10 +3,10 @@ package io.github.omcoskun.converttools.coordinates.grid;
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
 import io.github.omcoskun.converttools.TextInput;
+import io.github.omcoskun.converttools.coordinates.core.DecimalText;
 import io.github.omcoskun.converttools.coordinates.model.AngularCell;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 
-import java.util.Locale;
 import java.util.regex.Pattern;
 
 public final class Gars {
@@ -42,11 +42,12 @@ public final class Gars {
         y -= latitudeBand * 12 / 2;
         int quadrant = 2 * (1 - y / 3) + x / 3 + 1;
         int keypad = 3 * (2 - y % 3) + x % 3 + 1;
-        return String.format(Locale.ROOT, "%03d", longitudeBand + 1)
-                + ALPHABET.charAt(latitudeBand / 24)
-                + ALPHABET.charAt(latitudeBand % 24)
-                + quadrant
-                + keypad;
+        return DecimalText.appendPadded(new StringBuilder(), longitudeBand + 1, 3)
+                .append(ALPHABET.charAt(latitudeBand / 24))
+                .append(ALPHABET.charAt(latitudeBand % 24))
+                .append(quadrant)
+                .append(keypad)
+                .toString();
     }
 
     public static AngularCell decode(String value) {

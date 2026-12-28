@@ -17,6 +17,7 @@ export function upperAscii(text) {
  * @param {string} text
  */
 export function hasSplitDigits(text) {
+  if (!/\s/.test(text)) return false;
   if (/^\s*\d+\s+\d/.test(text)) return true;
   const groups = text.replace(/^[^]*[A-Za-z]/, "").trim().split(/\s+/);
   return groups.length > 1 && (groups.length !== 2 || groups[0].length !== groups[1].length);

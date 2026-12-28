@@ -84,7 +84,7 @@ export function fixed(value, digits) {
 }
 
 export function compactNumber(value, digits = 10) {
-  return fixed(value, digits)
-    .replace(/(\.\d*?)0+$/, "$1")
-    .replace(/\.$/, "");
+  const text = fixed(value, digits);
+  // Nine numbers in ten have nothing to cut off.
+  return text.endsWith("0") ? text.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") : text;
 }

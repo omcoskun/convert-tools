@@ -49,8 +49,6 @@ export function parseAxis(value, axis) {
 /** A point of a CRS from its coordinates in the order of its axes. */
 export function pointOf({ code, axes }, values) {
   const point = { crs: code };
-  axes.forEach((axis, index) => {
-    point[axis] = values[index];
-  });
+  for (let index = 0; index < axes.length; index += 1) point[axes[index]] = values[index];
   return point;
 }

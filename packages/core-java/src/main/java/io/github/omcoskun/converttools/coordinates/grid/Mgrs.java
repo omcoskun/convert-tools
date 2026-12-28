@@ -3,15 +3,12 @@ package io.github.omcoskun.converttools.coordinates.grid;
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
 import io.github.omcoskun.converttools.TextInput;
+import io.github.omcoskun.converttools.coordinates.core.DecimalText;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 import io.github.omcoskun.converttools.coordinates.model.CoordinateSource;
 import io.github.omcoskun.converttools.coordinates.model.GridCell;
 import io.github.omcoskun.converttools.coordinates.model.GridCoordinate;
 import io.github.omcoskun.converttools.coordinates.projection.UtmUps;
-
-import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Military Grid Reference System (NGA.SIG.0012).
@@ -50,8 +47,9 @@ public final class Mgrs {
             "RSTUXYZ",
             "ABCFGHJ"
     };
+    private static final String LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
     private static final String[] UPS_ROWS = {
-            "ABCDEFGHJKLMNPQRSTUVWXYZ",
+            LETTERS,
             "ABCDEFGHJKLMNP"
     };
 
@@ -68,13 +66,6 @@ public final class Mgrs {
     private static final int[] MGRS_MAX_EASTING = {32, 27, 9, 9};
     private static final int[] MGRS_MIN_NORTHING = {8, 13, 10, -90};
     private static final int[] MGRS_MAX_NORTHING = {32, 27, 195, 95};
-
-    private static final Pattern UTM_FORMAT = Pattern.compile(
-            "^(\\d{1,2})([C-HJ-NP-X])([A-HJ-NP-Z]{2})(\\d*)$"
-    );
-    private static final Pattern UPS_FORMAT = Pattern.compile(
-            "^([ABYZ])([A-HJ-NP-Z]{2})(\\d*)$"
-    );
 
     private Mgrs() {
     }
@@ -289,7 +280,7 @@ public final class Mgrs {
         long y = (long) Math.floor(northing * MICROMETRES_PER_METRE);
         int column = (int) Math.floorDiv(x, TILE_MICROMETRES);
         int row = (int) Math.floorDiv(y, TILE_MICROMETRES);
-        String letters;
+        StringBuilder code = new StringBuilder();
         if (grid.zone() != 0) {
             int band = Math.abs(latitude) < ANGLE_EPSILON
                     ? (north ? 0 : -1)
@@ -302,12 +293,12 @@ public final class Mgrs {
                 );
             }
             int zoneIndex = grid.zone() - 1;
-            letters = String.format(Locale.ROOT, "%02d", grid.zone())
-                    + LATITUDE_BANDS.charAt(band + 10)
-                    + UTM_COLUMNS[zoneIndex % 3].charAt(columnIndex)
-                    + UTM_ROWS.charAt((row
-                    + ((zoneIndex & 1) != 0 ? UTM_EVEN_ROW_SHIFT : 0))
-                    % UTM_ROW_PERIOD);
+            DecimalText.appendPadded(code, grid.zone(), 2)
+                    .append(LATITUDE_BANDS.charAt(band + 10))
+                    .append(UTM_COLUMNS[zoneIndex % 3].charAt(columnIndex))
+                    .append(UTM_ROWS.charAt((row
+                            + ((zoneIndex & 1) != 0 ? UTM_EVEN_ROW_SHIFT : 0))
+                            % UTM_ROW_PERIOD));
         } else {
             boolean east = column >= UPS_EASTING_INDEX;
             int bandIndex = (north ? 2 : 0) + (east ? 1 : 0);
@@ -327,26 +318,30 @@ public final class Mgrs {
                         "UPS coordinate is outside the MGRS lettering grid."
                 );
             }
-            letters = Character.toString(UPS_BANDS.charAt(bandIndex))
-                    + columns.charAt(columnIndex)
-                    + rows.charAt(rowIndex);
+            code.append(UPS_BANDS.charAt(bandIndex))
+                    .append(columns.charAt(columnIndex))
+                    .append(rows.charAt(rowIndex));
         }
-        return letters
-                + digitText(x, column, precision)
-                + digitText(y, row, precision);
+        if (precision > 0) {
+            appendDigits(code, x, column, precision);
+            appendDigits(code, y, row, precision);
+        }
+        return code.toString();
     }
 
-    private static String digitText(long micrometres, int tile, int precision) {
-        if (precision == 0) {
-            return "";
-        }
+    private static void appendDigits(
+            StringBuilder code,
+            long micrometres,
+            int tile,
+            int precision
+    ) {
         long withinTile = micrometres - tile * TILE_MICROMETRES;
         long divisor = 1;
         for (int k = 0; k < MAX_DIGITS - precision; k++) {
             divisor *= 10;
         }
         long value = Math.floorDiv(withinTile, divisor);
-        return String.format(Locale.ROOT, "%0" + precision + "d", value);
+        DecimalText.appendPadded(code, value, precision);
     }
 
     private static int lookup(String alphabet, String source, int position) {
@@ -520,33 +515,37 @@ public final class Mgrs {
             return TextInput.upperAscii(TextInput.strip(value));
         }
         String source = normalize(value);
-        Matcher utm = UTM_FORMAT.matcher(source);
-        if (utm.matches()) {
-            return spaced(
-                    utm.group(1) + " " + utm.group(2) + " " + utm.group(3),
-                    utm.group(4)
-            );
+        int zoneEnd = digitsEnd(source, 0);
+        int lettersEnd = zoneEnd + 3;
+        String bands = zoneEnd > 0 ? LATITUDE_BANDS : UPS_BANDS;
+        if (zoneEnd > 2
+                || lettersEnd > source.length()
+                || bands.indexOf(source.charAt(zoneEnd)) < 0
+                || LETTERS.indexOf(source.charAt(zoneEnd + 1)) < 0
+                || LETTERS.indexOf(source.charAt(zoneEnd + 2)) < 0
+                || digitsEnd(source, lettersEnd) < source.length()) {
+            return source;
         }
-        Matcher ups = UPS_FORMAT.matcher(source);
-        if (ups.matches()) {
-            return spaced(
-                    ups.group(1) + " " + ups.group(2),
-                    ups.group(3)
-            );
+        StringBuilder text = new StringBuilder(source.length() + 4);
+        if (zoneEnd > 0) {
+            text.append(source, 0, zoneEnd).append(' ');
         }
-        return source;
+        text.append(source.charAt(zoneEnd)).append(' ')
+                .append(source, zoneEnd + 1, lettersEnd);
+        if (lettersEnd < source.length()) {
+            int half = (lettersEnd + source.length()) / 2;
+            text.append(' ').append(source, lettersEnd, half)
+                    .append(' ').append(source, half, source.length());
+        }
+        return text.toString();
     }
 
-    private static String spaced(String prefix, String numeric) {
-        if (numeric.isEmpty()) {
-            return prefix;
+    private static int digitsEnd(String text, int start) {
+        int end = start;
+        while (end < text.length() && isAsciiDigit(text.charAt(end))) {
+            end++;
         }
-        int split = numeric.length() / 2;
-        return prefix
-                + " "
-                + numeric.substring(0, split)
-                + " "
-                + numeric.substring(split);
+        return end;
     }
 
     private static String normalize(String value) {

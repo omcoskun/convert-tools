@@ -5,11 +5,18 @@
 // WGS 84 is here as the partner of TUREF, with the entries of getCrs.
 
 import { WGS84, WGS84_DERIVED, ellipsoidConstants } from "../geodesy/core/ellipsoid.js";
-import { crsDefinition, epsgDigitsOf, epsgNumberOf, getCrs } from "../geodesy/projections/crs-catalog.js";
+import {
+  crsDefinition,
+  crsEntry,
+  entryIndex,
+  epsgDigitsOf,
+  epsgNumberOf,
+  findEntry,
+} from "../geodesy/projections/crs-catalog.js";
 import { transverseMercator } from "../geodesy/projections/transverse-mercator.js";
 import { ConvertToolsError } from "../errors.js";
 
-const WGS84_DATUM = { name: getCrs(4326).datum, ellipsoid: WGS84_DERIVED };
+const WGS84_DATUM = { name: crsEntry(4326).crs.datum, ellipsoid: WGS84_DERIVED };
 const TUREF = {
   name: "Turkish National Reference Frame",
   ellipsoid: ellipsoidConstants(6378137, 1 / 298.257222101), // GRS 80
@@ -41,19 +48,20 @@ const UTM_ZONES = [
 
 /**
  * @typedef {object} Entry
+ * @property {number} number EPSG code
  * @property {import("../types.js").CrsDefinition<import("../types.js").TurkiyeCrsCode>} crs
  * @property {{ name: string, ellipsoid: object }} datum
  * @property {{ projection: object, centralMeridian: number, falseEasting: number }} [zone]
  *   of a projected CRS; the false northing is 0 in all of them
  */
 
-/** @returns {Map<number, Entry>} */
-function entries() {
+/** @returns {Entry[]} ascending by number */
+function catalogue() {
   const list = [];
   const add = (datum, zone, number, name, kind, axes, unit, area) =>
-    list.push([number, { crs: crsDefinition(number, name, kind, axes, unit, datum.name, area), datum, zone }]);
+    list.push({ number, crs: crsDefinition(number, name, kind, axes, unit, datum.name, area), datum, zone });
 
-  for (const code of [4326, 4978, 4979]) list.push([code, { crs: getCrs(code), datum: WGS84_DATUM }]);
+  for (const code of [4326, 4978, 4979]) list.push({ ...crsEntry(code), datum: WGS84_DATUM });
   add(TUREF, undefined, 5250, "TUREF", "geocentric", ["x", "y", "z"], "metre", TURKIYE);
   add(TUREF, undefined, 5251, "TUREF", "geographic3D", ["latitude", "longitude", "height"], "degree, metre", TURKIYE);
   add(TUREF, undefined, 5252, "TUREF", "geographic", ["latitude", "longitude"], "degree", TURKIYE);
@@ -79,10 +87,11 @@ function entries() {
     add(ED50, { projection: utm, centralMeridian: 6 * zone - 183, falseEasting: 500000 }, 23000 + zone,
       `ED50 / UTM zone ${zone}N`, "projected", ["easting", "northing"], "metre", area);
   }
-  return new Map(list.sort(([first], [second]) => first - second));
+  return list.sort((first, second) => first.number - second.number);
 }
 
-const ENTRIES = entries();
+const CATALOGUE = catalogue();
+const INDEX = entryIndex(CATALOGUE);
 
 /**
  * Every CRS code of {@link getTurkiyeCrs} and transformTurkiyePoint, ascending
@@ -91,7 +100,7 @@ const ENTRIES = entries();
  * (EPSG:4326, 4978, 4979).
  * @type {readonly import("../types.js").TurkiyeCrsCode[]}
  */
-export const TURKIYE_CRS_CODES = Object.freeze([...ENTRIES.values()].map((entry) => entry.crs.code));
+export const TURKIYE_CRS_CODES = Object.freeze(CATALOGUE.map((entry) => entry.crs.code));
 
 /**
  * Entry of a code, with its datum and projection.
@@ -99,9 +108,9 @@ export const TURKIYE_CRS_CODES = Object.freeze([...ENTRIES.values()].map((entry)
  * @returns {Entry}
  */
 export function turkiyeEntry(value) {
-  const number = epsgNumberOf(value);
-  const entry = ENTRIES.get(number);
+  const entry = findEntry(INDEX, value);
   if (entry !== undefined) return entry;
+  const number = epsgNumberOf(value);
   let message = `EPSG:${epsgDigitsOf(value)} is not a CRS of the Türkiye module.`;
   if (Number.isNaN(number)) {
     message = "Use an EPSG code such as EPSG:5254.";

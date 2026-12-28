@@ -16,7 +16,7 @@ import {
 } from "./core/named-axes.js";
 import { validatePoint } from "./core/numbers.js";
 import { ecefToGeodetic, geodeticToEcef } from "./ecef.js";
-import { epsgNumberOf, getCrs } from "./projections/crs-catalog.js";
+import { crsEntry } from "./projections/crs-catalog.js";
 import { fromWgs84, toWgs84 } from "./projections/crs.js";
 import { ConvertToolsError } from "../errors.js";
 
@@ -29,22 +29,24 @@ const HEIGHT_MESSAGES = {
  * WGS 84 position of a point, after the range checks of its CRS. The height is
  * there only when the CRS has one.
  */
-function toGeodetic(crs, values) {
+function toGeodetic(entry, values) {
+  const { crs } = entry;
   if (crs.kind === "geocentric") return ecefToGeodetic(values[0], values[1], values[2]);
-  if (crs.kind === "projected") {
-    return toWgs84({ number: epsgNumberOf(crs.code) }, values[0], values[1]);
-  }
+  if (crs.kind === "projected") return toWgs84(entry, values[0], values[1]);
   return { ...validatePoint(values[0], values[1]), height: values[2] };
 }
 
-function fromGeodetic(crs, { latitude, longitude, height }) {
-  if (crs.kind === "geographic") return [latitude, longitude];
-  if (crs.kind === "geographic3D") return [latitude, longitude, height];
-  if (crs.kind === "projected") {
-    return fromWgs84({ number: epsgNumberOf(crs.code) }, { latitude, longitude });
+/** Point of a CRS at a WGS 84 position. */
+function fromGeodetic(entry, { latitude, longitude, height }) {
+  const { kind, code: crs } = entry.crs;
+  if (kind === "geographic") return { crs, latitude, longitude };
+  if (kind === "geographic3D") return { crs, latitude, longitude, height };
+  if (kind === "projected") {
+    const [easting, northing] = fromWgs84(entry, { latitude, longitude });
+    return { crs, easting, northing };
   }
   const { x, y, z } = geodeticToEcef(latitude, longitude, height);
-  return [x, y, z];
+  return { crs, x, y, z };
 }
 
 /**
@@ -83,25 +85,27 @@ function fromGeodetic(crs, { latitude, longitude, height }) {
 export function transformPoint(point, targetCrs) {
   if (!isNamedPoint(point)) throw invalidArgument("The point must be an object with crs and its coordinates.");
   if (point.crs === undefined) throw invalidArgument('The point needs a crs, for example "EPSG:4326".');
-  const source = getCrs(point.crs);
+  const sourceEntry = crsEntry(point.crs);
+  const source = sourceEntry.crs;
   requireAxes(point, source.axes, CRS_AXES, source.code, HEIGHT_MESSAGES[source.kind]);
   const values = source.axes.map((axis) => parseAxis(point[axis], axis));
 
-  const target = getCrs(targetCrs);
+  const targetEntry = crsEntry(targetCrs);
+  const target = targetEntry.crs;
   if (THREE_DIMENSIONAL.includes(target.kind) && !THREE_DIMENSIONAL.includes(source.kind)) {
     throw invalidArgument(
       `A position in ${source.code} has no height, which ${target.code} needs. Write it as EPSG:4979 with a height.`,
     );
   }
-  const position = toGeodetic(source, values);
+  const position = toGeodetic(sourceEntry, values);
   if (position.height < LOWEST_HEIGHT && !THREE_DIMENSIONAL.includes(target.kind)) {
     throw new ConvertToolsError(
       "OUTSIDE_CRS_DOMAIN",
       `The point is more than 100 km below the ellipsoid, which ${target.code} cannot show. x, y and z are metres.`,
     );
   }
-  const transformed = fromGeodetic(target, position);
+  const transformed = fromGeodetic(targetEntry, position);
   // With one CRS the checks have run; the way there and back would only move
   // the numbers by nanometres.
-  return pointOf(target, source === target ? values : transformed);
+  return source === target ? pointOf(source, values) : transformed;
 }

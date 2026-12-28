@@ -3,10 +3,10 @@ package io.github.omcoskun.converttools.coordinates.grid;
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
 import io.github.omcoskun.converttools.TextInput;
+import io.github.omcoskun.converttools.coordinates.core.DecimalText;
 import io.github.omcoskun.converttools.coordinates.model.AngularCell;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 
-import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -68,9 +68,8 @@ public final class Georef {
             for (int k = 0; k < MAX_PRECISION - precision; k++) {
                 divisor *= 10;
             }
-            String digits = "%0" + precision + "d";
-            result.append(String.format(Locale.ROOT, digits, x / divisor));
-            result.append(String.format(Locale.ROOT, digits, y / divisor));
+            DecimalText.appendPadded(result, x / divisor, precision);
+            DecimalText.appendPadded(result, y / divisor, precision);
         }
         return result.toString();
     }

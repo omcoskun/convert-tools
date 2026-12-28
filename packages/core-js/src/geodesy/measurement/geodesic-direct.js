@@ -143,7 +143,7 @@ export function createGeodesicLine(model, latitude1, longitude1, azimuth1) {
   const a4 = model.a * model.a * calp0 * salp0 * model.e2;
   const b41 = cosSeries(ssig1, csig1, c4a);
 
-  return Object.freeze({
+  return {
     model,
     lat1,
     lon1: longitude1,
@@ -164,18 +164,18 @@ export function createGeodesicLine(model, latitude1, longitude1, azimuth1) {
     b11,
     stau1,
     ctau1,
-    c1a: Object.freeze(c1a.slice()),
-    c1pa: Object.freeze(c1pa.slice()),
+    c1a,
+    c1pa,
     a2m1,
-    c2a: Object.freeze(c2a.slice()),
+    c2a,
     b21,
-    c3a: Object.freeze(c3a.slice()),
+    c3a,
     a3c,
     b31,
-    c4a: Object.freeze(c4a.slice()),
+    c4a,
     a4,
     b41,
-  });
+  };
 }
 
 /**

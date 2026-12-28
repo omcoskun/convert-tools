@@ -1,6 +1,6 @@
 import { ConvertToolsError } from "../../errors.js";
 import { checkOptions, readPoint } from "./arguments.js";
-import { directGeodesic, inverseGeodesic } from "./geodesic.js";
+import { inverseGeodesic, pointsAlongGeodesic } from "./geodesic.js";
 
 const DEFAULT_MAX_SEGMENT_METRES = 25000;
 const DEFAULT_MAX_POINTS = 2049;
@@ -66,18 +66,17 @@ export function sampleGeodesicPath(startValue, endValue, options = {}) {
     Math.ceil(measurement.distanceMetres / maxSegmentMetres),
   );
   const segmentCount = Math.min(requestedSegmentCount, maxPoints - 1);
-  const points = [freezePoint(start)];
-
+  const distances = [];
   for (let index = 1; index < segmentCount; index += 1) {
-    const point = directGeodesic(
-      start,
-      measurement.initialBearingDegrees,
-      (measurement.distanceMetres * index) / segmentCount,
-      geodesicOptions,
-    );
-    points.push(freezePoint(point));
+    distances.push((measurement.distanceMetres * index) / segmentCount);
   }
-  points.push(freezePoint(end));
+  const between = pointsAlongGeodesic(
+    start,
+    measurement.initialBearingDegrees,
+    distances,
+    geodesicOptions,
+  );
+  const points = [start, ...between, end].map(freezePoint);
 
   return Object.freeze({
     ...measurement,

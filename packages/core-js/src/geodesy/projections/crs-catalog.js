@@ -23,12 +23,18 @@ export function crsDefinition(number, name, kind, axes, unit, datum, area) {
   });
 }
 
-function definition(number, name, kind, axes, unit, ...area) {
-  return crsDefinition(number, name, kind, axes, unit, DATUM, area);
+/**
+ * @typedef {object} CrsEntry
+ * @property {number} number EPSG code
+ * @property {import("../../types.js").CrsDefinition} crs
+ */
+
+function entry(number, name, kind, axes, unit, ...area) {
+  return { number, crs: crsDefinition(number, name, kind, axes, unit, DATUM, area) };
 }
 
 function projected(number, name, west, south, east, north) {
-  return definition(number, name, "projected", ["easting", "northing"], "metre", west, south, east, north);
+  return entry(number, name, "projected", ["easting", "northing"], "metre", west, south, east, north);
 }
 
 function utm(zone, north) {
@@ -45,22 +51,23 @@ function utm(zone, north) {
   );
 }
 
-function definitions() {
+/** @returns {CrsEntry[]} ascending by number */
+function catalogue() {
   const list = [
     projected(3857, "WGS 84 / Pseudo-Mercator", -180, -85.06, 180, 85.06),
-    definition(4326, "WGS 84", "geographic", ["latitude", "longitude"], "degree", -180, -90, 180, 90),
-    definition(4978, "WGS 84", "geocentric", ["x", "y", "z"], "metre", -180, -90, 180, 90),
-    definition(4979, "WGS 84", "geographic3D", ["latitude", "longitude", "height"], "degree, metre", -180, -90, 180, 90),
+    entry(4326, "WGS 84", "geographic", ["latitude", "longitude"], "degree", -180, -90, 180, 90),
+    entry(4978, "WGS 84", "geocentric", ["x", "y", "z"], "metre", -180, -90, 180, 90),
+    entry(4979, "WGS 84", "geographic3D", ["latitude", "longitude", "height"], "degree, metre", -180, -90, 180, 90),
     projected(5041, "WGS 84 / UPS North (E,N)", -180, 60, 180, 90),
     projected(5042, "WGS 84 / UPS South (E,N)", -180, -90, 180, -60),
   ];
   for (const north of [true, false]) {
     for (let zone = 1; zone <= UTM_ZONES; zone += 1) list.push(utm(zone, north));
   }
-  return new Map(list.map((crs) => [crs.code, crs]));
+  return list;
 }
 
-const DEFINITIONS = definitions();
+const CATALOGUE = catalogue();
 
 /**
  * Digits of a code written as "EPSG:4326", "4326" or 4326, or undefined. Only
@@ -82,8 +89,42 @@ export function epsgNumberOf(value) {
   return digits === undefined ? NaN : Number(digits);
 }
 
-function find(value) {
-  return DEFINITIONS.get(`EPSG:${epsgNumberOf(value)}`);
+/**
+ * The entries of a catalogue under their number and under their code, for
+ * {@link findEntry}.
+ * @template {CrsEntry} Entry
+ * @param {readonly Entry[]} entries
+ * @returns {Map<unknown, Entry>}
+ */
+export function entryIndex(entries) {
+  const index = new Map();
+  for (const item of entries) index.set(item.number, item).set(item.crs.code, item);
+  return index;
+}
+
+/**
+ * The entry of a code in any accepted spelling, or undefined. 4326 and
+ * "EPSG:4326" are found as they are, because reading the text takes a good part
+ * of the time of a transformation.
+ * @template {CrsEntry} Entry
+ * @param {Map<unknown, Entry>} index from {@link entryIndex}
+ * @param {unknown} value
+ * @returns {Entry | undefined}
+ */
+export function findEntry(index, value) {
+  const found = index.get(value);
+  return found !== undefined ? found : index.get(epsgNumberOf(value));
+}
+
+const INDEX = entryIndex(CATALOGUE);
+
+/**
+ * Entry of a CRS of this library, or undefined.
+ * @param {unknown} value
+ * @returns {CrsEntry | undefined}
+ */
+export function findCrs(value) {
+  return findEntry(INDEX, value);
 }
 
 /**
@@ -93,7 +134,7 @@ function find(value) {
  * EPSG:4978 and EPSG:4979, whose positions have three coordinates.
  * @type {readonly import("../../types.js").CrsCode[]}
  */
-export const SUPPORTED_CRS_CODES = Object.freeze([...DEFINITIONS.keys()]);
+export const SUPPORTED_CRS_CODES = Object.freeze(CATALOGUE.map(({ crs }) => crs.code));
 
 /**
  * Whether {@link getCrs} and transformPoint know a CRS. Never throws, whatever
@@ -102,7 +143,7 @@ export const SUPPORTED_CRS_CODES = Object.freeze([...DEFINITIONS.keys()]);
  * @returns {boolean}
  */
 export function isSupportedCrs(value) {
-  return find(value) !== undefined;
+  return findCrs(value) !== undefined;
 }
 
 /**
@@ -117,13 +158,22 @@ export function isSupportedCrs(value) {
  * @throws {import("../../errors.js").ConvertToolsError} UNSUPPORTED_CRS
  */
 export function getCrs(value) {
-  const crs = find(value);
-  if (crs === undefined) {
+  return crsEntry(value).crs;
+}
+
+/**
+ * {@link getCrs} with the number of the code.
+ * @param {unknown} value
+ * @returns {CrsEntry}
+ */
+export function crsEntry(value) {
+  const found = findCrs(value);
+  if (found === undefined) {
     const digits = epsgDigitsOf(value);
     throw new ConvertToolsError(
       "UNSUPPORTED_CRS",
       digits === undefined ? "Use an EPSG code such as EPSG:4326." : `EPSG:${digits} is not a CRS of this library.`,
     );
   }
-  return crs;
+  return found;
 }

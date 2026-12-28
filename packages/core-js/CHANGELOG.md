@@ -73,7 +73,42 @@ birim listesidir.
 - `convertUnits` ve `convertToAll`, metne çevrilemeyen kategori kimliğinde
   `TypeError` yerine `UNKNOWN_UNIT_CATEGORY` verir (JavaScript).
 
+### Hızlananlar
+
+Sonuçlar 1.2.0 ile bit düzeyinde, metinler ve hata kodları harfi harfine aynıdır.
+Oranlar eski ve yeni kod aynı süreçte sırayla ölçülerek bulundu (Node.js 26,
+JDK 21, Apple silikon).
+
+- **JavaScript.** `sampleGeodesicPath` 400 parçada 10 kat, `directGeodesic` 2,4
+  kat, `inverseGeodesic` ve `measureGeodesicPolyline` 1,8 kat, `transformCrs`
+  1,6–2,4 kat hızlandı.
+- **Java.** `Coordinates.results` 7 kat; DMS, DDM, NMEA, GARS ve GEOREF yazımı 9–16
+  kat; MGRS yazımı 3 kat; `CrsTransformer.transform` 2 kat;
+  `Geodesic.samplePath` 101 noktada 2,4 kat; birim dönüşümü 1,8 kat hızlandı.
+- **Yavaşlayan (Java).** `Geodesic.direct` WGS 84'te 1,3 kat hızlandı, başka bir
+  elipsoitte ise yaklaşık %10–15 yavaşladı.
+
+### Düzeltilenler
+
+- Hane sınırını aşan çok büyük bir `BigInt` veya `BigInteger` hemen reddedilir.
+  Önceden sayı önce ondalık metne çevriliyordu: 12 MB'lık bir sayı JavaScript'te 7,
+  Java'da 40 saniye sürüyordu. Hata kodu ve ileti aynıdır.
+- Java `Geodesic.measurePolyline`, `LinkedList` gibi sırayla okunan listelerde
+  nokta sayısının karesiyle yavaşlıyordu (100.000 nokta 7,4 s; şimdi 0,06 s).
+- Java `Geodesic.samplePath`, ara uzaklık sayı aralığını aştığında
+  `LATITUDE_OUT_OF_RANGE` yerine JavaScript gibi `INVALID_NUMBER` verir. Yalnız
+  yarıçapı 1e307 m dolayındaki elipsoitlerde görülür.
+- JavaScript jeodezik fonksiyonlarında basıklığı `-0` olan bir elipsoitle yapılan
+  çağrı, sonra basıklığı `0` olanla alınan sıfır boylamın işaretini
+  değiştirebiliyordu.
+- `fromNmea` ve `parseNmea`, yüz milyondan fazla virgül içeren bir metinde süreci
+  bellek hatasıyla kapatmak yerine `INVALID_ANGLE` verir (JavaScript).
+
 ### Belgeler ve testler
+
+- `contracts/tools/benchmark.mjs` (JavaScript) ve `CoreBenchmark` (Java) açık
+  fonksiyonların süresini ölçer ve istenirse başka bir sürümle karşılaştırır.
+  Süre sınırı koymazlar, CI'da çalışmazlar.
 
 - README'lerdeki doğruluk iddiaları 1.2.0 koduyla yeniden ölçüldü ve düzeltildi;
   test vektörlerinin dışındaki aralıklar eklendi.

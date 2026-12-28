@@ -692,6 +692,55 @@ test("geodesic path sampling follows the measured route at equal distances", () 
   }
 });
 
+test("every sampled point is exactly the point of directGeodesic", () => {
+  const pairs = [
+    [{ latitude: 39.933365, longitude: 32.859742 }, { latitude: 41.008238, longitude: 28.978359 }],
+    [{ latitude: 10, longitude: 170 }, { latitude: -20, longitude: -160 }], // over 180°
+    [{ latitude: 60, longitude: 0 }, { latitude: 60, longitude: 180 }], // over the pole
+    [{ latitude: 0, longitude: 0 }, { latitude: 0, longitude: -90 }],
+    [{ latitude: 30, longitude: 10 }, { latitude: -30, longitude: -170 }],
+  ];
+  const ellipsoids = [undefined, { a: 6378388, f: 1 / 297 }, { a: 1, f: 0 }, { a: 1, f: 0.2 }, { a: 1, f: -0.2 }];
+  for (const [start, end] of pairs) {
+    for (const ellipsoid of ellipsoids) {
+      const path = sampleGeodesicPath(start, end, { ellipsoid, maxSegmentMetres: 1e-3, maxPoints: 8 });
+      assert.equal(path.segmentCount, 7);
+      assert.ok(Object.isFrozen(path.points));
+      path.points.forEach((point, index) => {
+        assert.ok(Object.isFrozen(point));
+        if (index === 0 || index === 7) return;
+        const { latitude, longitude } = directGeodesic(
+          start,
+          path.initialBearingDegrees,
+          (path.distanceMetres * index) / 7,
+          { ellipsoid },
+        );
+        assert.deepEqual(point, { latitude, longitude });
+      });
+    }
+  }
+});
+
+test("a flattening of -0 does not change the results of a flattening of 0", () => {
+  const longitude = (a, f) =>
+    directGeodesic({ latitude: -90, longitude: -0 }, -0, 2e7, { ellipsoid: { a, f } }).longitude;
+  // Radii of this test alone, so that no other call has made their models.
+  assert.ok(Object.is(longitude(6371123, -0), -0));
+  assert.ok(Object.is(longitude(6371123, 0), 0));
+  assert.ok(Object.is(longitude(6371124, 0), 0));
+  assert.ok(Object.is(longitude(6371124, -0), -0));
+});
+
+test("a path whose distances are too large for a number is refused", () => {
+  const ends = [{ latitude: 0, longitude: 0 }, { latitude: 0, longitude: 90 }];
+  const ellipsoid = { a: 1e307, f: 0 };
+  assert.ok(Number.isFinite(inverseGeodesic(...ends, { ellipsoid }).distanceMetres));
+  assert.throws(() => sampleGeodesicPath(...ends, { ellipsoid, maxPoints: 100 }), {
+    code: "INVALID_NUMBER",
+    message: "distanceMetres is not finite.",
+  });
+});
+
 test("geodesic path sampling reaches exact antipodes and handles caps", () => {
   const antipodal = sampleGeodesicPath(
     { latitude: 60, longitude: 25 },

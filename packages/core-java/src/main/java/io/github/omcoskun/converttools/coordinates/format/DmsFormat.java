@@ -3,12 +3,14 @@ package io.github.omcoskun.converttools.coordinates.format;
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
 import io.github.omcoskun.converttools.TextInput;
+import io.github.omcoskun.converttools.coordinates.core.DecimalText;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.Locale;
 import java.util.Objects;
+
+import static io.github.omcoskun.converttools.coordinates.core.DecimalText.appendFraction;
+import static io.github.omcoskun.converttools.coordinates.core.DecimalText.appendPadded;
 
 public final class DmsFormat {
     private static final int DEGREES = 0;
@@ -259,15 +261,14 @@ public final class DmsFormat {
         validateDigits(secondDigits);
         Parts parts = encodeParts(value, 3600, secondDigits);
         int degreeWidth = axis == CoordinateAxis.LONGITUDE ? 3 : 2;
-        return String.format(
-                Locale.ROOT,
-                "%0" + degreeWidth + "d°%02d'%02d%s\"%s",
-                parts.degrees(),
-                parts.units() / 60,
-                parts.units() % 60,
-                parts.fraction(),
-                hemisphere(value, axis)
-        );
+        StringBuilder text = new StringBuilder(24);
+        appendPadded(text, parts.degrees(), degreeWidth).append('°');
+        appendPadded(text, parts.units() / 60, 2).append('\'');
+        appendPadded(text, parts.units() % 60, 2);
+        return appendFraction(text, parts.fraction(), secondDigits)
+                .append('"')
+                .append(hemisphere(value, axis))
+                .toString();
     }
 
     public static String formatDdm(double value, CoordinateAxis axis) {
@@ -283,14 +284,13 @@ public final class DmsFormat {
         validateDigits(minuteDigits);
         Parts parts = encodeParts(value, 60, minuteDigits);
         int degreeWidth = axis == CoordinateAxis.LONGITUDE ? 3 : 2;
-        return String.format(
-                Locale.ROOT,
-                "%0" + degreeWidth + "d°%02d%s'%s",
-                parts.degrees(),
-                parts.units(),
-                parts.fraction(),
-                hemisphere(value, axis)
-        );
+        StringBuilder text = new StringBuilder(24);
+        appendPadded(text, parts.degrees(), degreeWidth).append('°');
+        appendPadded(text, parts.units(), 2);
+        return appendFraction(text, parts.fraction(), minuteDigits)
+                .append('\'')
+                .append(hemisphere(value, axis))
+                .toString();
     }
 
     static void validateValue(double value, CoordinateAxis axis) {
@@ -324,9 +324,9 @@ public final class DmsFormat {
 
     /**
      * Whole degrees, whole minutes or seconds below a degree (already carried)
-     * and the decimal fraction text (".11400", or "" with no digits).
+     * and the digits after the decimal point as a number (11400 for ".11400").
      */
-    record Parts(long degrees, int units, String fraction) {
+    record Parts(long degrees, int units, long fraction) {
     }
 
     /**
@@ -339,15 +339,13 @@ public final class DmsFormat {
     static Parts encodeParts(double value, int perDegree, int digits) {
         double magnitude = Math.abs(value);
         double whole = Math.floor(magnitude);
-        String text = new BigDecimal((magnitude - whole) * perDegree)
-                .setScale(digits, RoundingMode.HALF_EVEN)
-                .toPlainString();
-        int point = text.indexOf('.');
-        int units = Integer.parseInt(point < 0 ? text : text.substring(0, point));
+        long scaled = DecimalText.scaled((magnitude - whole) * perDegree, digits, true);
+        long unit = DecimalText.powerOfTen(digits);
+        int units = (int) (scaled / unit);
         return new Parts(
                 (long) whole + units / perDegree,
                 units % perDegree,
-                point < 0 ? "" : text.substring(point)
+                scaled % unit
         );
     }
 }

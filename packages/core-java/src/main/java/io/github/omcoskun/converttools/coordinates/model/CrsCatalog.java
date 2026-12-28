@@ -8,8 +8,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The coordinate reference systems of this library, for use inside it; the
@@ -25,6 +27,10 @@ public final class CrsCatalog {
             "World Geodetic System 1984 ensemble";
     private static final Map<Integer, CrsDefinition> DEFINITIONS =
             definitions();
+    // The usual spelling, "EPSG:4326", is found without the pattern.
+    private static final Map<String, CrsDefinition> BY_CODE =
+            DEFINITIONS.values().stream().collect(Collectors.toMap(
+                    CrsDefinition::code, Function.identity()));
 
     /** Every code, ascending by number. */
     public static final List<String> CODES = DEFINITIONS.values().stream()
@@ -40,6 +46,10 @@ public final class CrsCatalog {
      * @throws ConvertToolsException UNSUPPORTED_CRS when there is none
      */
     public static CrsDefinition find(String value) {
+        CrsDefinition byCode = BY_CODE.get(value);
+        if (byCode != null) {
+            return byCode;
+        }
         Matcher matcher = EPSG.matcher(value == null
                 ? ""
                 : TextInput.upperAscii(TextInput.strip(value)));
@@ -75,6 +85,10 @@ public final class CrsCatalog {
      * and more is left to {@code find}.
      */
     static CrsDefinition findOrNull(String value) {
+        CrsDefinition byCode = BY_CODE.get(value);
+        if (byCode != null) {
+            return byCode;
+        }
         Matcher matcher = EPSG.matcher(
                 TextInput.upperAscii(TextInput.strip(value)));
         return matcher.matches() && matcher.group(1).length() < 10
