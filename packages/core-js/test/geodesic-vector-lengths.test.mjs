@@ -1,10 +1,10 @@
 // Checks the arc length, reduced length, geodesic scales and area of the
 // JavaScript geodesic solvers against the GeodSolve -f columns of the
-// contract vectors (WGS 84 and four more ellipsoids of revolution), and the
+// contract vectors (WGS 84 and the other ellipsoids of revolution), and the
 // distance, azimuths and positions of the two multi-ellipsoid files.
 //
 // Tolerances (contracts/README.md), all derived from the row's
-// toleranceMetres (1e-7 m) or from round-off:
+// toleranceMetres (1.5e-8 m) or from round-off:
 //   arcDegrees            toleranceMetres / (a * 1 degree)
 //   reducedLengthMetres   toleranceMetres
 //   geodesicScale12/21    toleranceMetres / a

@@ -203,7 +203,10 @@ süreler (27 Aralık 2026; yeni değerler makine yüklüyken alındı):
 
 Yozlaşmaya yakın biçimlerde (a − b ya da b − c 1e-15'e kadar) ve karşıt
 noktaların 1e-15 – 1e-2 yakınında, a/c ≤ 10 olan 1937 çiftte JavaScript en çok
-1,6 s, 700 çiftte Java en çok 0,54 s sürdü. Dönel elipsoitlerde kutuptan karşı
+1,6 s, 700 çiftte Java en çok 0,54 s sürdü. Özellikle yavaş çift arandığında
+bulunan en kötüsü, (10, 10, 1) üzerinde (−90, 42,30439879932214) →
+(−89,99999999999999, 42,960832719197924), JavaScript'te 1,5 s, Java'da 0,74 s
+sürer (28 Aralık 2026). Dönel elipsoitlerde kutuptan karşı
 kutbun yakınına 476 çiftte mesafe, meridyen yayının bağımsız sayısal
 integraliyle en çok 9,8e-14 a farklıdır. Odak yakınındaki sıradan bir çift de
 doğru yelpaze yüzünden yaklaşık 50 ms sürer. Odağa yakın olmayan 2500 çiftin
@@ -267,8 +270,8 @@ Tüm sayılar bu çalışmada çalıştırılan komutlardan; birim `b`.
 Bazı nokta çiftlerinde aynı uzunlukta birden çok en kısa jeodezik vardır;
 umbilik bir noktada da bir yönün iki azimut etiketi (α ve α + 180) bulunur.
 Kütüphane böyle durumlarda doğru bir cevap verir, ama GeographicLib'in
-(`Geod3Solve`) seçtiği cevabı her zaman vermez ve cevabın tek olmadığını
-söylemez. Aşağıdaki kurallar `Geod3Solve` 2.7'ye karşı CAYLEY, MILD ve EARTH3
+(`Geod3Solve`) seçtiği cevabı her zaman vermez; cevabın tek olmadığını
+`ambiguous` alanı bildirir (kuralı aşağıda). Aşağıdaki kurallar `Geod3Solve` 2.7'ye karşı CAYLEY, MILD ve EARTH3
 elipsoitlerinde 16 Kasım 2026'da ölçüldü ve her örnekle uyuştu (R0 hariç; R0
 17 Kasım 2026'da eklendi). R0 en iyi çözümü seçer; R1–R3 ondan sonra
 `solveTriaxialInverse` içinde, bu sırayla uygulanır;

@@ -487,18 +487,21 @@ test("lines from 10 um to 100 m are never ambiguous", () => {
   const earth = 6378137;
   let state = 2024;
   const next = () => (state = (state * 48271) % 2147483647) / 2147483647;
-  for (const [ellipsoid, count] of [[EARTH3, 40], [CAYLEY, 20], [{ a: earth, b: earth, c: 6356752.314245179 }, 20], [{ a: 6371000, b: 6371000, c: 6371000 }, 20]]) {
+  for (const ellipsoid of [EARTH3, CAYLEY, { a: earth, b: earth, c: 6356752.314245179 }, { a: 6371000, b: 6371000, c: 6371000 }]) {
     const options = { ellipsoid };
     for (let decade = -5; decade < 2; decade += 1) {
-      for (let i = 0; i < count; i += 1) {
-        const length = (10 ** (decade + next()) * ellipsoid.b) / earth;
+      for (let i = 0; i < 40; i += 1) {
+        // Always four numbers, as in Java: with its lines the test finds a
+        // solver that calls some of them ambiguous.
+        const random = [next(), next(), next(), next()];
+        const length = (10 ** (decade + random[0]) * ellipsoid.b) / earth;
         // Every fourth start is on the ellipse beta = 0 and heads along it,
         // where a line has a mirror image; every eighth is an umbilic or pole.
         const onEllipse = i % 4 === 1;
-        let start = { beta: (Math.asin(2 * next() - 1) * 180) / Math.PI, omega: 360 * next() - 180 };
+        let start = { beta: (Math.asin(2 * random[1] - 1) * 180) / Math.PI, omega: 360 * random[2] - 180 };
         if (onEllipse) start = { beta: 0, omega: start.omega };
         else if (i % 8 === 3) start = { beta: 90, omega: 0 };
-        const reached = directTriaxialGeodesic(start, onEllipse ? 90 : 360 * next(), length, options);
+        const reached = directTriaxialGeodesic(start, onEllipse ? 90 : 360 * random[3], length, options);
         const end = { beta: onEllipse ? 0 : reached.beta, omega: reached.omega };
         const result = inverseTriaxialGeodesic(start, end, options);
         const label = `${JSON.stringify([ellipsoid, start, end])}: ${result.distance}`;

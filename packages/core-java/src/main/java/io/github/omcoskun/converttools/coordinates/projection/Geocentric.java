@@ -4,9 +4,10 @@ import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
 import io.github.omcoskun.converttools.coordinates.core.Angles;
 import io.github.omcoskun.converttools.coordinates.core.CoordinateMath;
-import io.github.omcoskun.converttools.coordinates.core.Wgs84;
+import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 import io.github.omcoskun.converttools.coordinates.model.GeocentricCoordinate;
 import io.github.omcoskun.converttools.coordinates.model.GeodeticCoordinate;
+import io.github.omcoskun.converttools.geodesy.Ellipsoid;
 
 /**
  * WGS 84 geodetic &lt;-&gt; Earth-Centred Earth-Fixed (ECEF) coordinates.
@@ -22,13 +23,6 @@ import io.github.omcoskun.converttools.coordinates.model.GeodeticCoordinate;
  * core's {@code geodesy/ecef.js}.
  */
 public final class Geocentric {
-    private static final double E2 = Wgs84.ECCENTRICITY_SQUARED;
-    private static final double E2M = 1 - E2;
-    private static final double E2A = Math.abs(E2);
-    private static final double E4A = E2 * E2;
-    private static final double MAX_RADIUS =
-            2 * Wgs84.SEMI_MAJOR_AXIS / Math.ulp(1.0);
-
     private Geocentric() {
     }
 
@@ -47,14 +41,36 @@ public final class Geocentric {
             double height
     ) {
         validateGeodetic(latitude, longitude, height);
-        double[] phi = Angles.sincosd(latitude);
-        double[] lambda = Angles.sincosd(longitude);
-        double n = Wgs84.SEMI_MAJOR_AXIS
-                / Math.sqrt(1 - E2 * phi[0] * phi[0]);
-        double z = (E2M * n + height) * phi[0];
-        double x = (n + height) * phi[1] * lambda[1];
-        double y = (n + height) * phi[1] * lambda[0];
-        return new GeocentricCoordinate(x, y, z);
+        return forward(latitude, longitude, height, Ellipsoid.WGS84);
+    }
+
+    /** Converts a position with a height to ECEF. */
+    public static GeocentricCoordinate geodeticToEcef(
+            GeodeticCoordinate position
+    ) {
+        return geodeticToEcef(
+                position.latitude(), position.longitude(), position.height());
+    }
+
+    /**
+     * Converts a position on another ellipsoid, such as GRS 80, to the
+     * geocentric coordinates of the same datum.
+     */
+    public static GeocentricCoordinate geodeticToEcef(
+            GeodeticCoordinate position,
+            Ellipsoid ellipsoid
+    ) {
+        return forward(
+                position.latitude(),
+                position.longitude(),
+                position.height(),
+                ellipsoid
+        );
+    }
+
+    /** Converts a point to ECEF, with height 0. */
+    public static GeocentricCoordinate geodeticToEcef(CoordinatePoint point) {
+        return geodeticToEcef(point.latitude(), point.longitude(), 0);
     }
 
     /** Converts decimal text to ECEF, with the same parsing as the facade. */
@@ -92,15 +108,73 @@ public final class Geocentric {
                     "Geocentric coordinates must be finite."
             );
         }
+        return reverse(x, y, z, Ellipsoid.WGS84);
+    }
 
-        // GeographicLib Geocentric::IntReverse (Vermeille 2011).
+    /**
+     * Converts geocentric coordinates to a position on another ellipsoid of
+     * the same datum, such as GRS 80.
+     */
+    public static GeodeticCoordinate ecefToGeodetic(
+            GeocentricCoordinate point,
+            Ellipsoid ellipsoid
+    ) {
+        return reverse(point.x(), point.y(), point.z(), ellipsoid);
+    }
+
+    /** Converts decimal text to geodetic coordinates. */
+    public static GeodeticCoordinate ecefToGeodetic(
+            String x,
+            String y,
+            String z
+    ) {
+        return ecefToGeodetic(
+                CoordinateMath.parseMetres(x, "X"),
+                CoordinateMath.parseMetres(y, "Y"),
+                CoordinateMath.parseMetres(z, "Z")
+        );
+    }
+
+    /** EPSG Guidance Note 7-2, section 2.2.1. */
+    private static GeocentricCoordinate forward(
+            double latitude,
+            double longitude,
+            double height,
+            Ellipsoid ellipsoid
+    ) {
+        double e2 = ellipsoid.flattening() * (2 - ellipsoid.flattening());
+        double[] phi = Angles.sincosd(latitude);
+        double[] lambda = Angles.sincosd(longitude);
+        double n = ellipsoid.semiMajorAxisMetres()
+                / Math.sqrt(1 - e2 * phi[0] * phi[0]);
+        double z = ((1 - e2) * n + height) * phi[0];
+        double x = (n + height) * phi[1] * lambda[1];
+        double y = (n + height) * phi[1] * lambda[0];
+        return new GeocentricCoordinate(x, y, z);
+    }
+
+    /** GeographicLib Geocentric::IntReverse (Vermeille 2011). */
+    private static GeodeticCoordinate reverse(
+            double x,
+            double y,
+            double z,
+            Ellipsoid ellipsoid
+    ) {
+        double a = ellipsoid.semiMajorAxisMetres();
+        double f = ellipsoid.flattening();
+        double e2 = f * (2 - f);
+        double e2m = 1 - e2;
+        double e2a = Math.abs(e2);
+        double e4a = e2 * e2;
+        double maxRadius = 2 * a / Math.ulp(1.0);
+
         double radius = hypot(x, y);
         double sinLambda = radius != 0 ? y / radius : 0;
         double cosLambda = radius != 0 ? x / radius : 1;
         double distance = hypot(radius, z); // distance to the centre
         double sinPhi;
         double cosPhi;
-        if (distance > MAX_RADIUS) {
+        if (distance > maxRadius) {
             // More than 12 million light years away: treat the earth as a
             // point and the distance above as the height. Scaling by 2 avoids
             // overflow when X and Y are finite but their hypot overflows.
@@ -110,30 +184,30 @@ public final class Geocentric {
             double h = hypot(z / 2, radius);
             sinPhi = z / 2 / h;
             cosPhi = radius / h;
-        } else if (E4A == 0) {
+        } else if (e4a == 0) {
             // Spherical case. The origin maps to the north pole, as for an
             // ellipsoid.
             double h = hypot(distance == 0 ? 1 : z, radius);
             sinPhi = (distance == 0 ? 1 : z) / h;
             cosPhi = radius / h;
-            distance -= Wgs84.SEMI_MAJOR_AXIS;
+            distance -= a;
         } else {
             // Prolate spheroids are handled by swapping radius and z here and
             // by switching the arguments to atan2 at the end.
-            double scaledRadius = radius / Wgs84.SEMI_MAJOR_AXIS;
-            double scaledZ = z / Wgs84.SEMI_MAJOR_AXIS;
+            double scaledRadius = radius / a;
+            double scaledZ = z / a;
             double p = scaledRadius * scaledRadius;
-            double q = E2M * scaledZ * scaledZ;
-            double r = (p + q - E4A) / 6;
-            if (Wgs84.FLATTENING < 0) {
+            double q = e2m * scaledZ * scaledZ;
+            double r = (p + q - e4a) / 6;
+            if (f < 0) {
                 double swap = p;
                 p = q;
                 q = swap;
             }
-            if (!(E4A * q == 0 && r <= 0)) {
+            if (!(e4a * q == 0 && r <= 0)) {
                 // Avoid division by zero when r = 0 by multiplying the
                 // equations for s and t by r^3 and r, respectively.
-                double s = E4A * p * q / 4; // s = r^3 * s
+                double s = e4a * p * q / 4; // s = r^3 * s
                 double r2 = r * r;
                 double r3 = r * r2;
                 double disc = s * (2 * r3 + s);
@@ -152,56 +226,43 @@ public final class Geocentric {
                     double angle = Math.atan2(Math.sqrt(-disc), -(s + r3));
                     u += 2 * r * Math.cos(angle / 3);
                 }
-                double v = Math.sqrt(u * u + E4A * q); // guaranteed positive
+                double v = Math.sqrt(u * u + e4a * q); // guaranteed positive
                 // Avoid loss of accuracy when u < 0. Underflow does not occur
                 // in e4 * q / (v - u) because u ~ e^4 when q is small and
                 // u < 0.
-                double uv = u < 0 ? E4A * q / (v - u) : u + v;
+                double uv = u < 0 ? e4a * q / (v - u) : u + v;
                 // Guard against w going negative due to roundoff in uv - q.
-                double w = Math.max(0, E2A * (uv - q) / (2 * v));
+                double w = Math.max(0, e2a * (uv - q) / (2 * v));
                 // Rearrange k to avoid cancellation. Division by 0 is
                 // impossible because uv > 0 and w >= 0.
                 double k = uv / (Math.sqrt(uv + w * w) + w);
-                double k1 = Wgs84.FLATTENING >= 0 ? k : k - E2;
-                double k2 = Wgs84.FLATTENING >= 0 ? k + E2 : k;
+                double k1 = f >= 0 ? k : k - e2;
+                double k2 = f >= 0 ? k + e2 : k;
                 double d = k1 * radius / k2;
                 double h = hypot(z / k1, radius / k2);
                 sinPhi = z / k1 / h;
                 cosPhi = radius / k2 / h;
-                distance = (1 - E2M / k1) * hypot(d, z);
+                distance = (1 - e2m / k1) * hypot(d, z);
             } else {
                 // e4 * q == 0 && r <= 0: k = 0 on the equatorial plane
                 // (oblate) and k + e^2 = 0 on the rotation axis (prolate), so
                 // take the limits.
-                double zz = Math.sqrt((Wgs84.FLATTENING >= 0 ? E4A - p : p) / E2M);
-                double xx = Math.sqrt(Wgs84.FLATTENING < 0 ? E4A - p : p);
+                double zz = Math.sqrt((f >= 0 ? e4a - p : p) / e2m);
+                double xx = Math.sqrt(f < 0 ? e4a - p : p);
                 double h = hypot(zz, xx);
                 sinPhi = zz / h;
                 cosPhi = xx / h;
                 if (z < 0) {
                     sinPhi = -sinPhi; // for tiny negative Z, not for prolate
                 }
-                distance = -Wgs84.SEMI_MAJOR_AXIS
-                        * (Wgs84.FLATTENING >= 0 ? E2M : 1) * h / E2A;
+                distance = -a
+                        * (f >= 0 ? e2m : 1) * h / e2a;
             }
         }
         return new GeodeticCoordinate(
                 Angles.atan2d(sinPhi, cosPhi),
                 Angles.atan2d(sinLambda, cosLambda),
                 distance
-        );
-    }
-
-    /** Converts decimal text to geodetic coordinates. */
-    public static GeodeticCoordinate ecefToGeodetic(
-            String x,
-            String y,
-            String z
-    ) {
-        return ecefToGeodetic(
-                CoordinateMath.parseMetres(x, "X"),
-                CoordinateMath.parseMetres(y, "Y"),
-                CoordinateMath.parseMetres(z, "Z")
         );
     }
 

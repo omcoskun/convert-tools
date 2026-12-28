@@ -5,6 +5,10 @@ const MAX_DECIMAL_EXPONENT = 1000;
 const MAX_OUTPUT_DIGITS = 60;
 const MAX_INPUT_DIGITS = 4096;
 const MAX_RATIONAL_DIGITS = 8192;
+/** First whole number with more digits, for each limit of a BigInt. */
+const FIRST_TOO_LONG = new Map(
+  [MAX_INPUT_DIGITS, MAX_RATIONAL_DIGITS].map((digits) => [digits, TEN ** BigInt(digits)]),
+);
 const INTEGER_PATTERN = /^[+-]?\d+$/;
 // White space inside a number only between groups of three digits, counted from
 // the decimal separator to both sides ("1 852 000", "1.609 344", "0.304 8").
@@ -29,8 +33,8 @@ function greatestCommonDivisor(left, right) {
 }
 
 function assertBigIntDigits(value, maximum, label) {
-  const digitCount = absolute(value).toString().length;
-  if (digitCount > maximum) {
+  // Compared, not written out: the text of a BigInt of 12 MB takes 7 seconds.
+  if (absolute(value) >= FIRST_TOO_LONG.get(maximum)) {
     throw new ConvertToolsError("INPUT_LIMIT_EXCEEDED", `${label} must contain at most ${maximum} digits.`);
   }
 }
@@ -104,6 +108,7 @@ export function parseDecimal(input) {
     throw new ConvertToolsError("INVALID_NUMBER", "Decimal values must be provided as strings or safe integers.");
   }
 
+  if (typeof input === "bigint") assertBigIntDigits(input, MAX_INPUT_DIGITS, "Decimal values");
   const text = String(input).trim();
   if (/\s/.test(text) && !SPACE_GROUPS.test(text)) {
     throw new ConvertToolsError("INVALID_NUMBER", "White space is accepted only between groups of three digits.");
@@ -247,6 +252,7 @@ export function toRational(value) {
 /**
  * @param {import("../types.js").RationalInput} value
  * @returns {import("../types.js").JsonRational}
+ * @throws {import("../errors.js").ConvertToolsError} as {@link toRational}
  */
 export function rationalToJson(value) {
   const rational = toRational(value);
@@ -296,15 +302,14 @@ export function exactFractionDigits(value) {
   return denominator === 1n ? Math.max(twos, fives) : null;
 }
 
-export function hasTerminatingDecimal(value) {
-  return exactFractionDigits(value) !== null;
-}
-
 /**
  * Decimal text rounded HALF_UP to at most `maximumFractionDigits` digits.
  * @param {import("../types.js").RationalInput} value
- * @param {number} [maximumFractionDigits=24]
+ * @param {number} [maximumFractionDigits=24] Call it with one value at a time:
+ *   values.map(formatRational) would pass the index here.
  * @returns {string}
+ * @throws {import("../errors.js").ConvertToolsError} INVALID_PRECISION, or as
+ *   {@link toRational}
  */
 export function formatRational(value, maximumFractionDigits = 24) {
   if (

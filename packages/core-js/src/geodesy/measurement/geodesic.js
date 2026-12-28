@@ -22,7 +22,9 @@ function normalizeBearing(degrees) {
 }
 
 function geodesicModelFor(ellipsoid) {
-  const key = `${ellipsoid.a}:${ellipsoid.f}`;
+  // -0 has a model of its own: the text of both zeros is "0", and the sign of
+  // a zero longitude follows that of f.
+  const key = `${ellipsoid.a}:${Object.is(ellipsoid.f, -0) ? "-0" : ellipsoid.f}`;
   let model = MODEL_CACHE.get(key);
   if (model == null) {
     model = createGeodesicModel(ellipsoid.a, ellipsoid.f);
@@ -178,6 +180,34 @@ export function inverseGeodesic(startValue, endValue, options = {}) {
   });
 }
 
+function lineFrom(start, initialBearingDegrees, ellipsoid) {
+  return createGeodesicLine(
+    geodesicModelFor(ellipsoid),
+    start.latitude,
+    start.longitude,
+    initialBearingDegrees,
+  );
+}
+
+/**
+ * The points that {@link directGeodesic} gives for several distances in one
+ * direction, from a line that is built once.
+ * @param {import("../../types.js").GeoPoint} start already checked
+ * @param {number} initialBearingDegrees
+ * @param {readonly number[]} distances metres, greater than zero
+ * @param {import("../../types.js").GeodesicOptions} options already checked
+ * @returns {import("../../types.js").GeoPoint[]}
+ */
+export function pointsAlongGeodesic(start, initialBearingDegrees, distances, options) {
+  if (distances.length === 0) return [];
+  const line = lineFrom(start, initialBearingDegrees, readEllipsoid(options.ellipsoid));
+  return distances.map((distance) => {
+    // Not finite on an ellipsoid of about 1e307 m.
+    const { latitude, longitude } = positionOnLine(line, parseMetres(distance, "distanceMetres"));
+    return { latitude, longitude: normalizeLongitude(longitude) };
+  });
+}
+
 /**
  * Ellipsoidal direct problem: end point after `distanceMetres` along
  * `initialBearingDegrees`, with the arc length, reduced length, geodesic
@@ -227,12 +257,7 @@ export function directGeodesic(
     });
   }
 
-  const line = createGeodesicLine(
-    geodesicModelFor(ellipsoid),
-    start.latitude,
-    start.longitude,
-    initialBearingDegrees,
-  );
+  const line = lineFrom(start, initialBearingDegrees, ellipsoid);
   const position = positionOnLine(line, distanceMetres);
 
   return Object.freeze({

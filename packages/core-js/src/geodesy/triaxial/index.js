@@ -52,7 +52,7 @@ function heading(pair) {
  * Cartesian position of an ellipsoidal (beta, omega).
  * @param {import("../../types.js").TriaxialPoint} pointValue
  * @param {import("../../types.js").TriaxialOptions} options
- * @returns {{ x: number, y: number, z: number }}
+ * @returns {Readonly<import("../../types.js").EcefCoordinate>}
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_ARGUMENT,
  *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
  */
@@ -67,9 +67,9 @@ export function triaxialToCartesian(pointValue, options) {
  * Ellipsoidal (beta, omega) of a Cartesian position. A point off the surface
  * is first moved along the line through the centre onto the surface. The
  * result has beta in [-90, 90] and omega in (-180, 180].
- * @param {{ x: number | string, y: number | string, z: number | string }} pointValue
+ * @param {import("../../types.js").CartesianInput} pointValue
  * @param {import("../../types.js").TriaxialOptions} options
- * @returns {import("../../types.js").TriaxialPoint}
+ * @returns {import("../../types.js").TriaxialCoordinate}
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_ARGUMENT,
  *   INVALID_NUMBER
  */

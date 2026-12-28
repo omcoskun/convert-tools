@@ -33,6 +33,7 @@ import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
 import io.github.omcoskun.converttools.coordinates.core.Angles;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 
@@ -86,7 +87,23 @@ public final class Geodesic {
     private static final String INVERSE_ALGORITHM = "ellipsoidal";
     private static final String DIRECT_ALGORITHM = "karney-direct";
 
+    // Nothing in an engine changes after its construction, so all threads can
+    // use this one.
+    private static final GeodesicEngine WGS84_ENGINE = new GeodesicEngine(
+            Ellipsoid.WGS84.semiMajorAxisMetres(),
+            Ellipsoid.WGS84.flattening()
+    );
+
     private Geodesic() {
+    }
+
+    private static GeodesicEngine engine(Ellipsoid ellipsoid) {
+        return ellipsoid.equals(Ellipsoid.WGS84)
+                ? WGS84_ENGINE
+                : new GeodesicEngine(
+                        ellipsoid.semiMajorAxisMetres(),
+                        ellipsoid.flattening()
+                );
     }
 
     /**
@@ -113,10 +130,7 @@ public final class Geodesic {
         Objects.requireNonNull(start, "start");
         Objects.requireNonNull(end, "end");
         Objects.requireNonNull(ellipsoid, "ellipsoid");
-        return inverse(start, end, ellipsoid, new GeodesicEngine(
-                ellipsoid.semiMajorAxisMetres(),
-                ellipsoid.flattening()
-        ));
+        return inverse(start, end, ellipsoid, engine(ellipsoid));
     }
 
     /**
@@ -152,13 +166,18 @@ public final class Geodesic {
         Objects.requireNonNull(start, "start");
         Objects.requireNonNull(ellipsoid, "ellipsoid");
         if (!Double.isFinite(initialBearingDegrees)) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ARGUMENT,
+            throw new ConvertToolsException(ErrorCode.INVALID_NUMBER,
                     "initialBearingDegrees must be finite."
             );
         }
-        if (!Double.isFinite(distanceMetres) || distanceMetres < 0) {
+        if (!Double.isFinite(distanceMetres)) {
+            throw new ConvertToolsException(ErrorCode.INVALID_NUMBER,
+                    "distanceMetres must be finite."
+            );
+        }
+        if (distanceMetres < 0) {
             throw new ConvertToolsException(ErrorCode.INVALID_ARGUMENT,
-                    "distanceMetres must be finite and non-negative."
+                    "distanceMetres must not be negative."
             );
         }
         double bearing = normalizeBearing(initialBearingDegrees);
@@ -176,10 +195,7 @@ public final class Geodesic {
                     0
             );
         }
-        GeodesicEngine engine = new GeodesicEngine(
-                ellipsoid.semiMajorAxisMetres(),
-                ellipsoid.flattening()
-        );
+        GeodesicEngine engine = engine(ellipsoid);
         // The engine normalizes the azimuth itself, exactly (AngNormalize);
         // ((x % 360) + 360) % 360 would round it by up to one unit in the
         // last place, which the area of a long line can amplify. Same as the
@@ -220,20 +236,17 @@ public final class Geodesic {
             );
         }
 
-        GeodesicEngine engine = new GeodesicEngine(
-                ellipsoid.semiMajorAxisMetres(),
-                ellipsoid.flattening()
-        );
+        GeodesicEngine engine = engine(ellipsoid);
         List<GeodesicResult> segments = new ArrayList<>();
         double sum = 0;
         double compensation = 0;
-        for (int index = 1; index < points.size(); index++) {
-            GeodesicResult segment = inverse(
-                    points.get(index - 1),
-                    points.get(index),
-                    ellipsoid,
-                    engine
-            );
+        // Not by index, which a linked list walks to from its end each time.
+        Iterator<GeoPoint> iterator = points.iterator();
+        GeoPoint previous = iterator.next();
+        while (iterator.hasNext()) {
+            GeoPoint point = iterator.next();
+            GeodesicResult segment = inverse(previous, point, ellipsoid, engine);
+            previous = point;
             segments.add(segment);
             double value = segment.distanceMetres();
             double next = sum + value;
@@ -313,10 +326,7 @@ public final class Geodesic {
             );
         }
 
-        GeodesicEngine engine = new GeodesicEngine(
-                ellipsoid.semiMajorAxisMetres(),
-                ellipsoid.flattening()
-        );
+        GeodesicEngine engine = engine(ellipsoid);
         GeodesicResult measurement = inverse(start, end, ellipsoid, engine);
         if (measurement.distanceMetres() == 0) {
             return GeodesicPath.from(
@@ -339,14 +349,23 @@ public final class Geodesic {
         );
         List<GeoPoint> points = new ArrayList<>(segmentCount + 1);
         points.add(start);
-        for (int index = 1; index < segmentCount; index++) {
-            points.add(direct(
-                    start,
-                    measurement.initialBearingDegrees(),
-                    measurement.distanceMetres() * index / segmentCount,
-                    ellipsoid,
-                    engine
-            ).destination());
+        if (segmentCount > 1) {
+            GeodesicEngine.Line line = engine.new Line(
+                    start.latitude(),
+                    start.longitude(),
+                    measurement.initialBearingDegrees()
+            );
+            for (int index = 1; index < segmentCount; index++) {
+                double distance =
+                        measurement.distanceMetres() * index / segmentCount;
+                if (!Double.isFinite(distance)) {
+                    // On an ellipsoid of about 1e307 m.
+                    throw new ConvertToolsException(ErrorCode.INVALID_NUMBER,
+                            "distanceMetres is not finite."
+                    );
+                }
+                points.add(destination(line.position(distance)));
+            }
         }
         points.add(end);
 
@@ -483,12 +502,7 @@ public final class Geodesic {
                 distanceMetres
         );
         return new DirectResult(
-                new GeoPoint(
-                        solution.latitudeDegrees(),
-                        GeoPoint.normalizeLongitude(
-                                solution.longitudeDegrees()
-                        )
-                ),
+                destination(solution),
                 normalizeBearing(solution.finalBearingDegrees()),
                 ellipsoid.id(),
                 DIRECT_ALGORITHM,
@@ -498,6 +512,13 @@ public final class Geodesic {
                 solution.geodesicScale12(),
                 solution.geodesicScale21(),
                 0 + solution.areaSquareMetres()
+        );
+    }
+
+    private static GeoPoint destination(GeodesicEngine.DirectSolution solution) {
+        return new GeoPoint(
+                solution.latitudeDegrees(),
+                GeoPoint.normalizeLongitude(solution.longitudeDegrees())
         );
     }
 

@@ -75,6 +75,11 @@ units-unknown-category,units,1,volume,metre,foot,UNKNOWN_UNIT_CATEGORY
 geodesic-inverse-latitude,geodesic-inverse,91,0,0,0,LATITUDE_OUT_OF_RANGE
 geodesic-inverse-longitude,geodesic-inverse,0,0,0,181,LONGITUDE_OUT_OF_RANGE
 geodesic-direct-negative-distance,geodesic-direct,0,0,45,-1,INVALID_ARGUMENT
+geodesic-direct-bearing-nan,geodesic-direct,0,0,NaN,1,INVALID_NUMBER
+geodesic-direct-bearing-infinite,geodesic-direct,0,0,1e999,1,INVALID_NUMBER
+geodesic-direct-distance-nan,geodesic-direct,0,0,45,NaN,INVALID_NUMBER
+geodesic-direct-distance-infinite,geodesic-direct,0,0,45,1e999,INVALID_NUMBER
+geodesic-direct-distance-minus-infinite,geodesic-direct,0,0,45,-1e999,INVALID_NUMBER
 triaxial-direct-too-long,triaxial-direct,1.4142135623730951 1 0.7071067811865476,40 30,45,100000,INPUT_LIMIT_EXCEEDED
 triaxial-direct-axis-ratio,triaxial-direct,11 1 1,0 0,45,1,INPUT_LIMIT_EXCEEDED
 triaxial-inverse-axis-ratio,triaxial-inverse,1e12 1 1,0 0,45 90,,INPUT_LIMIT_EXCEEDED
@@ -92,12 +97,70 @@ utm-easting-empty,utm-ups,36,N,,4420370,INVALID_NUMBER
 utm-easting-inner-space,utm-ups,36,N,500 000,4420370,INVALID_NUMBER
 utm-hemisphere-long-s,utm-ups,36,\u017f,500000,4420370,INVALID_HEMISPHERE
 utm-hemisphere-band-t,utm-ups,36,T,500000,4420370,INVALID_HEMISPHERE
+utm-hemisphere-band-f,utm-ups,21,F,400357.344,4257699.394,INVALID_HEMISPHERE
+utm-hemisphere-abbreviated-south,utm-ups,36,sou,500000,4420370,INVALID_HEMISPHERE
+utm-hemisphere-word-long-s,utm-ups,36,\u017fouth,500000,4420370,INVALID_HEMISPHERE
+utm-s-falklands,utm-ups,21,S,400357.344,4257699.394,AMBIGUOUS_HEMISPHERE
+utm-s-antalya-map-text,utm-ups,36,S,304024,4085894,AMBIGUOUS_HEMISPHERE
+utm-s-lower-case-spaces,utm-ups,36, s ,500000,4420370,AMBIGUOUS_HEMISPHERE
+utm-s-first-metre-of-band-s,utm-ups,36,S,500000,3540435,AMBIGUOUS_HEMISPHERE
+utm-s-last-metre-of-band-s,utm-ups,36,S,500000,4427758,AMBIGUOUS_HEMISPHERE
+utm-s-last-metre-far-from-the-meridian,utm-ups,36,S,0,4444213,AMBIGUOUS_HEMISPHERE
+utm-s-zone-first,utm-ups,61,S,500000,4420370,INVALID_ZONE
+utm-s-number-first,utm-ups,36,S,abc,4420370,INVALID_NUMBER
+utm-s-range-first,utm-ups,36,S,1000000.001,4420370,GRID_COORDINATE_OUT_OF_RANGE
 utm-zone-empty,utm-ups,,N,500000,4420370,INVALID_ZONE
+utm-text-s-antalya-map-text,utm-text,36S 304024 4085894,,,,AMBIGUOUS_HEMISPHERE
+utm-text-s-lower-case,utm-text,36s 304024 4085894,,,,AMBIGUOUS_HEMISPHERE
+utm-text-s-old-falklands-text,utm-text,21S  400357.344 E  4257699.394 N,,,,AMBIGUOUS_HEMISPHERE
+utm-text-wrong-band,utm-text,36T 304024 4085894,,,,INVALID_BAND
+utm-text-band-i,utm-text,36I 304024 4085894,,,,INVALID_HEMISPHERE
+utm-text-other-word,utm-text,36nord 304024 4085894,,,,INVALID_HEMISPHERE
+utm-text-ups-band-z,utm-text,UPS Z 2000000 2000000,,,,INVALID_HEMISPHERE
+utm-text-zone-61,utm-text,61N 304024 4085894,,,,INVALID_ZONE
+utm-text-zone-three-digits,utm-text,036N 304024 4085894,,,,INVALID_ZONE
+utm-text-comma-groups,utm-text,36N 304\u002c024 4085894,,,,INVALID_UTM
+utm-text-dot-groups,utm-text,36N 304.024 4085894,,,,INVALID_UTM
+utm-text-comma-groups-in-the-northing,utm-text,36N 304024 4\u002c085\u002c894,,,,INVALID_NUMBER
+utm-text-not-a-number,utm-text,36N abc 4085894,,,,INVALID_NUMBER
+utm-text-out-of-range,utm-text,36N 1000001 4085894,,,,GRID_COORDINATE_OUT_OF_RANGE
+utm-text-empty,utm-text,,,,,INVALID_UTM
+utm-text-no-letter,utm-text,36 304024 4085894,,,,INVALID_UTM
+utm-text-no-zone,utm-text,N 304024 4085894,,,,INVALID_UTM
+utm-text-zone-last,utm-text,304024 4085894 36N,,,,INVALID_UTM
+utm-text-no-northing,utm-text,36N 304024,,,,INVALID_UTM
+utm-text-four-numbers,utm-text,36N 304024 4085894 100,,,,INVALID_UTM
+utm-text-space-groups,utm-text,36N 304 024 4 085 894,,,,INVALID_UTM
+utm-text-space-groups-with-labels,utm-text,36N 304 024E 4085 894N,,,,INVALID_UTM
+utm-text-label-twice,utm-text,36N 304024E E 4085894 N,,,,INVALID_NUMBER
+utm-text-northing-first,utm-text,36N 4085894 N 304024 E,,,,INVALID_UTM
+utm-text-one-label,utm-text,36N 304024E 4085894,,,,INVALID_UTM
+utm-text-joined-by-comma,utm-text,36N 304024\u002c4085894,,,,INVALID_UTM
+utm-text-mgrs,utm-text,36SUF0402485894,,,,INVALID_UTM
+utm-text-negative-zone,utm-text,-36N 304024 4085894,,,,INVALID_UTM
+utm-text-comma-before-the-northing,utm-text,36N 304024 \u002c4085894,,,,INVALID_UTM
+utm-text-commas-before-both,utm-text,36N \u002c304024 \u002c4085894,,,,INVALID_UTM
+utm-text-comma-before-a-labelled-northing,utm-text,36N 304024E \u002c4085894N,,,,INVALID_UTM
+utm-text-dot-before-the-northing,utm-text,36N 304024 .4085894,,,,INVALID_UTM
+utm-text-joined-by-comma-and-a-height,utm-text,36N 304024\u002c4085894 1200,,,,INVALID_UTM
+utm-text-easting-in-two-groups,utm-text,36N 304 024,,,,INVALID_UTM
+utm-text-degrees-and-minutes,utm-text,41N 28 58,,,,INVALID_UTM
+utm-text-northing-in-two-parts,utm-text,36N 304024 E 4085 894,,,,INVALID_UTM
+utm-text-one-label-apart,utm-text,36N 304024 4 085894 N,,,,INVALID_UTM
+utm-text-labelled-northing-in-two-parts,utm-text,36N 304024 E 4085 894N,,,,INVALID_UTM
+utm-text-labelled-easting-in-two-parts,utm-text,36N 304 024E 4085894 N,,,,INVALID_UTM
+utm-text-metre-label-of-one-axis,utm-text,36N 304024 m E 4085894 m E,,,,INVALID_UTM
+utm-text-comma-after-the-letter,utm-text,36N\u002c 304024 4085894,,,,INVALID_UTM
+utm-text-long-s,utm-text,36\u017f 500000 6200000,,,,INVALID_UTM
+utm-text-long-s-apart,utm-text,36 \u017f 500000 6200000,,,,INVALID_UTM
+utm-text-labels-and-a-height,utm-text,36N 304024 E 4085894 N 100,,,,INVALID_UTM
+utm-text-ups-other-word,utm-text,UPS nord 2000000 1500000,,,,INVALID_HEMISPHERE
 utm-band-i,utm-band,36,I,500000,4420370,INVALID_BAND
 utm-band-o,utm-band,36,O,500000,4420370,INVALID_BAND
 utm-band-b,utm-band,36,B,500000,4420370,INVALID_BAND
 utm-band-two-letters,utm-band,36,ST,500000,4420370,INVALID_BAND
 utm-band-empty,utm-band,36,,500000,4420370,INVALID_BAND
+utm-band-word-south,utm-band,21,south,400357.344,4257699.394,INVALID_BAND
 utm-band-wrong-letter,utm-band,36,T,500000,4420370,INVALID_BAND
 utm-band-n-is-not-north,utm-band,36,N,500000,4420370,INVALID_BAND
 utm-band-zone-0,utm-band,0,S,500000,4420370,INVALID_ZONE

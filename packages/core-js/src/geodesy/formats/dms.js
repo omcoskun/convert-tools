@@ -287,7 +287,7 @@ export function parseNmea(text, axis) {
   }
   const source = typeof text === "string" ? text.trim() : "";
   if (!source) throw new ConvertToolsError("INVALID_ANGLE", "NMEA angle is empty or not a text.");
-  const fields = source.split(",");
+  const fields = source.split(",", 3);
   if (fields.length > 2) {
     throw new ConvertToolsError("INVALID_ANGLE", "NMEA angle has more than two comma-separated fields.");
   }
@@ -341,7 +341,9 @@ export function parseNmea(text, axis) {
  * @param {number} value degrees
  * @param {"latitude" | "longitude"} axis
  * @param {number} [minuteDigits=7] 0 … 9
- * @returns {string}
+ * @returns {string} e.g. `39°56.0019000'N`
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_ARGUMENT,
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE, INVALID_PRECISION
  */
 export function formatDdm(value, axis, minuteDigits = 7) {
   validateAxisValue(value, axis);

@@ -14,6 +14,8 @@ public record Rational(BigInteger numerator, BigInteger denominator) {
     private static final int MAX_DECIMAL_EXPONENT = 1000;
     private static final int MAX_INPUT_DIGITS = 4096;
     private static final int MAX_RATIONAL_DIGITS = 8192;
+    private static final BigInteger FIRST_TOO_LONG =
+            BigInteger.TEN.pow(MAX_RATIONAL_DIGITS);
     private static final Pattern SPACE_GROUPS = Pattern.compile(
             "[+-]?(?:\\d{1,3}(?: \\d{3})+|\\d*)"
                     + "(?:[.,](?:\\d{3}(?: \\d{3})* \\d{1,3}|\\d*))?(?:[eE][+-]?\\d+)?"
@@ -28,12 +30,10 @@ public record Rational(BigInteger numerator, BigInteger denominator) {
         Objects.requireNonNull(denominator, "denominator");
         requireDigitLimit(
                 numerator,
-                MAX_RATIONAL_DIGITS,
                 "Rational numerator"
         );
         requireDigitLimit(
                 denominator,
-                MAX_RATIONAL_DIGITS,
                 "Rational denominator"
         );
         if (denominator.signum() == 0) {
@@ -150,13 +150,14 @@ public record Rational(BigInteger numerator, BigInteger denominator) {
 
     private static void requireDigitLimit(
             BigInteger value,
-            int maximum,
             String label
     ) {
-        int digits = value.abs().toString().length();
-        if (digits > maximum) {
+        // Compared, not written out: the text of a number of 12 MB takes 40
+        // seconds.
+        if (value.abs().compareTo(FIRST_TOO_LONG) >= 0) {
             throw new ConvertToolsException(ErrorCode.INPUT_LIMIT_EXCEEDED,
-                    label + " must contain at most " + maximum + " digits."
+                    label + " must contain at most "
+                            + MAX_RATIONAL_DIGITS + " digits."
             );
         }
     }
@@ -199,17 +200,14 @@ public record Rational(BigInteger numerator, BigInteger denominator) {
     }
 
     public Integer exactFractionDigits() {
-        BigInteger value = denominator;
-        BigInteger two = BigInteger.TWO;
         BigInteger five = BigInteger.valueOf(5);
-        int twos = 0;
+        int twos = denominator.getLowestSetBit();
+        BigInteger value = denominator.shiftRight(twos);
         int fives = 0;
-        while (value.mod(two).signum() == 0) {
-            value = value.divide(two);
-            twos++;
-        }
-        while (value.mod(five).signum() == 0) {
-            value = value.divide(five);
+        BigInteger[] parts = value.divideAndRemainder(five);
+        while (parts[1].signum() == 0) {
+            value = parts[0];
+            parts = value.divideAndRemainder(five);
             fives++;
         }
         return value.equals(BigInteger.ONE) ? Math.max(twos, fives) : null;

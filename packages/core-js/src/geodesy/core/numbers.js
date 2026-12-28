@@ -60,6 +60,15 @@ export function pointFromValues(latitude, longitude) {
   );
 }
 
+/** Latitude, longitude and height; every value is read before a range is checked. */
+export function geodeticFromValues(latitudeValue, longitudeValue, heightValue) {
+  const latitude = parseCoordinateNumber(latitudeValue, "Latitude");
+  const longitude = parseCoordinateNumber(longitudeValue, "Longitude");
+  const height = parseMetres(heightValue, "Height");
+  validatePoint(latitude, longitude);
+  return { latitude, longitude, height };
+}
+
 export function normalizeLongitude(longitude) {
   if (longitude >= -180 && longitude <= 180) {
     return longitude;
@@ -75,7 +84,7 @@ export function fixed(value, digits) {
 }
 
 export function compactNumber(value, digits = 10) {
-  return fixed(value, digits)
-    .replace(/(\.\d*?)0+$/, "$1")
-    .replace(/\.$/, "");
+  const text = fixed(value, digits);
+  // Nine numbers in ten have nothing to cut off.
+  return text.endsWith("0") ? text.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "") : text;
 }

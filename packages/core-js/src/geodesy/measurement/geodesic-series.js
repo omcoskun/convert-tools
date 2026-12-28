@@ -387,8 +387,10 @@ export function createGeodesicModel(a, f) {
     etol2:
       (0.1 * Math.sqrt(TOL0)) /
       Math.sqrt((Math.max(0.001, Math.abs(f)) * Math.min(1, 1 - f / 2)) / 2),
-    a3x: Object.freeze(a3Coefficients(n)),
-    c3x: Object.freeze(c3Coefficients(n)),
-    c4x: Object.freeze(c4Coefficients(n)),
+    // Not frozen, though nothing writes to them: V8 keeps the numbers of a
+    // frozen array as objects, which made inverseGeodesic 1.8 times slower.
+    a3x: a3Coefficients(n),
+    c3x: c3Coefficients(n),
+    c4x: c4Coefficients(n),
   });
 }

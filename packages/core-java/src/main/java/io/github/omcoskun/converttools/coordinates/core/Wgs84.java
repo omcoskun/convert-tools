@@ -24,47 +24,14 @@ public final class Wgs84 {
     private Wgs84() {
     }
 
-    /**
-     * tan(χ) of the conformal latitude χ from tan(φ) (Karney 2011, Eqs. 7–9).
-     */
+    /** tan(χ) of the conformal latitude χ from tan(φ). */
     public static double conformalTangent(double tau) {
-        if (!Double.isFinite(tau)) {
-            return tau;
-        }
-        double tau1 = Math.hypot(1, tau);
-        double sigma = Math.sinh(eatanhe(tau / tau1));
-        return Math.hypot(1, sigma) * tau - sigma * tau1;
+        return ConformalLatitude.tangent(tau, ECCENTRICITY);
     }
 
-    /**
-     * Inverse of {@link #conformalTangent}: tan(φ) from tan(χ) by Newton's
-     * method (same iteration as GeographicLib Math::tauf).
-     */
+    /** Inverse of {@link #conformalTangent}: tan(φ) from tan(χ). */
     public static double inverseConformalTangent(double taup) {
-        double e2m = 1 - ECCENTRICITY_SQUARED;
-        double epsilon = Math.ulp(1.0);
-        double tolerance = Math.sqrt(epsilon) / 10;
-        double tauMaximum = 2 / Math.sqrt(epsilon);
-        double tau = Math.abs(taup) > 70
-                ? taup * Math.exp(eatanhe(1))
-                : taup / e2m;
-        double stepTolerance = tolerance * Math.max(1, Math.abs(taup));
-        if (!(Math.abs(tau) < tauMaximum)) {
-            return tau;
-        }
-        for (int iteration = 0; iteration < 5; iteration++) {
-            double estimate = conformalTangent(tau);
-            double delta = (taup - estimate) * (1 + e2m * tau * tau)
-                    / (e2m * Math.hypot(1, tau) * Math.hypot(1, estimate));
-            tau += delta;
-            if (!(Math.abs(delta) >= stepTolerance)) {
-                break;
-            }
-        }
-        return tau;
-    }
-
-    private static double eatanhe(double x) {
-        return ECCENTRICITY * Angles.atanh(ECCENTRICITY * x);
+        return ConformalLatitude.inverseTangent(
+                taup, ECCENTRICITY, ECCENTRICITY_SQUARED);
     }
 }

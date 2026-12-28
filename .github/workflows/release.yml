@@ -79,6 +79,9 @@ jobs:
       - name: Java contract checks
         run: npm run test:java
 
+      - name: JavaScript and Java agree
+        run: node contracts/tools/parity.mjs
+
       - name: Pack the npm tarball
         run: |
           npm run build --workspace @omcoskun/convert-tools
@@ -97,7 +100,7 @@ jobs:
       - name: Write the SHA-256 sums
         run: |
           cd "$RUNNER_TEMP/release"
-          sha256sum -- *.tgz *.jar > SHA256SUMS
+          sha256sum -- *.tgz *.jar *.pom > SHA256SUMS
           cat SHA256SUMS
 
       - name: Hand the files to the publishing job
@@ -165,6 +168,7 @@ jobs:
           gh release create "$GITHUB_REF_NAME"
           "$RUNNER_TEMP/release/omcoskun-convert-tools-${GITHUB_REF_NAME#v}.tgz"
           "$RUNNER_TEMP/release/convert-tools-${GITHUB_REF_NAME#v}.jar"
+          "$RUNNER_TEMP/release/convert-tools-${GITHUB_REF_NAME#v}.pom"
           "$RUNNER_TEMP/release/SHA256SUMS"
           --title "$GITHUB_REF_NAME"
           --notes "Değişiklikler: packages/core-js/CHANGELOG.md"

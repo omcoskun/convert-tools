@@ -1,0 +1,37 @@
+code,name,kind,axes,unit,datum,base,semi_major_axis,inverse_flattening,central_meridian,scale,false_easting,false_northing,west,south,east,north
+EPSG:2206,ED50 / 3-degree Gauss-Kruger zone 9,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,27,1,9500000,0,25.62,36.5,28.5,42.11
+EPSG:2207,ED50 / 3-degree Gauss-Kruger zone 10,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,30,1,10500000,0,28.5,36.07,31.5,41.46
+EPSG:2208,ED50 / 3-degree Gauss-Kruger zone 11,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,33,1,11500000,0,31.5,35.97,34.5,42.07
+EPSG:2209,ED50 / 3-degree Gauss-Kruger zone 12,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,36,1,12500000,0,34.5,35.81,37.5,42.15
+EPSG:2210,ED50 / 3-degree Gauss-Kruger zone 13,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,39,1,13500000,0,37.5,36.66,40.5,41.19
+EPSG:2211,ED50 / 3-degree Gauss-Kruger zone 14,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,42,1,14500000,0,40.5,37.02,43.5,41.6
+EPSG:2212,ED50 / 3-degree Gauss-Kruger zone 15,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,45,1,15500000,0,43.5,36.97,44.83,41.02
+EPSG:2319,ED50 / TM27,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,27,1,500000,0,25.62,36.5,28.5,42.11
+EPSG:2320,ED50 / TM30,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,30,1,500000,0,28.5,36.07,31.5,41.46
+EPSG:2321,ED50 / TM33,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,33,1,500000,0,31.5,35.97,34.5,42.07
+EPSG:2322,ED50 / TM36,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,36,1,500000,0,34.5,35.81,37.5,42.15
+EPSG:2323,ED50 / TM39,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,39,1,500000,0,37.5,36.66,40.5,41.19
+EPSG:2324,ED50 / TM42,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,42,1,500000,0,40.5,37.02,43.5,41.6
+EPSG:2325,ED50 / TM45,projected,northing easting,metre,European Datum 1950,EPSG:4230,6378388,297,45,1,500000,0,43.5,36.97,44.83,41.02
+EPSG:4230,ED50,geographic,latitude longitude,degree,European Datum 1950,,6378388,297,,,,,-16.1,25.71,48.61,84.73
+EPSG:5250,TUREF,geocentric,x y z,metre,Turkish National Reference Frame,,6378137,298.257222101,,,,,25.62,34.2,44.83,43.45
+EPSG:5251,TUREF,geographic3D,latitude longitude height,degree\u002c metre,Turkish National Reference Frame,,6378137,298.257222101,,,,,25.62,34.2,44.83,43.45
+EPSG:5252,TUREF,geographic,latitude longitude,degree,Turkish National Reference Frame,,6378137,298.257222101,,,,,25.62,34.2,44.83,43.45
+EPSG:5253,TUREF / TM27,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,27,1,500000,0,25.62,36.5,28.5,42.11
+EPSG:5254,TUREF / TM30,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,30,1,500000,0,28.5,36.07,31.5,41.46
+EPSG:5255,TUREF / TM33,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,33,1,500000,0,31.5,35.97,34.5,42.07
+EPSG:5256,TUREF / TM36,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,36,1,500000,0,34.5,35.81,37.5,42.15
+EPSG:5257,TUREF / TM39,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,39,1,500000,0,37.5,36.66,40.5,41.19
+EPSG:5258,TUREF / TM42,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,42,1,500000,0,40.5,37.02,43.5,41.6
+EPSG:5259,TUREF / TM45,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,45,1,500000,0,43.5,36.97,44.83,41.02
+EPSG:5269,TUREF / 3-degree Gauss-Kruger zone 9,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,27,1,9500000,0,25.62,36.5,28.5,42.11
+EPSG:5270,TUREF / 3-degree Gauss-Kruger zone 10,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,30,1,10500000,0,28.5,36.07,31.5,41.46
+EPSG:5271,TUREF / 3-degree Gauss-Kruger zone 11,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,33,1,11500000,0,31.5,35.97,34.5,42.07
+EPSG:5272,TUREF / 3-degree Gauss-Kruger zone 12,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,36,1,12500000,0,34.5,35.81,37.5,42.15
+EPSG:5273,TUREF / 3-degree Gauss-Kruger zone 13,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,39,1,13500000,0,37.5,36.66,40.5,41.19
+EPSG:5274,TUREF / 3-degree Gauss-Kruger zone 14,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,42,1,14500000,0,40.5,37.02,43.5,41.6
+EPSG:5275,TUREF / 3-degree Gauss-Kruger zone 15,projected,northing easting,metre,Turkish National Reference Frame,EPSG:5252,6378137,298.257222101,45,1,15500000,0,43.5,36.97,44.83,41.02
+EPSG:23035,ED50 / UTM zone 35N,projected,easting northing,metre,European Datum 1950,EPSG:4230,6378388,297,27,0.9996,500000,0,24,25.71,30,84.73
+EPSG:23036,ED50 / UTM zone 36N,projected,easting northing,metre,European Datum 1950,EPSG:4230,6378388,297,33,0.9996,500000,0,30,29.19,36,84.7
+EPSG:23037,ED50 / UTM zone 37N,projected,easting northing,metre,European Datum 1950,EPSG:4230,6378388,297,39,0.9996,500000,0,36,29.18,42,79.07
+EPSG:23038,ED50 / UTM zone 38N,projected,easting northing,metre,European Datum 1950,EPSG:4230,6378388,297,45,0.9996,500000,0,42,36.97,44.83,41.6

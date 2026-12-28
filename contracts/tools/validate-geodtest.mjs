@@ -52,6 +52,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { runReference as runSolver } from "./lib/reference-runner.mjs";
+import { printToolVersions } from "./lib/tool-versions.mjs";
 
 const EXPECTED_MD5 = "3461c4dc2500a8bad9394cd530b13dbe";
 const EXPECTED_ROWS = 500000;
@@ -451,6 +452,7 @@ if (ambiguousMismatches) errors.push(`ambiguous rule mismatches: ${ambiguousMism
 
 let referenceMaxima = null;
 if (options.reference) {
+  printToolVersions([options.reference]);
   const inverseOutput = runReference(
     options.reference,
     ["-i", "-f", "-p", "9"],

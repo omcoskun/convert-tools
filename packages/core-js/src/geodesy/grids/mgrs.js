@@ -7,7 +7,7 @@
 // a 100 km square is accepted only if it can lie in the stated latitude band.
 
 import { latitudeBandIndex, utmUpsForward, utmUpsInverse } from "../projections/utm-ups.js";
-import { gridMetres } from "../core/arguments.js";
+import { gridMetres, isNamedPoint, namedPointValues, requireNamedPoint } from "../core/arguments.js";
 import { ConvertToolsError } from "../../errors.js";
 import { compactCode, hasSplitDigits, upperAscii } from "../../text.js";
 
@@ -19,6 +19,11 @@ const ANGLE_EPSILON = 2 ** -46; // degrees; GeographicLib MGRS angeps
 // GeographicLib MGRS::CheckCoords: a coordinate on the excluded upper end
 // (max easting, or max south northing) is shifted down by 2^-(53-25) m.
 const BOUNDARY_EPSILON = 2 ** -28;
+
+// A grid point taken through latitude and longitude comes back within a few
+// nanometres; 1 µm is the resolution GeographicLib's MGRS works at.
+const SOURCE_GRID_TOLERANCE_METRES = 1e-6;
+const UTM_FALSE_NORTHING = 10000000;
 
 const LATITUDE_BANDS = "CDEFGHJKLMNPQRSTUVWX";
 const UTM_COLUMNS = ["ABCDEFGH", "JKLMNPQR", "STUVWXYZ"];
@@ -132,15 +137,83 @@ function digitText(micrometres, tileIndex, precision) {
   return String(value).padStart(precision, "0");
 }
 
+// Northing counted from the equator, so that the equator is the same line as
+// 0 m north and as 10 000 000 m south.
+function signedNorthing(grid) {
+  return grid.zone !== 0 && !grid.north ? grid.northing - UTM_FALSE_NORTHING : grid.northing;
+}
+
+function isGrid({ zone, north, easting, northing }) {
+  return Number.isInteger(zone) && typeof north === "boolean" && Number.isFinite(easting) && Number.isFinite(northing);
+}
+
+/**
+ * The UTM/UPS coordinates of a point. Those it was entered with, in
+ * `sourceGrid` or beside the point as in a result of decodeMgrs, are used as
+ * they are, so whole metres stay whole instead of coming back a few
+ * nanometres short and losing an MGRS digit:
+ * - those of an MGRS square keep the zone of the code, even where the point
+ *   lies in the neighbouring zone (as GeoConvert does);
+ * - other UTM/UPS coordinates are kept when they are the point's coordinates
+ *   in its standard zone.
+ * A point whose latitude or longitude was changed afterwards is projected.
+ */
+export function gridOf(point, latitude, longitude) {
+  const beside = point.sourceGrid == null;
+  const entered = beside ? point : point.sourceGrid;
+  if (!isGrid(entered)) {
+    if (beside) return utmUpsForward(latitude, longitude);
+    // Numbers that became text on the way would lose the last MGRS digit.
+    throw new ConvertToolsError("INVALID_ARGUMENT", "sourceGrid must have a whole zone, a boolean north and numeric metres.");
+  }
+  if (beside ? point.cellMetres !== undefined : point.sourceKind === "cell") {
+    const own = utmUpsInverse(
+      entered.zone,
+      entered.north,
+      entered.easting,
+      entered.northing,
+      { latitudeLimit: false },
+    );
+    if (own.latitude === latitude && own.longitude === longitude) return entered;
+  }
+  const projected = utmUpsForward(latitude, longitude);
+  return entered.zone === projected.zone &&
+    (entered.zone !== 0 || entered.north === projected.north) &&
+    Math.abs(entered.easting - projected.easting) <= SOURCE_GRID_TOLERANCE_METRES &&
+    Math.abs(signedNorthing(entered) - signedNorthing(projected)) <= SOURCE_GRID_TOLERANCE_METRES
+    ? entered
+    : projected;
+}
+
 /**
  * Encodes a WGS 84 point as MGRS. Digits are truncated, never rounded, so the
  * code names the square that contains the point.
- * @param {number} latitude degrees
- * @param {number} longitude degrees
+ *
+ * Call it with one object, encodeMgrs({ latitude, longitude }, precision): its
+ * order cannot be mistaken. A point from fromUtmUps, fromUtmBand, fromMgrs or
+ * decodeMgrs keeps the digits and the zone it was entered with under the same
+ * conditions as in coordinateResults, so both write the same code. Its latitude
+ * and longitude alone can come back a few nanometres short and give the
+ * neighbouring square.
+ * @param {number | import("../../types.js").CoordinateInput} latitude degrees,
+ *   or the point
+ * @param {number} [longitude] degrees; after a point, the precision
  * @param {number} [precision=5] digits per axis: 0 (100 km) … 5 (1 m)
  * @returns {string} e.g. "38SLC3918701405"; the zone always has two digits
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_PRECISION,
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE; for a point also
+ *   INVALID_ARGUMENT, INVALID_NUMBER (text), UNSUPPORTED_CRS (a `crs` other than
+ *   WGS 84), INVALID_ZONE and GRID_COORDINATE_OUT_OF_RANGE (grid coordinates
+ *   of an MGRS square that were changed)
  */
 export function encodeMgrs(latitude, longitude, precision = 5) {
+  if (isNamedPoint(latitude)) {
+    requireNamedPoint(latitude, arguments, 2);
+    const digits = longitude === undefined ? 5 : longitude;
+    validatePrecision(digits);
+    const point = namedPointValues(latitude);
+    return encodeGridAsMgrs(gridOf(latitude, point.latitude, point.longitude), point.latitude, digits);
+  }
   validatePrecision(precision);
   return encodeGridAsMgrs(utmUpsForward(latitude, longitude), latitude, precision);
 }
@@ -238,8 +311,10 @@ function lookup(alphabet, character) {
  * @param {string} value e.g. "38SLC3918701405" or "38S LC 39187 01405"
  * @param {boolean} [center=true] any other type is refused, so that
  *   codes.map(decodeMgrs) fails instead of taking the index for `center`
- * @returns {{latitude: number, longitude: number, zone: number, north: boolean,
- *   easting: number, northing: number, precision: number, cellMetres: number}}
+ * @returns {import("../../types.js").MgrsCell}
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_MGRS,
+ *   MGRS_SQUARE_NOT_IN_BAND, INVALID_ARGUMENT (center),
+ *   GRID_COORDINATE_OUT_OF_RANGE
  */
 export function decodeMgrs(value, center = true) {
   if (typeof center !== "boolean") {
@@ -335,7 +410,7 @@ export function decodeMgrs(value, center = true) {
 }
 
 /**
- * Inserts spaces between MGRS parts for display: "38S LC 39187 01405".
+ * Inserts spaces between MGRS parts for display: "38 S LC 39187 01405".
  * Returns the normalised input unchanged if it is not MGRS-shaped.
  * @param {string} value
  * @returns {string}

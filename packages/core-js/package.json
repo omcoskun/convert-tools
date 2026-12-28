@@ -22,22 +22,57 @@
   "sideEffects": false,
   "main": "./dist/cjs/index.js",
   "module": "./src/index.js",
+  "types": "./src/index.d.ts",
   "exports": {
     ".": {
-      "import": "./src/index.js",
-      "require": "./dist/cjs/index.js"
+      "import": {
+        "types": "./src/index.d.ts",
+        "default": "./src/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
     },
     "./units": {
-      "import": "./src/units/index.js",
-      "require": "./dist/cjs/units/index.js"
+      "import": {
+        "types": "./src/units/index.d.ts",
+        "default": "./src/units/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/units/index.d.ts",
+        "default": "./dist/cjs/units/index.js"
+      }
     },
     "./length": {
-      "import": "./src/units/index.js",
-      "require": "./dist/cjs/units/index.js"
+      "import": {
+        "types": "./src/units/index.d.ts",
+        "default": "./src/units/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/units/index.d.ts",
+        "default": "./dist/cjs/units/index.js"
+      }
     },
     "./geodesy": {
-      "import": "./src/geodesy/index.js",
-      "require": "./dist/cjs/geodesy/index.js"
+      "import": {
+        "types": "./src/geodesy/index.d.ts",
+        "default": "./src/geodesy/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/geodesy/index.d.ts",
+        "default": "./dist/cjs/geodesy/index.js"
+      }
+    },
+    "./turkiye": {
+      "import": {
+        "types": "./src/turkiye/index.d.ts",
+        "default": "./src/turkiye/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/turkiye/index.d.ts",
+        "default": "./dist/cjs/turkiye/index.js"
+      }
     },
     "./package.json": "./package.json"
   },
@@ -45,7 +80,8 @@
     "src",
     "dist/cjs",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "engines": {
     "node": ">=20"

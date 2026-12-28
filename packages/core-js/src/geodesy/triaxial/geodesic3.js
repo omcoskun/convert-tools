@@ -33,8 +33,9 @@ const SEQUENCE = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20];
 const STEP_TOLERANCE = 2e-15;
 const MAX_SPLIT = 12;
 // Limits of the solvers, reported as INPUT_LIMIT_EXCEEDED by index.js: the
-// inverse's work grows about as (a/c)² (0.4 s at 10), the direct's with its
-// number of macro steps (about 0.3 s for the longest line).
+// inverse's work grows about as (a/c)² (1.5 s at 10 for the slowest pair
+// found), the direct's with its number of macro steps (0.8 s for the longest
+// line).
 export const MAX_AXIS_RATIO = 10;
 export const MAX_DIRECT_STEPS = 20000;
 // Rays in the azimuth fan of the inverse problem.

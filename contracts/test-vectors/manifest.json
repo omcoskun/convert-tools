@@ -48,26 +48,26 @@
     },
     {
       "name": "geodesic-direct-ellipsoids.csv",
-      "rows": 760,
-      "sha256": "4b4b4fa73f40394318b88cb50f89980e0440231133379e6b3c23e79c5457bdb4",
-      "source": "GeodSolve -f -p 9 -e a f (sphere, f = 1/150, f = 1/50, f = -1/150, f = -1/50)"
+      "rows": 912,
+      "sha256": "f26342f3007989e2af031d3c2d1fb837bf95c347d9b71ee303b2f9bb78ff81c6",
+      "source": "GeodSolve -f -p 9 -e a f (sphere, f = 1/150, f = 1/50, f = -1/150, f = -1/50, f = 0.0099)"
     },
     {
       "name": "geodesic-direct.csv",
       "rows": 1005,
-      "sha256": "ad69b96d0dc3aaaaa2a9f88c16853c36b94e0feb8d569380b092052f6cfb7edb",
+      "sha256": "75a41779ce41a383ebfe58e0b52f73153b441d291817e933fa9ad38f8b729ba6",
       "source": "GeodSolve -f -p 9 (lat2, lon2, azi2, a12, m12, M12, M21, S12)"
     },
     {
       "name": "geodesic-ellipsoids.csv",
       "rows": 2000,
-      "sha256": "55e4cebed51699f62992d67e630d9349368f4763fddbb8617a9c2d2e08f2c3b6",
+      "sha256": "0cfeb37dfff5f49ba5814af47d65378a382bbacf9f25a407469ea1a28c457dd8",
       "source": "GeodSolve -i -f -p 9 -e a f (sphere, f = 1/150, f = 1/50, f = -1/150, f = -1/50)"
     },
     {
       "name": "geodesic-wgs84.csv",
       "rows": 2533,
-      "sha256": "7e7836477ebf4b561fa99da24cd1135688afc79a93bb90320d944ae92540e147",
+      "sha256": "e41ceee327e676008a0473979cf6b349637c2ce88b396ea9a3d8a0daa94dfde4",
       "source": "GeodSolve -i -f -p 9 (azi1, azi2, s12, a12, m12, M12, M21, S12)"
     },
     {
@@ -84,10 +84,22 @@
       "source": "GeographicLib Georef::Forward(lat, lon, PRECISION) and Georef::Reverse(centerp=true) via geographiclib-helper"
     },
     {
+      "name": "grid-factors.csv",
+      "rows": 2912,
+      "sha256": "e9e5d6247822f1ba013179d561ee162c595fe75f4e52dcc06cf564ca7ec9b199",
+      "source": "GeoConvert -s -c -p 9 (standard zones and UPS); TransverseMercatorProj -l LON0 -k 0.9996 -p 9 (forced zone 1 to 60); ConicProj -c LAT LAT -l 0 -k 0.994 -p 9 with LAT 90 or -90 (forced zone 0)"
+    },
+    {
       "name": "holdout.txt",
       "rows": 1,
       "sha256": "e056a35db086947e2f5969d747f0a7517bff00c7ffff1f9e7b47b72bfac9d948",
       "source": "Switch of the hold-out checks: enabled or disabled"
+    },
+    {
+      "name": "local-frame.csv",
+      "rows": 2050,
+      "sha256": "3fb1262d3834f95b06dfc821b639f327d8af030f2419c962392c480005f6cd8a",
+      "source": "CartConvert -l LAT0 LON0 H0 -p 9 (forward: lat lon h -> east north up) and CartConvert -r -l LAT0 LON0 H0 -p 9 (inverse); far points placed with GeodSolve -p 9"
     },
     {
       "name": "mgrs-cell.csv",
@@ -174,6 +186,12 @@
       "source": "Geod3Solve -i -t a b c -p 15 (alp1, alp2, s12)"
     },
     {
+      "name": "turkiye-tm.csv",
+      "rows": 3549,
+      "sha256": "ae7fc6babfd94ab77167e8f11b0a7ab448cc44c02944b3f9614a365388a55bd5",
+      "source": "cs2cs BASE CODE -f %.9f (forward) and cs2cs CODE BASE -f %.14f (inverse), PROJ 9.9.0, EPSG dataset v13.102; codes and base CRS from contracts/turkiye-crs.csv"
+    },
+    {
       "name": "unit-conversions.csv",
       "rows": 4,
       "sha256": "5b89ddccb0135562d04820df475f1b9a852a104c03181213b49608a600dba155",
@@ -190,6 +208,12 @@
       "rows": 2966,
       "sha256": "8b269914195b78b3f26d19df128031514225fec3b8507cc22ba33c9723ee45b7",
       "source": "GeoConvert -g -p 9 with input 'ZONEh EASTING NORTHING'"
+    },
+    {
+      "name": "wgs84-proj.csv",
+      "rows": 800,
+      "sha256": "3b94c680c487adad7e7eceee979ad188df3a944b0c1b70676e4b9db6eae99102",
+      "source": "cs2cs EPSG:4326 CODE -f %.9f (UTM 326xx and 327xx, UPS 5041 and 5042; x is the easting, y the northing) and cs2cs EPSG:4979 EPSG:4978 -f %.9f, PROJ 9.9.0, EPSG dataset v13.102"
     }
   ],
   "skipped": {

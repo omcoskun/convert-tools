@@ -3,18 +3,18 @@ package io.github.omcoskun.converttools.coordinates.projection;
 import io.github.omcoskun.converttools.ConvertToolsException;
 import io.github.omcoskun.converttools.ErrorCode;
 import io.github.omcoskun.converttools.coordinates.core.Angles;
+import io.github.omcoskun.converttools.coordinates.core.TransverseMercator;
 import io.github.omcoskun.converttools.coordinates.core.Wgs84;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
 import io.github.omcoskun.converttools.coordinates.model.GridCoordinate;
+import io.github.omcoskun.converttools.coordinates.model.GridFactors;
+import io.github.omcoskun.converttools.geodesy.Ellipsoid;
 
 /**
  * UTM and UPS on WGS 84.
  *
- * <p>Transverse Mercator uses Krüger's series to sixth order in the third
- * flattening n, as given by C. F. F. Karney, "Transverse Mercator with an
- * accuracy of a few nanometers", J. Geodesy 85(8), 475–485 (2011),
- * arXiv:1002.1417. Within 3900 km of the central meridian the series error is
- * below 5 nm. UPS is the polar stereographic projection with k0 = 0.994.
+ * <p>UTM is the transverse Mercator projection of {@link TransverseMercator}
+ * with k0 = 0.9996. UPS is the polar stereographic projection with k0 = 0.994.
  * Zone selection follows NGA.SIG.0012 and GeographicLib's
  * UTMUPS::StandardZone, including longitude +180° belonging to zone 1.
  * Same algorithm as the JavaScript core's {@code projections/utm-ups.js}.
@@ -29,44 +29,8 @@ public final class UtmUps {
     private static final double UTM_GRID_SLACK = 1e-6; // metres
     private static final double UPS_LIMIT_LATITUDE = 60;
 
-    private static final double N = Wgs84.THIRD_FLATTENING;
-
-    // Karney (2011) Eq. 29: A = a / (1 + n) · (1 + n²/4 + n⁴/64 + n⁶/256 + …)
-    private static final double RECTIFYING_RADIUS =
-            Wgs84.SEMI_MAJOR_AXIS / (1 + N)
-                    * polynomial(new double[]{1, 0, 1.0 / 4, 0, 1.0 / 64, 0, 1.0 / 256}, N);
-
-    // Karney (2011) Eq. 35, terms through n⁶. ALPHA[j] = α_j.
-    private static final double[] ALPHA = {
-            0,
-            polynomial(new double[]{0, 1.0 / 2, -2.0 / 3, 5.0 / 16, 41.0 / 180,
-                    -127.0 / 288, 7891.0 / 37800}, N),
-            polynomial(new double[]{0, 0, 13.0 / 48, -3.0 / 5, 557.0 / 1440,
-                    281.0 / 630, -1983433.0 / 1935360}, N),
-            polynomial(new double[]{0, 0, 0, 61.0 / 240, -103.0 / 140,
-                    15061.0 / 26880, 167603.0 / 181440}, N),
-            polynomial(new double[]{0, 0, 0, 0, 49561.0 / 161280,
-                    -179.0 / 168, 6601661.0 / 7257600}, N),
-            polynomial(new double[]{0, 0, 0, 0, 0, 34729.0 / 80640,
-                    -3418889.0 / 1995840}, N),
-            polynomial(new double[]{0, 0, 0, 0, 0, 0, 212378941.0 / 319334400}, N)
-    };
-
-    // Karney (2011) Eq. 36, terms through n⁶. BETA[j] = β_j.
-    private static final double[] BETA = {
-            0,
-            polynomial(new double[]{0, 1.0 / 2, -2.0 / 3, 37.0 / 96, -1.0 / 360,
-                    -81.0 / 512, 96199.0 / 604800}, N),
-            polynomial(new double[]{0, 0, 1.0 / 48, 1.0 / 15, -437.0 / 1440,
-                    46.0 / 105, -1118711.0 / 3870720}, N),
-            polynomial(new double[]{0, 0, 0, 17.0 / 480, -37.0 / 840,
-                    -209.0 / 4480, 5569.0 / 90720}, N),
-            polynomial(new double[]{0, 0, 0, 0, 4397.0 / 161280, -11.0 / 504,
-                    -830251.0 / 7257600}, N),
-            polynomial(new double[]{0, 0, 0, 0, 0, 4583.0 / 161280,
-                    -108847.0 / 3991680}, N),
-            polynomial(new double[]{0, 0, 0, 0, 0, 0, 20648693.0 / 638668800}, N)
-    };
+    private static final TransverseMercator UTM =
+            new TransverseMercator(Ellipsoid.WGS84, Wgs84.UTM_SCALE);
 
     private static final double POLAR_C = (1 - Wgs84.FLATTENING)
             * Math.exp(Wgs84.ECCENTRICITY * Angles.atanh(Wgs84.ECCENTRICITY));
@@ -78,14 +42,6 @@ public final class UtmUps {
             polarRadius(UPS_LIMIT_LATITUDE) + 1e-6;
 
     private UtmUps() {
-    }
-
-    private static double polynomial(double[] coefficients, double x) {
-        double result = 0;
-        for (int k = coefficients.length - 1; k >= 0; k--) {
-            result = result * x + coefficients[k];
-        }
-        return result;
     }
 
     private static boolean isNegative(double value) {
@@ -102,102 +58,6 @@ public final class UtmUps {
                 && easting <= 1000000 + UTM_GRID_SLACK
                 && northing >= -UTM_GRID_SLACK
                 && northing <= 10000000 + UTM_GRID_SLACK;
-    }
-
-    /** Transverse Mercator forward; returns {x, y} without false origin. */
-    private static double[] transverseMercatorForward(
-            double centralLongitude,
-            double scale,
-            double latitude,
-            double longitude
-    ) {
-        double lat = latitude;
-        double lon = Angles.angDiff(centralLongitude, longitude);
-        double latitudeSign = isNegative(lat) ? -1 : 1;
-        double longitudeSign = isNegative(lon) ? -1 : 1;
-        lat *= latitudeSign;
-        lon *= longitudeSign;
-        boolean backside = lon > 90;
-        if (backside) {
-            if (lat == 0) {
-                latitudeSign = -1;
-            }
-            lon = 180 - lon;
-        }
-
-        double[] phi = Angles.sincosd(lat);
-        double[] lambda = Angles.sincosd(lon);
-        double xip;
-        double etap;
-        if (lat != 90) {
-            double taup = Wgs84.conformalTangent(phi[0] / phi[1]);
-            xip = Math.atan2(taup, lambda[1]);
-            etap = Angles.asinh(lambda[0] / Math.hypot(taup, lambda[1]));
-        } else {
-            xip = Math.PI / 2;
-            etap = 0;
-        }
-
-        double xi = xip;
-        double eta = etap;
-        for (int j = 1; j <= 6; j++) {
-            xi += ALPHA[j] * Math.sin(2 * j * xip) * Math.cosh(2 * j * etap);
-            eta += ALPHA[j] * Math.cos(2 * j * xip) * Math.sinh(2 * j * etap);
-        }
-        return new double[]{
-                RECTIFYING_RADIUS * scale * eta * longitudeSign,
-                RECTIFYING_RADIUS * scale * (backside ? Math.PI - xi : xi) * latitudeSign
-        };
-    }
-
-    /** Transverse Mercator inverse; returns {latitude, longitude}. */
-    private static double[] transverseMercatorInverse(
-            double centralLongitude,
-            double scale,
-            double x,
-            double y
-    ) {
-        double xi = y / (RECTIFYING_RADIUS * scale);
-        double eta = x / (RECTIFYING_RADIUS * scale);
-        double xiSign = isNegative(xi) ? -1 : 1;
-        double etaSign = isNegative(eta) ? -1 : 1;
-        xi *= xiSign;
-        eta *= etaSign;
-        boolean backside = xi > Math.PI / 2;
-        if (backside) {
-            xi = Math.PI - xi;
-        }
-
-        double xip = xi;
-        double etap = eta;
-        for (int j = 1; j <= 6; j++) {
-            xip -= BETA[j] * Math.sin(2 * j * xi) * Math.cosh(2 * j * eta);
-            etap -= BETA[j] * Math.cos(2 * j * xi) * Math.sinh(2 * j * eta);
-        }
-
-        double s = Math.sinh(etap);
-        double c = Math.max(0, Math.cos(xip));
-        double r = Math.hypot(s, c);
-        double latitude;
-        double longitude;
-        if (r != 0) {
-            longitude = Angles.atan2d(s, c);
-            latitude = Angles.atand(
-                    Wgs84.inverseConformalTangent(Math.sin(xip) / r)
-            );
-        } else {
-            latitude = 90;
-            longitude = 0;
-        }
-        latitude *= xiSign;
-        if (backside) {
-            longitude = 180 - longitude;
-        }
-        longitude *= etaSign;
-        return new double[]{
-                latitude,
-                Angles.angNormalize(longitude + centralLongitude)
-        };
     }
 
     /** MGRS/UTM latitude band index in [-10, 9] (C = -10 … X = 9). */
@@ -282,9 +142,7 @@ public final class UtmUps {
             );
         }
         double lon0 = centralMeridian(zone);
-        double[] xy = transverseMercatorForward(
-                lon0, Wgs84.UTM_SCALE, latitude, longitude
-        );
+        double[] xy = UTM.forward(lon0, latitude, longitude);
         double easting = xy[0] + UTM_FALSE_EASTING;
         double northing = xy[1] + (north ? 0 : UTM_FALSE_NORTHING);
         if (!isInsideUtmGrid(easting, northing)) {
@@ -322,9 +180,8 @@ public final class UtmUps {
                     "UTM easting or northing is outside the supported range."
             );
         }
-        double[] point = transverseMercatorInverse(
+        double[] point = UTM.inverse(
                 lon0,
-                Wgs84.UTM_SCALE,
                 easting - UTM_FALSE_EASTING,
                 northing - (north ? 0 : UTM_FALSE_NORTHING)
         );
@@ -399,6 +256,11 @@ public final class UtmUps {
         return new CoordinatePoint(latitude, longitude);
     }
 
+    /** As {@link #forward(double, double)}, with an order that is named. */
+    public static GridCoordinate forward(CoordinatePoint point) {
+        return forward(point.latitude(), point.longitude());
+    }
+
     public static GridCoordinate forward(double latitude, double longitude) {
         int zone = standardUtmZone(latitude, longitude);
         return zone == 0
@@ -434,6 +296,54 @@ public final class UtmUps {
         return zone == 0
                 ? upsInverse(north, easting, northing)
                 : utmInverse(zone, north, easting, northing, latitudeLimit);
+    }
+
+    /** Convergence and scale of the grid {@link #forward} gives a point. */
+    public static GridFactors gridFactors(CoordinatePoint point) {
+        return gridFactors(
+                point, standardUtmZone(point.latitude(), point.longitude()));
+    }
+
+    /**
+     * Convergence and scale in a requested UTM zone, or in UPS for zone 0. The
+     * point must be one the forward projection of that zone accepts.
+     */
+    public static GridFactors gridFactors(CoordinatePoint point, int zone) {
+        double latitude = point.latitude();
+        double longitude = point.longitude();
+        // The projection checks the zone and the point.
+        GridCoordinate grid = zone == 0
+                ? upsForward(latitude, longitude)
+                : utmForward(latitude, longitude, zone);
+        double[] factors = zone == 0
+                ? polarFactors(latitude, longitude, grid.north())
+                : UTM.factors(centralMeridian(zone), latitude, longitude);
+        // + 0.0 turns -0.0 on the central meridian and the equator into 0.0.
+        return new GridFactors(
+                zone, grid.north(), factors[0] + 0.0, factors[1]);
+    }
+
+    /**
+     * {convergence in degrees, scale} of UPS. Port of GeographicLib 2.7
+     * {@code PolarStereographic::Forward} ({@code src/PolarStereographic.cpp};
+     * MIT/X11 licence, Copyright (c) Charles Karney 2008-2022).
+     */
+    private static double[] polarFactors(
+            double latitude,
+            double longitude,
+            boolean north
+    ) {
+        double lat = north ? latitude : -latitude;
+        double tau = Angles.tand(lat);
+        double scale = lat != 90
+                ? polarRadius(lat) / Wgs84.SEMI_MAJOR_AXIS * Math.hypot(1, tau)
+                        * Math.sqrt(1 - Wgs84.ECCENTRICITY_SQUARED
+                                + Wgs84.ECCENTRICITY_SQUARED / (1 + tau * tau))
+                : Wgs84.UPS_SCALE;
+        return new double[]{
+                Angles.angNormalize(north ? longitude : -longitude),
+                scale
+        };
     }
 
     private static void validateUtmZone(int zone) {

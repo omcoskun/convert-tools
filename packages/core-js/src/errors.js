@@ -1,7 +1,7 @@
 /**
  * Stable error codes, identical to the Java core's ErrorCode enum and to
  * contracts/error-codes.json.
- * @type {readonly string[]}
+ * @type {readonly import("./errors.js").ErrorCode[]}
  */
 export const ERROR_CODES = Object.freeze([
   "INVALID_ARGUMENT",
@@ -16,10 +16,12 @@ export const ERROR_CODES = Object.freeze([
   "INVALID_ANGLE",
   "INVALID_ZONE",
   "INVALID_HEMISPHERE",
+  "AMBIGUOUS_HEMISPHERE",
   "INVALID_BAND",
   "OUTSIDE_UTM_DOMAIN",
   "OUTSIDE_UPS_DOMAIN",
   "GRID_COORDINATE_OUT_OF_RANGE",
+  "INVALID_UTM",
   "INVALID_MGRS",
   "MGRS_SQUARE_NOT_IN_BAND",
   "OUTSIDE_MGRS_DOMAIN",
@@ -48,7 +50,7 @@ const KNOWN_CODES = new Set(ERROR_CODES);
  */
 export class ConvertToolsError extends Error {
   /**
-   * @param {string} code one of {@link ERROR_CODES}
+   * @param {import("./errors.js").ErrorCode} code one of {@link ERROR_CODES}
    * @param {string} message
    */
   constructor(code, message) {
@@ -57,7 +59,7 @@ export class ConvertToolsError extends Error {
     }
     super(message);
     this.name = "ConvertToolsError";
-    /** @type {string} */
+    /** @type {import("./errors.js").ErrorCode} */
     this.code = code;
   }
 }

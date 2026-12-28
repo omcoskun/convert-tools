@@ -24,6 +24,7 @@ const {
   fromGeoref,
   fromMgrs,
   fromUtmBand,
+  fromUtmText,
   fromUtmUps,
   geodeticToEcef,
   normalizeEpsg,
@@ -48,7 +49,7 @@ const near = (actual, expected, tolerance, label) =>
 
 test("angle texts are read as contracts/angle-cases.csv says", () => {
   const rows = readCsv(new URL("angle-cases.csv", CONTRACTS), ["text", "axis", "expected", "geographiclib"]);
-  assert.ok(rows.length > 140);
+  assert.equal(rows.length, 188);
   const failures = [];
   for (const row of rows) {
     const text = unescapeCell(row.text);
@@ -69,6 +70,7 @@ test("accepted inputs give the values in contracts/input-cases.csv", () => {
   const operations = {
     "decimal-degrees": ({ a, b }) => fromDecimalDegrees(a, b),
     "utm-ups": ({ a, b, c, d }) => fromUtmUps(a, b, c, d),
+    "utm-text": ({ a }) => fromUtmText(a),
     "utm-band": ({ a, b, c, d }) => fromUtmBand(a, b, c, d),
     mgrs: ({ a }) => fromMgrs(a),
     crs: ({ a, b, c, d }) => {
@@ -78,6 +80,7 @@ test("accepted inputs give the values in contracts/input-cases.csv", () => {
     length: ({ a, b, c }) => ({ latitude: Number(convertLength(a, b, c).value), longitude: 0 }),
   };
   const rows = readCsv(new URL("input-cases.csv", CONTRACTS), ["id", "operation", "a", "b", "c", "d", "first", "second"]);
+  assert.equal(rows.length, 57);
   for (const row of rows) {
     const cells = Object.fromEntries(Object.entries(row).map(([key, cell]) => [key, unescapeCell(cell)]));
     const point = operations[row.operation](cells);
@@ -100,7 +103,7 @@ test("an MGRS square keeps its digits and zone at every precision (GeoConvert)",
     }
     const [zone, easting, northing] = row.utm_ups.split(" ");
     const letter = zone.slice(-1).toUpperCase();
-    const prefix = zone.length === 1 ? `UPS ${letter}` : `${Number(zone.slice(0, -1))}${letter}`;
+    const prefix = zone.length === 1 ? `UPS ${letter}` : `${Number(zone.slice(0, -1))}${letter === "S" ? "south" : letter}`;
     const { utmUps } = coordinateResults(source);
     // GeoConvert keeps the zone of a square whose centre lies beyond 80°S or
     // 84°N; UTM ends there, and fromUtmUps would refuse its own library's text.
@@ -108,7 +111,7 @@ test("an MGRS square keeps its digits and zone at every precision (GeoConvert)",
       beyondUtm.push(row.source);
       if (!utmUps.startsWith("UPS ")) failures.push(`${row.source}: ${utmUps}`);
     } else if (utmUps !== `${prefix}  ${easting} E  ${northing} N`) failures.push(`${row.source}: ${utmUps}`);
-    const [, written, hemisphere, x, y] = /^(UPS |\d+)([NS]) {2}(\S+) E {2}(\S+) N$/.exec(utmUps);
+    const [, written, hemisphere, x, y] = /^(UPS |\d+)([NS]|south) {2}(\S+) E {2}(\S+) N$/.exec(utmUps);
     const back = fromUtmUps(written === "UPS " ? 0 : written, hemisphere, x, y);
     const [a, b] = [source, back].map((point) => geodesy.geodeticToEcef(point.latitude, point.longitude, 0));
     if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 1e-3) failures.push(`${row.source}: ${utmUps} is read as another place`);
@@ -147,7 +150,7 @@ test("the equator entered as 10 000 000 m south stays in the southern grid", () 
   const south = coordinateResults(fromUtmUps(36, "S", 500000, 10000000));
   assert.equal(south.mgrs, "36 M WE 00000 99999");
   assert.equal(south.mgrs.replace(/ /g, ""), encodeMgrsFromUtmUps(36, false, 500000, 10000000));
-  assert.equal(south.utmUps, "36S  500000.000 E  10000000.000 N");
+  assert.equal(south.utmUps, "36south  500000.000 E  10000000.000 N");
   const north = coordinateResults(fromUtmUps(36, "N", 500000, 0));
   assert.equal(north.mgrs, "36 N WF 00000 00000");
   assert.equal(north.utmUps, "36N  500000.000 E  0.000 N");
@@ -182,17 +185,11 @@ test("a wrong type is never read as a number, a flag or a text", () => {
       (v) => fromDecimalDegrees(v, 32),
       (v) => fromDecimalDegrees(39, v),
       (v) => coordinateResults({ latitude: v, longitude: 32 }),
-      (v) => library.encodeGars(v, 39),
       (v) => library.encodeGeoref(32, v),
-      (v) => geodeticToEcef(v, 32, 0),
       (v) => geodeticToEcef(39, 32, v),
       (v) => ecefToGeodetic(v, 1, 1),
       (v) => transformCrs("EPSG:4326", "EPSG:3857", v, 39),
       (v) => transformCrs("EPSG:32636", "EPSG:4326", 500000, v),
-    ],
-    LATITUDE_OUT_OF_RANGE: [
-      (v) => library.encodeMgrs(v, 32),
-      (v) => library.utmUpsForward(v, 32),
     ],
     INVALID_ZONE: [
       (v) => utmUpsInverse(v, true, 500000, 4420370),
@@ -204,6 +201,27 @@ test("a wrong type is never read as a number, a flag or a text", () => {
     for (const call of functions) {
       for (const value of NOT_NUMBERS) {
         assert.equal(codeOf(() => call(value)).code, code, `${call} with ${typeof value} ${String(typeof value === "symbol" || value === null ? value === null : Object.prototype.toString.call(value))}`);
+      }
+    }
+  }
+  // An object in first place is a named point here, and these have no
+  // latitude. An array is not one.
+  const first = {
+    INVALID_NUMBER: [
+      (v) => library.encodeGars(v, 39),
+      (v) => library.encodeGeoref(v, 39),
+      (v) => geodeticToEcef(v, 32, 0),
+    ],
+    LATITUDE_OUT_OF_RANGE: [
+      (v) => library.encodeMgrs(v, 32),
+      (v) => library.utmUpsForward(v, 32),
+    ],
+  };
+  for (const [code, functions] of Object.entries(first)) {
+    for (const call of functions) {
+      for (const value of NOT_NUMBERS) {
+        const isPoint = value !== null && typeof value === "object" && !Array.isArray(value);
+        assert.equal(codeOf(() => call(value)).code, isPoint ? "INVALID_ARGUMENT" : code, `${call} with ${typeof value}`);
       }
     }
   }
@@ -256,13 +274,139 @@ test("the UTM text of a point at 80°S or 84°N can be read back", () => {
   for (const latitude of [-80, 83.9999999999]) {
     for (let longitude = -180; longitude < 180; longitude += 1) {
       const { utmUps } = coordinateResults(fromDecimalDegrees(latitude, longitude));
-      const [, zone, hemisphere, easting, northing] = /^(\d+)([NS]) {2}(\S+) E {2}(\S+) N$/.exec(utmUps);
+      const [, zone, hemisphere, easting, northing] = /^(\d+)(N|south) {2}(\S+) E {2}(\S+) N$/.exec(utmUps);
       const back = fromUtmUps(zone, hemisphere, easting, northing);
       assert.ok(Math.abs(back.latitude - latitude) < 1e-8, `${longitude}: ${utmUps}`);
     }
   }
   // 2 mm beyond it is still refused.
   assert.throws(() => fromUtmUps(36, "S", 500000, 1118414.182), { code: "GRID_COORDINATE_OUT_OF_RANGE" });
+});
+
+// "36S 304024 4085894" on a map is in latitude band S, 37° north. Read as south
+// it is a valid point 10,000 km away, so the bare letter is not guessed.
+test("the letter S is refused exactly where the numbers also fit latitude band S", () => {
+  const outcome = (call) => {
+    try {
+      const { latitude, longitude, sourceGrid } = call();
+      return JSON.stringify([latitude, longitude, sourceGrid]);
+    } catch (error) {
+      return error.code;
+    }
+  };
+  const isCode = (result) => /^[A-Z_]+$/.test(result);
+  const failures = [];
+  const counts = { ambiguous: 0, south: 0, refused: 0 };
+  const check = (zone, easting, northing) => {
+    const [letter, word, band] = [
+      () => fromUtmUps(zone, "S", easting, northing),
+      () => fromUtmUps(zone, "south", easting, northing),
+      () => fromUtmBand(zone, "S", easting, northing),
+    ].map(outcome);
+    const both = !isCode(word) && !isCode(band);
+    if (letter !== (both ? "AMBIGUOUS_HEMISPHERE" : word)) failures.push(`${zone}S ${easting} ${northing}: ${letter}`);
+    counts[both ? "ambiguous" : isCode(word) ? "refused" : "south"] += 1;
+    const [n, north] = ["N", "north"].map((name) => outcome(() => fromUtmUps(zone, name, easting, northing)));
+    if (n !== north) failures.push(`${zone}N ${easting} ${northing}: ${n}, not ${north}`);
+  };
+  for (const zone of [0, 1, 31, 36, 60]) {
+    for (let easting = -1; easting <= 1000001; easting += 100000.2) {
+      for (let northing = -50000; northing <= 10100000; northing += 50000) check(zone, easting, northing);
+    }
+  }
+  // Metre by metre across both edges of the band, on and far from the meridian.
+  for (const easting of [0, 100000, 304024, 500000, 899999.5, 1000000]) {
+    for (const [latitude, below, above] of [[32, 3500000, 3600000], [40, 4400000, 4500000]]) {
+      let [low, high] = [below, above];
+      while (high - low > 1) {
+        const middle = Math.round((low + high) / 2);
+        if (utmUpsInverse(36, true, easting, middle).latitude < latitude) low = middle;
+        else high = middle;
+      }
+      for (let northing = low - 5; northing <= high + 5; northing += 0.5) check(36, easting, northing);
+    }
+  }
+  assert.deepEqual(failures.slice(0, 10), []);
+  for (const [name, count] of Object.entries(counts)) assert.ok(count > 500, `${name}: ${count}`);
+});
+
+test("a southern UTM text is never read as latitude band S", () => {
+  assert.equal(
+    coordinateResults(fromDecimalDegrees(-51.822642, -58.445777)).utmUps,
+    "21south  400357.344 E  4257699.394 N",
+  );
+  assert.equal(
+    coordinateResults(fromUtmBand(36, "S", 304024, 4085894)).utmUps,
+    "36N  304024.000 E  4085894.000 N",
+  );
+  for (let latitude = -80; latitude < 0; latitude += 0.25) {
+    const longitude = ((latitude * 977) % 180);
+    const { utmUps } = coordinateResults(fromDecimalDegrees(latitude, longitude));
+    const [, zone, hemisphere, easting, northing] = /^(\d+)(\D+) {2}(\S+) E {2}(\S+) N$/.exec(utmUps);
+    assert.equal(hemisphere, "south");
+    const back = fromUtmUps(zone, hemisphere, easting, northing);
+    assert.ok(Math.abs(back.latitude - latitude) < 1e-8, `${latitude}, ${longitude}: ${utmUps}`);
+    assert.throws(() => fromUtmBand(zone, hemisphere, easting, northing), { code: "INVALID_BAND" });
+  }
+});
+
+test("fromUtmText cuts the text up and the four values decide, as in fromUtmUps and fromUtmBand", () => {
+  const outcome = (call) => {
+    try {
+      return JSON.stringify(call());
+    } catch (error) {
+      return error.code;
+    }
+  };
+  const failures = [];
+  for (const zone of ["0", "1", "36", "60", "61"]) {
+    for (const letter of ["N", "S", "n", "s", "north", "South", "C", "F", "k", "R", "T", "X", "I", "A", "nord"]) {
+      const reader = /^[C-HJ-MP-RT-X]$/i.test(letter) ? fromUtmBand : fromUtmUps;
+      for (const easting of ["166021.443", "304024", "500000,5", "834000", "1000001", "3e5"]) {
+        for (const northing of ["0", "1118414.183", "3540435", "4085894", "4257699.394", "4427759", "6200000", "9329005.1", "1e7"]) {
+          const expected = outcome(() => reader(zone, letter, easting, northing));
+          for (const text of [
+            `${zone}${letter} ${easting} ${northing}`,
+            `\t${zone} ${letter}\u00a0 ${easting} E  ${northing}\nN `,
+            `${zone}${letter} ${easting}mE ${northing}mn`,
+          ]) {
+            const actual = outcome(() => fromUtmText(text));
+            if (actual !== expected) failures.push(`${JSON.stringify(text)}: ${actual}, not ${expected}`);
+          }
+        }
+      }
+    }
+  }
+  assert.deepEqual(failures.slice(0, 10), []);
+});
+
+test("every UTM/UPS text the library writes is read back by fromUtmText", () => {
+  // Away from the zone borders, 80°S and 84°N: rounded to millimetres, a point
+  // on one of them can lie just beyond it and be written in the next zone.
+  for (let latitude = -89.9; latitude < 90; latitude += 0.5) {
+    const longitude = (latitude * 977 + 0.123) % 180;
+    for (const precision of [0, 5]) {
+      const { utmUps } = coordinateResults(fromDecimalDegrees(latitude, longitude), precision);
+      const read = fromUtmText(utmUps);
+      assert.equal(coordinateResults(read, precision).utmUps, utmUps);
+      assert.ok(Math.abs(read.latitude - latitude) < 1e-8, `${latitude}, ${longitude}: ${utmUps}`);
+    }
+  }
+  assert.equal(coordinateResults(fromMgrs("48XWU"), 0).utmUps.slice(0, 5), "UPS N");
+  assert.equal(fromUtmText(coordinateResults(fromMgrs("48XWU"), 0).utmUps).sourceGrid.zone, 0);
+});
+
+test("fromUtmText refuses what is not a text, and long texts quickly", () => {
+  for (const value of [undefined, null, 36, true, {}, [], ["36N 304024 4085894"], new String("36N 304024 4085894"), Symbol("x"), 1n]) {
+    assert.equal(codeOf(() => fromUtmText(value)).code, "INVALID_UTM");
+  }
+  const start = Date.now();
+  for (const part of [" ", "\u00a0", "1", "N", "E", "mE", "1 ", "E "]) {
+    for (const text of [`36N 1${part.repeat(200000)}x`, `${part.repeat(200000)}x`]) {
+      assert.throws(() => fromUtmText(text), { name: "ConvertToolsError" });
+    }
+  }
+  assert.ok(Date.now() - start < 5000);
 });
 
 test("NaN and infinities are refused where a grid coordinate is expected", () => {

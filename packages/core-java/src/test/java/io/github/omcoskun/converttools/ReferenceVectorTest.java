@@ -8,6 +8,7 @@ import io.github.omcoskun.converttools.coordinates.grid.Georef;
 import io.github.omcoskun.converttools.coordinates.grid.Mgrs;
 import io.github.omcoskun.converttools.coordinates.model.AngularCell;
 import io.github.omcoskun.converttools.coordinates.model.CoordinatePoint;
+import io.github.omcoskun.converttools.coordinates.model.CrsPoint;
 import io.github.omcoskun.converttools.coordinates.model.CrsTransformation;
 import io.github.omcoskun.converttools.coordinates.model.GridCell;
 import io.github.omcoskun.converttools.coordinates.model.GridCoordinate;
@@ -60,6 +61,7 @@ public final class ReferenceVectorTest {
         test.mgrsFromGrid();
         test.mgrsReverse();
         test.crs();
+        test.proj();
         test.geodesicInverse();
         test.geodesicDirect();
         test.geodesicLengths();
@@ -177,7 +179,7 @@ public final class ReferenceVectorTest {
             String written = check.attempt(id, () -> Coordinates.results(
                     Coordinates.fromUtmUps(
                             row.get("zone"),
-                            row.get("hemisphere"),
+                            row.get("hemisphere").equals("S") ? "south" : row.get("hemisphere"),
                             row.get("easting"),
                             row.get("northing")
                     ),
@@ -281,6 +283,62 @@ public final class ReferenceVectorTest {
         }
         errors.values().forEach(MaxError::print);
         roundTrip.print();
+        check.finish();
+    }
+
+    /**
+     * UTM, UPS and ECEF in both directions against PROJ, a second opinion next to
+     * GeographicLib (the mirror of packages/core-js/test/wgs84-proj.test.mjs).
+     */
+    private void proj() throws IOException {
+        Check check = new Check("wgs84-proj");
+        MaxError forward = new MaxError("PROJ, forward", "m");
+        MaxError inverse = new MaxError("PROJ, inverse", "m");
+        for (Map<String, String> row : read("wgs84-proj.csv")) {
+            String id = row.get("id");
+            String crs = row.get("crs");
+            double latitude = number(row, "latitude");
+            double longitude = number(row, "longitude");
+            double x = number(row, "x");
+            double y = number(row, "y");
+            boolean geocentric = crs.equals("EPSG:4978");
+            CrsPoint geographic = geocentric
+                    ? CrsPoint.geographic3D("EPSG:4979", latitude, longitude, number(row, "height"))
+                    : CrsPoint.geographic("EPSG:4326", latitude, longitude);
+            CrsPoint projected = geocentric
+                    ? CrsPoint.geocentric(crs, x, y, number(row, "z"))
+                    : CrsPoint.projected(crs, x, y);
+
+            List<CrsPoint> results = check.attempt(id, () -> List.of(
+                    CrsTransformer.transform(geographic, crs),
+                    CrsTransformer.transform(projected, geographic.crs())));
+            if (results == null) {
+                continue;
+            }
+            CrsPoint there = results.get(0);
+            CrsPoint back = results.get(1);
+            double away = geocentric
+                    ? Math.hypot(Math.hypot(there.x() - x, there.y() - y), there.z() - projected.z())
+                    : Math.hypot(there.easting() - x, there.northing() - y);
+            double off = ground(back.latitude(), back.longitude(), latitude, longitude);
+            if (geocentric) {
+                off = Math.hypot(off, back.height() - geographic.height());
+            }
+            forward.add(away, id);
+            inverse.add(off, id);
+            double tolerance = number(row, "tolerance_metres");
+            if (!(away <= tolerance)) {
+                check.fail(id + ": forward off by " + away + " m");
+            }
+            if (!(off <= tolerance)) {
+                check.fail(id + ": inverse off by " + off + " m");
+            }
+        }
+        if (check.rows != 800) {
+            check.fail("wgs84-proj.csv has " + check.rows + " rows, not 800");
+        }
+        forward.print();
+        inverse.print();
         check.finish();
     }
 
@@ -391,7 +449,7 @@ public final class ReferenceVectorTest {
 
     /**
      * Arc length, reduced length, geodesic scales and area against the
-     * GeodSolve -f columns (WGS 84 and four more ellipsoids of revolution),
+     * GeodSolve -f columns (WGS 84 and more ellipsoids of revolution),
      * and distance, azimuths and positions of the multi-ellipsoid files.
      */
     private void geodesicLengths() throws IOException {
@@ -821,7 +879,9 @@ public final class ReferenceVectorTest {
     }
 
     private static double longitudeDelta(double first, double second) {
-        double delta = ((first - second) % 360 + 540) % 360 - 180;
+        // Exact. Adding 540 and taking it away again would round a small
+        // difference to a multiple of 1.1e-13 degrees, 13 nm on the ground.
+        double delta = Math.IEEEremainder(first - second, 360);
         return delta == -180 ? 180 : delta;
     }
 

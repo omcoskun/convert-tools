@@ -223,7 +223,7 @@ test("negatif sıfır güney/batı yarım küresini korur", () => {
   assert.equal(encodeMgrs(-0, -0, 5), "31MAV6602199999");
   assert.equal(encodeMgrs(0, -0, 5), "31NAA6602100000");
   const result = coordinateResults({ latitude: -0, longitude: -0 }, 5);
-  assert.match(result.utmUps, /^31S/);
+  assert.match(result.utmUps, /^31south /);
   assert.match(result.dms, /S/);
   assert.match(result.ddm, /W/);
   assert.equal(result.mgrs, "31 M AV 66021 99999");

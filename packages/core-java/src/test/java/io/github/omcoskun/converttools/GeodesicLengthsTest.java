@@ -11,6 +11,7 @@ import io.github.omcoskun.converttools.geodesy.PolylineMeasurement;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -49,6 +50,8 @@ public final class GeodesicLengthsTest {
         polylineSummation();
         ellipsoidSemiMinorAxis();
         shortPolylines();
+        linkedPolyline();
+        pathTooLongForANumber();
         System.out.println("Java geodesic length and area tests passed.");
     }
 
@@ -447,11 +450,34 @@ public final class GeodesicLengthsTest {
         throw new AssertionError("a null point must be refused");
     }
 
+    /** A linked list walks to every index: 200,000 points took 30 seconds. */
+    private static void linkedPolyline() {
+        List<GeoPoint> points = List.of(
+                new GeoPoint(10, 0), new GeoPoint(41, 29), new GeoPoint(-20, 170), new GeoPoint(0, 0));
+        List<GeoPoint> linked = new LinkedList<>(points) {
+            @Override
+            public GeoPoint get(int index) {
+                throw new AssertionError("a polyline must not be read by index");
+            }
+        };
+        require(Geodesic.measurePolyline(linked).equals(Geodesic.measurePolyline(points)),
+                "the kind of list must not change a polyline");
+    }
+
+    private static void pathTooLongForANumber() {
+        requireCode(ErrorCode.INVALID_NUMBER, () -> Geodesic.samplePath(new GeoPoint(0, 0), new GeoPoint(0, 90),
+                25000, 100, new Ellipsoid("HUGE", 1e307, 0, 1e307)), "a distance that is not finite");
+    }
+
     private static void requireInvalidArgument(Runnable call, String message) {
+        requireCode(ErrorCode.INVALID_ARGUMENT, call, message);
+    }
+
+    private static void requireCode(ErrorCode code, Runnable call, String message) {
         try {
             call.run();
         } catch (ConvertToolsException exception) {
-            require(exception.code() == ErrorCode.INVALID_ARGUMENT, message + ": " + exception.code());
+            require(exception.code() == code, message + ": " + exception.code());
             return;
         }
         throw new AssertionError(message + " must be refused");

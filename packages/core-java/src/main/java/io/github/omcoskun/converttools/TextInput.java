@@ -1,5 +1,8 @@
 package io.github.omcoskun.converttools;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Text rules shared by every parser, for use inside the library. The
  * JavaScript core has the same rules, so a text is accepted or refused alike
@@ -89,6 +92,23 @@ public final class TextInput {
     private static boolean isAsciiLetter(char c) {
         char upper = upperAscii(c);
         return upper >= 'A' && upper <= 'Z';
+    }
+
+    /** The parts of a text between white space, at least one, which can be empty. */
+    public static List<String> fields(String text) {
+        List<String> fields = new ArrayList<>();
+        String source = strip(text);
+        int start = 0;
+        for (int index = 0; index < source.length(); index++) {
+            if (isSpace(source.charAt(index))) {
+                if (index > start) {
+                    fields.add(source.substring(start, index));
+                }
+                start = index + 1;
+            }
+        }
+        fields.add(source.substring(start));
+        return fields;
     }
 
     /** Upper-case text without any white space. */

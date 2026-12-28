@@ -27,6 +27,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { readManifest, writeManifest } from "./lib/manifest.mjs";
+import { requireToolVersions } from "./lib/tool-versions.mjs";
 
 const TOOLS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const VECTOR_DIR = path.resolve(TOOLS_DIR, "..", "test-vectors");
@@ -63,6 +64,7 @@ function which(command) {
 }
 
 function runTool(command, args, lines) {
+  if (lines.length === 0) return [];
   const result = spawnSync(command, args, {
     input: lines.join("\n") + "\n",
     maxBuffer: 1 << 28,
@@ -119,11 +121,9 @@ execFileSync(CXX, [
   HELPER,
 ]);
 
+requireToolVersions([HELPER]);
 const versions = {
-  GeoConvert: execFileSync(GEOCONVERT, ["--version"]).toString().trim(),
-  GeodSolve: execFileSync(GEODSOLVE, ["--version"]).toString().trim(),
-  Geod3Solve: execFileSync(GEOD3SOLVE, ["--version"]).toString().trim(),
-  CartConvert: execFileSync(CARTCONVERT, ["--version"]).toString().trim(),
+  ...requireToolVersions([GEOCONVERT, GEODSOLVE, GEOD3SOLVE, CARTCONVERT]),
   python: execFileSync(PYTHON, ["--version"]).toString().trim(),
   cxx: execFileSync(CXX, ["--version"]).toString().split("\n")[0].trim(),
 };
@@ -717,7 +717,9 @@ function routeUndefined(pair, s12, azi1) {
     (lat1 === 0 && lat2 === 0 && Math.abs(Number(azi1)) !== 90)
   );
 }
-const GEODESIC_TOLERANCE = "0.0000001"; // metres; see contracts/README.md
+// Metres; see contracts/README.md. The largest errors measured: distance 7.5 nm,
+// azimuth as an offset of the end point 9.2 nm, position 7.0 nm.
+const GEODESIC_TOLERANCE = "1.5e-8";
 
 function geodesicInverse() {
   const pairs = [];
@@ -818,7 +820,7 @@ function geodesicDirect() {
   });
 }
 
-// Geodesics on five more ellipsoids of revolution: a sphere, two oblate ones
+// Geodesics on more ellipsoids of revolution: a sphere, three oblate ones
 // flatter than the Earth and two prolate ones (b > a). Nearly equatorial
 // lines on a prolate ellipsoid exercise the bracketing of the inverse
 // solver's Newton iteration. The inputs come from a
@@ -830,6 +832,9 @@ const OTHER_ELLIPSOIDS = [
   { id: "OBLATE-1/50", a: "6378137", f: "0.02" },
   { id: "PROLATE-1/150", a: "6378137", f: "-0.006666666666666667" },
   { id: "PROLATE-1/50", a: "6378137", f: "-0.02" },
+  // Up to |f| = 0.01 the direct problem has no Newton step after the series,
+  // so this is where a wrong series coefficient moves the end point most.
+  { id: "OBLATE-0.0099", a: "6378137", f: "0.0099", directOnly: true },
 ];
 const ELLIPSOID_SEED = 0xe111b5e;
 
@@ -885,8 +890,9 @@ function geodesicEllipsoids() {
   const directRows = [];
   for (const ellipsoid of OTHER_ELLIPSOIDS) {
     const shape = ["-e", ellipsoid.a, ellipsoid.f];
-    const output = runTool(GEODSOLVE, ["-i", "-f", "-p", "9", ...shape], pairs.map((p) => `${p.lat1} ${p.lon1} ${p.lat2} ${p.lon2}`));
-    pairs.forEach((pair, index) => {
+    const inverses = ellipsoid.directOnly ? [] : pairs;
+    const output = runTool(GEODSOLVE, ["-i", "-f", "-p", "9", ...shape], inverses.map((p) => `${p.lat1} ${p.lon1} ${p.lat2} ${p.lon2}`));
+    inverses.forEach((pair, index) => {
       const fields = output[index].split(/\s+/);
       const undefinedRoute = routeUndefined(pair, fields[6], fields[2]);
       const routeValue = (value) => (undefinedRoute ? "" : value);
@@ -923,7 +929,7 @@ function geodesicEllipsoids() {
       [DIRECT_HEADER[0], ...shapeColumns, ...DIRECT_HEADER.slice(1)],
       directRows,
     ),
-    source: "GeodSolve -f -p 9 -e a f (sphere, f = 1/150, f = 1/50, f = -1/150, f = -1/50)",
+    source: "GeodSolve -f -p 9 -e a f (sphere, f = 1/150, f = 1/50, f = -1/150, f = -1/50, f = 0.0099)",
   });
 }
 

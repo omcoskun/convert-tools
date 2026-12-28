@@ -1,3 +1,4 @@
+import { isNamedPoint, requireNamedPoint } from "../core/arguments.js";
 import { pointFromValues, validatePoint } from "../core/numbers.js";
 import { ConvertToolsError } from "../../errors.js";
 import { compactCode, hasSplitDigits } from "../../text.js";
@@ -16,16 +17,33 @@ const MAX_PRECISION = 11;
  * GeographicLib's Georef::Forward; longitude +180° wraps to -180° and
  * latitude +90° belongs to the northernmost cell. Precision 1 (10-minute
  * cells) has no GeographicLib equivalent and uses the same truncation.
- * @param {number|string} longitudeValue degrees
- * @param {number|string} latitudeValue degrees
+ *
+ * Call it with one object, encodeGeoref({ latitude, longitude }, precision):
+ * its order cannot be mistaken. The two numbers of the older form are
+ * longitude first, unlike those of encodeMgrs.
+ * @param {number | string | import("../../types.js").Wgs84Point} longitudeValue
+ *   degrees, or the point; its other properties are ignored, except a `crs`
+ *   that is not WGS 84
+ * @param {number | string} [latitudeValue] degrees; after a point, the
+ *   precision
  * @param {number} [precision=4] digits per axis, 0 … 5
  * @returns {string}
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_NUMBER,
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE, INVALID_PRECISION; for a
+ *   point also INVALID_ARGUMENT and UNSUPPORTED_CRS
  */
 export function encodeGeoref(longitudeValue, latitudeValue, precision = 4) {
-  const { latitude, longitude: rawLongitude } = pointFromValues(
-    latitudeValue,
-    longitudeValue,
-  );
+  if (isNamedPoint(longitudeValue)) {
+    requireNamedPoint(longitudeValue, arguments, 2);
+    return encodeCell(
+      pointFromValues(longitudeValue.latitude, longitudeValue.longitude),
+      latitudeValue === undefined ? 4 : latitudeValue,
+    );
+  }
+  return encodeCell(pointFromValues(latitudeValue, longitudeValue), precision);
+}
+
+function encodeCell({ latitude, longitude: rawLongitude }, precision) {
   if (!Number.isInteger(precision) || precision < 0 || precision > 5) {
     throw new ConvertToolsError("INVALID_PRECISION", "GEOREF precision must be between 0 and 5.");
   }
@@ -54,7 +72,7 @@ export function encodeGeoref(longitudeValue, latitudeValue, precision = 4) {
 /**
  * Decodes GEOREF to the centre of its cell.
  * @param {string} value
- * @returns {import("../../types.js").AngularCell}
+ * @returns {import("../../types.js").GeorefCell}
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_GEOREF
  */
 export function decodeGeoref(value) {

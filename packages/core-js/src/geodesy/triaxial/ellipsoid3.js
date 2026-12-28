@@ -237,20 +237,6 @@ export function directionToHeading(model, bet, omg, V) {
   return [sa / n, ca / n];
 }
 
-/**
- * Puts (bet, omg, alp) on the conventional sheet, cos(beta) >= 0
- * (Ellipsoid3::AngNorm with alt = false): beta -> pi - beta,
- * omega -> -omega, alpha -> pi + alpha leaves position and direction alone.
- */
-export function conventionalSheet(bet, omg, alp) {
-  if (!(bet[1] < 0 || Object.is(bet[1], -0))) return [bet, omg, alp];
-  return [
-    [bet[0], -bet[1]],
-    [-omg[0], omg[1]],
-    alp ? [-alp[0], -alp[1]] : alp,
-  ];
-}
-
 /** Scales R onto the surface and projects V onto the tangent plane (Ellipsoid3::Norm). */
 export function projectToSurface(model, R, V) {
   const ra = hypot3(R[0] / model.a, R[1] / model.b, R[2] / model.c);

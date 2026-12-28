@@ -2,6 +2,200 @@
 
 Bu dosya `@omcoskun/convert-tools` (JavaScript) ve `io.github.omcoskun:convert-tools` (Java) için ortaktır; iki çekirdek aynı sürüm numarasını taşır.
 
+## Yayımlanmamış
+
+1.2.0'da çalışan bir çağrı aynı değeri ve aynı metni verir. İstisnalar ilk iki
+başlıktadır: güney yarım kürenin UTM metni ve `fromUtmUps`'ta `S` harfi,
+JavaScript'te `decodeMgrs` sonucundan yazılan MGRS ve UTM metni,
+JavaScript'te noktadaki `crs` alanının denetlenmesi, Java modül adı ve uzayan
+listeler.
+
+### Çıktısı veya kabulü değişenler
+
+- **Güney yarım kürenin UTM metni** (iki dil). `utmUps` artık `21S  400357.344 E …`
+  yerine `21south  400357.344 E …` yazar (GeoConvert'in `-l` seçeneğindeki yazım).
+  `21S`, S enlem bandı (32°–40° kuzey) diye de okunur: aynı sayılar `fromUtmBand`'da
+  hata vermeden 10.000 km uzaktaki noktayı veriyordu. Bütün güney noktalarında
+  geçerlidir. Kuzey (`36N  …`) ve UPS (`UPS S  …`) metinleri değişmedi. Bu metni
+  ayrıştıran kod `south` kelimesini de tanımalıdır; yalnız `S` harfine bakan kod
+  güneyi kuzey sayabilir.
+- **`fromUtmUps`'ta tek `S` harfi** (iki dil). Aynı sayılar S bandına da uyuyorsa
+  yeni `AMBIGUOUS_HEMISPHERE` kodunu verir. Haritadaki `36S 304024 4085894`
+  (Antalya, 36,90° kuzey) önceden hata vermeden 53,34° güney okunuyordu. Güney yarım
+  kürede yalnız yaklaşık 50°–58° arası (Falkland, Patagonya'nın güneyi) etkilenir;
+  başka yerde `S` yine güneydir. Güney için her zaman `"south"` yazın; haritadaki bant harfi
+  için `fromUtmBand` kullanın.
+- **`decodeMgrs` sonucundan yazılan metin** (JavaScript).
+  `coordinateResults(decodeMgrs(kod), hassasiyet)` MGRS ve UTM/UPS metnini artık,
+  `fromMgrs` sonucunda olduğu gibi, karenin kendi ızgara değerinden yazar. Önceden
+  enlem ve boylam yeniden izdüşürülüyordu. Değişen durumlar:
+  - Koddan ince hassasiyet: 40.000 rastgele kodun %57'sinde komşu kare yazılıyordu.
+    `36SVK82`, 1 km olarak: önceden `36 S VK 84 24`, şimdi `36 S VK 85 25`.
+  - `decodeMgrs(kod, false)` ile alınan köşe, her hassasiyette: kodların %56'sında
+    komşu kare yazılıyordu. `36SVK82`, 10 km olarak: önceden `36 S VK 8 1`, şimdi
+    `36 S VK 8 2`.
+  - Merkezi veya köşesi komşu zona taşan kare (kodların yaklaşık %2'si): kodun zonu
+    korunur. `31UGU`: önceden `32 U LD`, şimdi `31 U GU`; `utmUps` metni de öyle.
+
+  Öbür durumlarda ve `dd`, `dms`, `ddm`, `gars`, `georef` metinlerinde değişen bir şey
+  yoktur.
+- **Yanında `zone`, `north`, `easting`, `northing` taşıyan her nokta** (JavaScript).
+  Bu değerler noktanın standart zondaki koordinatlarıysa `coordinateResults` MGRS
+  hanelerini onlardan yazar: 485000, 4425000 için önceden `84999 24999`, şimdi
+  `85000 25000`. Zonu veya metresi sonradan geçersiz bir değerle değiştirilmiş
+  `decodeMgrs` sonucu `INVALID_ZONE` veya `GRID_COORDINATE_OUT_OF_RANGE` verir;
+  önceden bu alanlara bakılmıyordu.
+- **`coordinateResults` noktadaki `crs` alanına bakar** (JavaScript).
+  `EPSG:4326` veya `EPSG:4979` değilse `UNSUPPORTED_CRS` verir; önceden alan yok
+  sayılıyordu ve ED50 noktası WGS 84 gibi yazılıyordu. `"WGS84"` gibi serbest bir
+  etiket de reddedilir. `crs` alanı olmayan nokta için değişen bir şey yoktur. Adlı
+  nokta alan yeni çağrılar da aynı kurala uyar.
+- **Java modül adı** artık sabittir: `io.github.omcoskun.converttools`. Önceden
+  jar'ın dosya adından geliyordu (`convert.tools`). `module-info.java`
+  kullanıyorsanız `requires` satırını değiştirin; classpath'te fark yoktur.
+
+### Uzayan listeler: birimler, `convertToAll` ve hata kodları
+
+- **24 yerine 26 hata kodu vardır.** `ERROR_CODES` ve Java'daki `ErrorCode` listesinde
+  `AMBIGUOUS_HEMISPHERE`, `INVALID_HEMISPHERE`'den sonra; `INVALID_UTM`,
+  `INVALID_MGRS`'ten önce gelir. Java'da `default` dalı
+  olmayan bir `switch` ifadesi yeniden derlenirken bu kodları da ister.
+- **Uzunlukta 9 yerine 12 birim vardır.** `us-survey-foot`, `fathom` ve
+  `data-mile` listenin sonundadır. `convertToAll(değer, "length", birim)` bu
+  yüzden 8 yerine 11 satır döndürür; eski satırların değeri ve sırası değişmedi.
+  `getCategory("length").units` ve Java'da `UnitCatalog.length().units()` da uzadı.
+- **İkinci kategori vardır.** `UNIT_CATEGORIES` ve `UnitCatalog.categories()`
+  artık `length` ve `angle` içerir.
+- Satır veya kategori sayısını sabit sayan, ya da listenin tamamını ekrana basan
+  kodu denetleyin. Varsayılan birimler değişmedi.
+
+### Eklenenler
+
+- **Tek parça UTM metni.** `fromUtmText("36N 304024 4085894")`; Java'da
+  `Coordinates.fromUtmText`. Zon, yarım küre, doğu ve kuzeyi tek metinden okur:
+  `21south …`, `UPS N …`, `utmUps` çıktısı ve tek anlamlı bant harfi (`35T …`). `36S`
+  iki anlama uyuyorsa `AMBIGUOUS_HEMISPHERE`, bu sıraya uymayan metin yeni
+  `INVALID_UTM` kodunu verir. Geçersiz zon, harf veya sayının kodu `fromUtmUps` ve
+  `fromUtmBand`'dakiyle aynıdır.
+- **`fromUtmUps` kelime de alır:** `"north"` ve `"south"`, büyük veya küçük harfle.
+  `N` ve `S` de geçerlidir.
+- **Yakınsama ve ölçek.** `gridFactors({ latitude, longitude }, { zone })`;
+  Java'da `UtmUps.gridFactors`. UTM ve UPS'te grid kuzeyinin gerçek kuzeyden
+  açısını ve nokta ölçeğini verir.
+- **Yerel çerçeve.** `createLocalFrame(başlangıç)`; Java'da `LocalFrame.at`.
+  Enlem/boylam/yükseklik ve ECEF ile doğu-kuzey-yukarı (ENU) veya
+  kuzey-doğu-aşağı (NED) metreleri arasında iki yönde çevirir. `height`
+  zorunludur. JavaScript'te noktaların `crs` alanı WGS 84'ün değilse
+  `UNSUPPORTED_CRS` verir.
+- **Yeni birimler.** Uzunluk: ABD ölçme ayağı (1200/3937 m), kulaç (1,8288 m),
+  veri mili (1828,8 m). Açı: derece, yay dakikası, yay saniyesi, NATO milyemi
+  (tam tur 6400), gon, tam tur. Radyan yoktur; oranı irrasyoneldir.
+- **Türkiye modülü.** `@omcoskun/convert-tools/turkiye`
+  (`transformTurkiyePoint`, `getTurkiyeCrs`, `TURKIYE_CRS_CODES`); Java'da
+  `coordinates.turkiye.TurkiyeCrs`. TUREF ve ED50'nin 36 EPSG kodu ile WGS 84.
+  TUREF ile WGS 84 eşit sayılır ve sonuç bunu 1 m doğrulukla bildirir; ED50 başka
+  datuma çevrilmez. Dilim numarası taşıyan sağa değer koda uymazsa reddedilir.
+- **Adlı nokta.** `encodeMgrs`, `encodeGars`, `encodeGeoref`, `utmUpsForward` ve
+  `geodeticToEcef` tek bir `{ latitude, longitude }` nesnesi de alır
+  (`geodeticToEcef` için isteğe bağlı `height`); enlem ile boylamın sırası
+  karışmaz. `encodeMgrs(fromUtmUps(…))` girilen metreyi korur ve
+  `coordinateResults` ile aynı kodu verir. Java'da yeni aşırı yüklemeler:
+  `Mgrs.encode(CoordinateSource, int)`, `UtmUps.forward(CoordinatePoint)`,
+  `Geocentric.geodeticToEcef(CoordinatePoint)` ve `(GeodeticCoordinate)`; başka bir
+  elipsoit için `geodeticToEcef(GeodeticCoordinate, Ellipsoid)` ve
+  `ecefToGeodetic(GeocentricCoordinate, Ellipsoid)`.
+- **Adlı koordinatlarla CRS dönüşümü.** `transformPoint(nokta, hedef)`; Java'da
+  `CrsPoint` ve `CrsTransformer.transform(CrsPoint, String)`. Yükseklikli
+  EPSG:4979 ve ECEF (EPSG:4978) de kaynak ve hedef olabilir. Yüksekliği olmayan
+  nokta üç boyutlu sisteme dönüştürülmez. Elipsoidin 100 km'den fazla altındaki
+  nokta (kilometre yazılmış ECEF, `0, 0, 0`) iki boyutlu sisteme çevrilmez.
+  JavaScript'te noktanın `zone` ve `north` alanları koda uymazsa `INVALID_ARGUMENT`
+  verir: `utmUpsForward` sonucunu yanlış zonun koduyla etiketlemek noktayı 6°
+  kaydırırdı.
+- **CRS listesi.** `SUPPORTED_CRS_CODES` (126 kod), `isSupportedCrs`, `getCrs`;
+  Java'da `CrsTransformer.SUPPORTED_CRS_CODES`, `isSupported`, `describe`. Ad,
+  eksen sırası, birim, datum ve kullanım alanı EPSG v13.102'dendir.
+- **TypeScript tipleri** npm paketinin içindedir; `import` ve `require` için ayrı
+  ayrı çözülür.
+- Java'da `coordinates.core` paketi, `CrsCatalog` ve `Mgrs.gridOf` herkese açık
+  görünür ama yalnız kütüphanenin içindir
+  ([Java belgesi](../core-java/README.md#bütün-sınıflar)).
+- `THIRD_PARTY_NOTICES.md`: GeographicLib'den port edilen kodun listesi, MIT
+  lisans metni ve EPSG veri setinin kaynağı. npm paketinde ve jar'da bulunur.
+- `docs/KNOWN_LIMITATIONS.md`: kapsam dışı durumlar ve doğruluğun bittiği yerler.
+- `docs/CRS_SUPPORT.md`: desteklenen kodlar, işlemler ve doğrulukları;
+  desteklenmeyenler ve nedenleri.
+
+### Hata kodu değişenler
+
+Bu çağrılar 1.2.0'da da reddediliyordu; yalnız kod değişti.
+
+- **Java `Geodesic.direct`.** Sonlu olmayan azimut veya mesafe (`NaN`, `Infinity`)
+  JavaScript'teki gibi `INVALID_NUMBER` verir; önceden `INVALID_ARGUMENT`. Eksi
+  mesafe yine `INVALID_ARGUMENT`'tır.
+- **JavaScript.** Adlı nokta alan beş fonksiyona ilk değer olarak nokta
+  olmayan bir nesne verilirse kod `INVALID_ARGUMENT`'tır (önceden
+  `INVALID_NUMBER` veya `LATITUDE_OUT_OF_RANGE`).
+- `convertUnits` ve `convertToAll`, metne çevrilemeyen kategori kimliğinde
+  `TypeError` yerine `UNKNOWN_UNIT_CATEGORY` verir (JavaScript).
+
+### Hızlananlar
+
+Hızlandırma hiçbir sonucu değiştirmez: sayılar 1.2.0 ile bit düzeyinde, metinler ve
+hata kodları harfi harfine aynıdır. Oranlar eski ve yeni kod aynı süreçte sırayla
+ölçülerek bulundu (Node.js 26, JDK 21, Apple silikon).
+
+- **JavaScript.** `sampleGeodesicPath` 400 parçada 10 kat, `directGeodesic` 2,4
+  kat, `inverseGeodesic` ve `measureGeodesicPolyline` 1,8 kat, `transformCrs`
+  1,6–2,4 kat hızlandı.
+- **Java.** `Coordinates.results` 7 kat; DMS, DDM, NMEA, GARS ve GEOREF yazımı 9–16
+  kat; MGRS yazımı 3 kat; `CrsTransformer.transform` 2 kat;
+  `Geodesic.samplePath` 101 noktada 2,4 kat; birim dönüşümü 1,8 kat hızlandı.
+- **Yavaşlayan (Java).** `Geodesic.direct` WGS 84'te 1,3 kat hızlandı, başka bir
+  elipsoitte ise yaklaşık %10–15 yavaşladı.
+
+### Düzeltilenler
+
+- Hane sınırını aşan çok büyük bir `BigInt` veya `BigInteger` hemen reddedilir.
+  Önceden sayı önce ondalık metne çevriliyordu: 12 MB'lık bir sayı JavaScript'te 7,
+  Java'da 40 saniye sürüyordu. Hata kodu ve ileti aynıdır.
+- Java `Geodesic.measurePolyline`, `LinkedList` gibi sırayla okunan listelerde
+  nokta sayısının karesiyle yavaşlıyordu (100.000 nokta 7,4 s; şimdi 0,06 s).
+- Java `Geodesic.samplePath`, ara uzaklık sayı aralığını aştığında
+  `LATITUDE_OUT_OF_RANGE` yerine JavaScript gibi `INVALID_NUMBER` verir. Yalnız
+  yarıçapı 1e307 m dolayındaki elipsoitlerde görülür.
+- JavaScript jeodezik fonksiyonlarında basıklığı `-0` olan bir elipsoitle yapılan
+  çağrı, sonra basıklığı `0` olanla alınan sıfır boylamın işaretini
+  değiştirebiliyordu.
+- `fromNmea` ve `parseNmea`, yüz milyondan fazla virgül içeren bir metinde süreci
+  bellek hatasıyla kapatmak yerine `INVALID_ANGLE` verir (JavaScript).
+
+### Belgeler ve testler
+
+- `contracts/tools/benchmark.mjs` (JavaScript) ve `CoreBenchmark` (Java) açık
+  fonksiyonların süresini ölçer ve istenirse başka bir sürümle karşılaştırır.
+  Süre sınırı koymazlar, CI'da çalışmazlar.
+- README'lere bütün fonksiyonların tablosu eklendi. Doğruluk iddiaları yeniden
+  ölçüldü ve düzeltildi; test vektörlerinin dışındaki aralıklar eklendi.
+- `npm run test:parity` yeni fonksiyonları, bozuk nokta nesnelerini ve binlik
+  virgüllü metre metinlerini de iki dilde karşılaştırır. Bütün birim çiftleri ve
+  Türkiye modülünün bütün kod çiftleri (alanın içinde ve dışında) her çalıştırmada
+  denenir.
+- Yeni sözleşme dosyaları: `grid-factors.csv`, `local-frame.csv`,
+  `turkiye-tm.csv`, `turkiye-crs.csv`. Değerler GeographicLib 2.7 ve PROJ
+  9.9.0'dandır ve 50 basamaklı aritmetikle denetlenir. `wgs84-proj.csv`, WGS 84
+  UTM, UPS ve ECEF'i ikinci bir kaynakla, yalnız PROJ'la denetler.
+- Geodezik sözleşme dosyalarının sınırı 1e-7 m'den 1,5e-8 m'ye indi ve basıklığı
+  0,0099 olan 152 doğrudan satır eklendi.
+- Sürüm iş akışı iki dilin karşılaştırmasını da çalıştırır. `SHA256SUMS` artık
+  Maven'in `pom` dosyasını da içerir.
+- Transverse Mercator serisi ve ECEF formülleri artık her dönel elipsoit için tek
+  yerdedir. UTM, UPS ve ECEF sonuçları 1.2.0 ile bit düzeyinde aynıdır:
+  sözleşme dosyalarının bütün noktaları ve JavaScript'te 4.000.000, Java'da
+  2.100.000 rastgele çağrı karşılaştırıldı.
+- Java'da `ThreadSafetyTest`: aynı çağrılar 16 iş parçacığında aynı anda yapılır,
+  sonuç tek iş parçacığınınkiyle aynıdır.
+
 ## 1.2.0 — 2026-12-27
 
 ### Çıktısı veya kabulü değişenler

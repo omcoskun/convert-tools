@@ -22,6 +22,9 @@ public final class CoordinateMath {
             "[+-]?[1-9]\\d{0,2}(?:,\\d{3})+"
     );
 
+    // Half a unit of the last digit, by the number of fraction digits.
+    private static final double[] ROUNDS_TO_ZERO = roundsToZero();
+
     private CoordinateMath() {
     }
 
@@ -79,11 +82,29 @@ public final class CoordinateMath {
                     "Fraction digits must be between 0 and 15."
             );
         }
-        double threshold = 0.5 * Math.pow(10, -digits);
-        double normalized = Math.abs(value) < threshold ? 0 : value;
-        return new BigDecimal(normalized)
-                .setScale(digits, RoundingMode.HALF_UP)
-                .toPlainString();
+        double magnitude = Math.abs(value);
+        if (magnitude < ROUNDS_TO_ZERO[digits]) {
+            magnitude = 0;
+        }
+        if (!DecimalText.canScale(magnitude, digits)) {
+            return new BigDecimal(value)
+                    .setScale(digits, RoundingMode.HALF_UP)
+                    .toPlainString();
+        }
+        long scaled = DecimalText.scaled(magnitude, digits, false);
+        StringBuilder text = new StringBuilder();
+        if (value < 0 && scaled != 0) {
+            text.append('-');
+        }
+        return DecimalText.appendScaled(text, scaled, digits).toString();
+    }
+
+    private static double[] roundsToZero() {
+        double[] result = new double[16];
+        for (int digits = 0; digits < result.length; digits++) {
+            result[digits] = 0.5 * Math.pow(10, -digits);
+        }
+        return result;
     }
 
     public static String compactNumber(double value, int digits) {

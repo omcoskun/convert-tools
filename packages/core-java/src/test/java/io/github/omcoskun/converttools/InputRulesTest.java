@@ -41,6 +41,8 @@ public final class InputRulesTest {
         checkFinerThanSource();
         checkBeyondUtm();
         checkEquator();
+        checkLetterS();
+        checkUtmText();
         checkWebMercator();
         checkNumbers();
         checkResolutionOrder();
@@ -69,7 +71,7 @@ public final class InputRulesTest {
     private static void checkAngles(Path file) throws IOException {
         List<String> failures = new ArrayList<>();
         List<String[]> rows = rows(file, "text,axis,expected,geographiclib");
-        check(rows.size() > 140, "angle-cases.csv is too short");
+        check(rows.size() == 188, "angle-cases.csv has " + rows.size() + " rows, not 188");
         for (String[] row : rows) {
             CoordinateAxis axis = "latitude".equals(row[1])
                     ? CoordinateAxis.LATITUDE
@@ -97,10 +99,12 @@ public final class InputRulesTest {
     private static void checkInputs(Path file) throws IOException {
         List<String> failures = new ArrayList<>();
         List<String[]> rows = rows(file, "id,operation,a,b,c,d,first,second");
+        check(rows.size() == 57, "input-cases.csv has " + rows.size() + " rows, not 57");
         for (String[] row : rows) {
             double[] actual = switch (row[1]) {
                 case "decimal-degrees" -> pair(Coordinates.fromDecimalDegrees(row[2], row[3]));
                 case "utm-ups" -> pair(Coordinates.fromUtmUps(row[2], row[3], row[4], row[5]));
+                case "utm-text" -> pair(Coordinates.fromUtmText(row[2]));
                 case "utm-band" -> pair(Coordinates.fromUtmBand(row[2], row[3], row[4], row[5]));
                 case "mgrs" -> pair(Coordinates.fromMgrs(row[2]));
                 case "crs" -> {
@@ -142,7 +146,8 @@ public final class InputRulesTest {
             String letter = zone.substring(zone.length() - 1);
             String prefix = zone.length() == 1
                     ? "UPS " + letter
-                    : Integer.parseInt(zone.substring(0, zone.length() - 1)) + letter;
+                    : Integer.parseInt(zone.substring(0, zone.length() - 1))
+                            + (letter.equals("S") ? "south" : letter);
             String utmUps = Coordinates.results(source, 5).utmUps();
             // UTM ends at 80°S and 84°N; GeoConvert keeps the zone of such a
             // square, but fromUtmUps would refuse its own library's text.
@@ -204,11 +209,112 @@ public final class InputRulesTest {
                 CoordinateSource source = Coordinates.fromDecimalDegrees(latitude, longitude);
                 String text = Coordinates.results(source, 5).utmUps();
                 String[] parts = text.split(" +");
-                int split = parts[0].length() - 1;
                 CoordinatePoint read = Coordinates.fromUtmUps(
-                        parts[0].substring(0, split), parts[0].substring(split), parts[1], parts[3]).point();
+                        parts[0].replaceAll("\\D", ""), parts[0].replaceAll("\\d", ""), parts[1], parts[3]).point();
                 check(Math.abs(read.latitude() - latitude) < 1e-8, longitude + ": " + text);
             }
+        }
+    }
+
+    /**
+     * "36S 304024 4085894" on a map is in latitude band S, 37° north. Read as
+     * south it is a valid point 10,000 km away, so the bare letter is not guessed.
+     */
+    private static void checkLetterS() {
+        int ambiguous = 0;
+        int southern = 0;
+        int refused = 0;
+        for (String zone : new String[] {"0", "1", "31", "36", "60"}) {
+            for (int column = 0; column <= 10; column++) {
+                String easting = Double.toString(-1 + column * 100000.2);
+                for (int northing = -50000; northing <= 10100000; northing += 25000) {
+                    String metres = Integer.toString(northing);
+                    String letter = outcome(() -> Coordinates.fromUtmUps(zone, "S", easting, metres));
+                    String word = outcome(() -> Coordinates.fromUtmUps(zone, "south", easting, metres));
+                    String band = outcome(() -> Coordinates.fromUtmBand(zone, "S", easting, metres));
+                    boolean both = word.startsWith("Coord") && band.startsWith("Coord");
+                    equal(letter, both ? "AMBIGUOUS_HEMISPHERE" : word, zone + "S " + easting + " " + metres);
+                    equal(outcome(() -> Coordinates.fromUtmUps(zone, "N", easting, metres)),
+                            outcome(() -> Coordinates.fromUtmUps(zone, "north", easting, metres)),
+                            zone + "N " + easting + " " + metres);
+                    if (both) {
+                        ambiguous++;
+                    } else if (word.startsWith("Coord")) {
+                        southern++;
+                    } else {
+                        refused++;
+                    }
+                }
+            }
+        }
+        check(ambiguous > 500 && southern > 500 && refused > 500,
+                "letter S: " + ambiguous + " ambiguous, " + southern + " south, " + refused + " refused");
+
+        equal(Coordinates.results(new CoordinatePoint(-51.822642, -58.445777), 5).utmUps(),
+                "21south  400357.344 E  4257699.394 N", "southern UTM text");
+        equal(Coordinates.results(Coordinates.fromUtmBand("36", "S", "304024", "4085894"), 5).utmUps(),
+                "36N  304024.000 E  4085894.000 N", "band S UTM text");
+        for (double latitude = -80; latitude < 0; latitude += 0.25) {
+            double longitude = (latitude * 977) % 180;
+            String text = Coordinates.results(new CoordinatePoint(latitude, longitude), 5).utmUps();
+            String[] parts = text.split(" +");
+            String zone = parts[0].replaceAll("\\D", "");
+            String hemisphere = parts[0].replaceAll("\\d", "");
+            equal(hemisphere, "south", text);
+            CoordinatePoint back = Coordinates.fromUtmUps(zone, hemisphere, parts[1], parts[3]).point();
+            check(Math.abs(back.latitude() - latitude) < 1e-8, latitude + ", " + longitude + ": " + text);
+            expect(ErrorCode.INVALID_BAND, () -> Coordinates.fromUtmBand(zone, hemisphere, parts[1], parts[3]));
+        }
+    }
+
+    /** fromUtmText only cuts the text up: the four values decide, as in fromUtmUps and fromUtmBand. */
+    private static void checkUtmText() {
+        String[] letters = {"N", "S", "n", "s", "north", "South", "C", "F", "k", "R", "T", "X", "I", "A", "nord"};
+        String[] eastings = {"166021.443", "304024", "500000,5", "834000", "1000001", "3e5"};
+        String[] northings = {"0", "1118414.183", "3540435", "4085894", "4257699.394", "4427759", "6200000", "9329005.1", "1e7"};
+        for (String zone : new String[] {"0", "1", "36", "60", "61"}) {
+            for (String letter : letters) {
+                boolean band = letter.length() == 1 && "NSns".indexOf(letter.charAt(0)) < 0
+                        && !letter.equals("I") && !letter.equals("A");
+                for (String easting : eastings) {
+                    for (String northing : northings) {
+                        String expected = outcome(() -> band
+                                ? Coordinates.fromUtmBand(zone, letter, easting, northing)
+                                : Coordinates.fromUtmUps(zone, letter, easting, northing));
+                        for (String text : new String[] {
+                            zone + letter + " " + easting + " " + northing,
+                            "\t" + zone + " " + letter + "\u00a0 " + easting + " E  " + northing + "\nN ",
+                            zone + letter + " " + easting + "mE " + northing + "mn",
+                        }) {
+                            equal(outcome(() -> Coordinates.fromUtmText(text)), expected, text);
+                        }
+                    }
+                }
+            }
+        }
+        // Every text the library writes is read back to the same grid values.
+        // Away from the zone borders, 80°S and 84°N: rounded to millimetres, a
+        // point on one of them can lie just beyond it, in the next zone.
+        for (double latitude = -89.9; latitude < 90; latitude += 0.5) {
+            double longitude = (latitude * 977 + 0.123) % 180;
+            for (int precision = 0; precision <= 5; precision += 5) {
+                String text = Coordinates.results(new CoordinatePoint(latitude, longitude), precision).utmUps();
+                CoordinateSource read = Coordinates.fromUtmText(text);
+                equal(Coordinates.results(read, precision).utmUps(), text, "read back");
+                check(Math.abs(read.point().latitude() - latitude) < 1e-8, latitude + ", " + longitude + ": " + text);
+            }
+        }
+        for (String space : new String[] {" ", "\u00a0", "1", "N", "E", "mE"}) {
+            String text = "36N 1" + space.repeat(200_000) + "x";
+            check(!outcome(() -> Coordinates.fromUtmText(text)).startsWith("Coord"), "long text");
+        }
+    }
+
+    private static String outcome(Supplier<CoordinateSource> call) {
+        try {
+            return call.get().toString();
+        } catch (ConvertToolsException error) {
+            return error.code().name();
         }
     }
 
@@ -216,7 +322,7 @@ public final class InputRulesTest {
         CoordinateResult south = Coordinates.results(
                 Coordinates.fromUtmUps("36", "S", "500000", "10000000"), 5);
         equal(south.mgrs(), "36 M WE 00000 99999", "southern equator MGRS");
-        equal(south.utmUps(), "36S  500000.000 E  10000000.000 N", "southern equator UTM");
+        equal(south.utmUps(), "36south  500000.000 E  10000000.000 N", "southern equator UTM");
         CoordinateResult north = Coordinates.results(
                 Coordinates.fromUtmUps("36", "N", "500000", "0"), 5);
         equal(north.mgrs(), "36 N WF 00000 00000", "northern equator MGRS");

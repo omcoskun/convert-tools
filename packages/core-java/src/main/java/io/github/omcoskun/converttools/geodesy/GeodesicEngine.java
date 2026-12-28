@@ -593,174 +593,217 @@ final class GeodesicEngine {
             double azimuth1Degrees,
             double distanceMetres
     ) {
-        double azi1 = angNormalize(azimuth1Degrees);
-        // Guard against underflow in salp0; AngRound also turns -0 into +0.
-        double[] aziSincos = sincosd(angRound(azi1));
-        double salp1 = aziSincos[0];
-        double calp1 = aziSincos[1];
+        return new Line(latitude1Degrees, longitude1Degrees, azimuth1Degrees)
+                .position(distanceMetres);
+    }
 
-        double lat1 = latFix(latitude1Degrees);
-        double[] latSincos = sincosd(angRound(lat1));
-        double sbet1 = f1 * latSincos[0];
-        double cbet1 = latSincos[1];
-        double[] normalized = norm(sbet1, cbet1);
-        sbet1 = normalized[0];
-        cbet1 = Math.max(TINY, normalized[1]);
-        double dn1 = Math.sqrt(1 + ep2 * sbet1 * sbet1);
+    /**
+     * A geodesic given by its first point and azimuth, with everything that
+     * does not depend on the distance, as GeographicLib's GeodesicLine. Many
+     * points of one line cost less from one object; it never changes.
+     */
+    final class Line {
+        private final double lon1;
+        private final double salp1;
+        private final double calp1;
+        private final double dn1;
+        private final double salp0;
+        private final double calp0;
+        private final double ssig1;
+        private final double csig1;
+        private final double somg1;
+        private final double comg1;
+        private final double k2;
+        private final double a1m1;
+        private final double a2m1;
+        private final double a3c;
+        private final double a4;
+        private final double b11;
+        private final double b21;
+        private final double b31;
+        private final double b41;
+        private final double stau1;
+        private final double ctau1;
+        private final double[] c1a;
+        private final double[] c1pa;
+        private final double[] c2a;
+        private final double[] c3a;
+        private final double[] c4a;
 
-        // sin(alp1) * cos(bet1) = sin(alp0)
-        double salp0 = salp1 * cbet1;
-        double calp0 = Math.hypot(calp1, salp1 * sbet1);
+        Line(
+                double latitude1Degrees,
+                double longitude1Degrees,
+                double azimuth1Degrees
+        ) {
+            lon1 = angNormalize(longitude1Degrees);
+            double azi1 = angNormalize(azimuth1Degrees);
+            // Guard against underflow in salp0; AngRound also turns -0 into +0.
+            double[] aziSincos = sincosd(angRound(azi1));
+            salp1 = aziSincos[0];
+            calp1 = aziSincos[1];
 
-        double ssig1 = sbet1;
-        double somg1 = salp0 * sbet1;
-        double csig1 = sbet1 != 0 || calp1 != 0 ? cbet1 * calp1 : 1;
-        double comg1 = csig1;
-        normalized = norm(ssig1, csig1);
-        ssig1 = normalized[0];
-        csig1 = normalized[1];
+            double lat1 = latFix(latitude1Degrees);
+            double[] latSincos = sincosd(angRound(lat1));
+            double sbet1 = f1 * latSincos[0];
+            double cbet1 = latSincos[1];
+            double[] normalized = norm(sbet1, cbet1);
+            sbet1 = normalized[0];
+            cbet1 = Math.max(TINY, normalized[1]);
+            dn1 = Math.sqrt(1 + ep2 * sbet1 * sbet1);
 
-        double k2 = calp0 * calp0 * ep2;
-        double eps = k2 / (2 * (1 + Math.sqrt(1 + k2)) + k2);
-        double a1m1 = a1m1f(eps);
-        double[] c1a = new double[N_C1 + 1];
-        c1f(eps, c1a);
-        double[] c1pa = new double[N_C1P + 1];
-        c1pf(eps, c1pa);
-        // Reduced length and geodesic scales (I2).
-        double a2m1 = a2m1f(eps);
-        double[] c2a = new double[N_C2 + 1];
-        c2f(eps, c2a);
-        double b21 = sinCosSeries(true, ssig1, csig1, c2a);
-        double b11 = sinCosSeries(true, ssig1, csig1, c1a);
-        double sinB11 = Math.sin(b11);
-        double cosB11 = Math.cos(b11);
-        // tau1 = sig1 + B11
-        double stau1 = ssig1 * cosB11 + csig1 * sinB11;
-        double ctau1 = csig1 * cosB11 - ssig1 * sinB11;
-        double[] c3a = new double[N_C3];
-        c3f(eps, c3a);
-        double a3c = -f * salp0 * a3f(eps);
-        double b31 = sinCosSeries(true, ssig1, csig1, c3a);
-        // Area (I4).
-        double[] c4a = new double[N_C4];
-        c4f(eps, c4a);
-        // Multiplier a^2 * e^2 * cos(alp0) * sin(alp0).
-        double a4 = a * a * calp0 * salp0 * e2;
-        double b41 = sinCosSeries(false, ssig1, csig1, c4a);
+            // sin(alp1) * cos(bet1) = sin(alp0)
+            salp0 = salp1 * cbet1;
+            calp0 = Math.hypot(calp1, salp1 * sbet1);
 
-        double tau12 = distanceMetres / (b * (1 + a1m1));
-        double sinTau12 = Math.sin(tau12);
-        double cosTau12 = Math.cos(tau12);
-        // tau2 = tau1 + tau12
-        double b12 = -sinCosSeries(
-                true,
-                stau1 * cosTau12 + ctau1 * sinTau12,
-                ctau1 * cosTau12 - stau1 * sinTau12,
-                c1pa
-        );
-        double sig12 = tau12 - (b12 - b11);
-        double ssig12 = Math.sin(sig12);
-        double csig12 = Math.cos(sig12);
-        boolean correctedSeries = false;
-        if (Math.abs(f) > 0.01) {
-            // The reverted distance series is inaccurate for |f| > 1/100, so
-            // correct sig12 with one Newton iteration.
+            somg1 = salp0 * sbet1;
+            comg1 = sbet1 != 0 || calp1 != 0 ? cbet1 * calp1 : 1;
+            normalized = norm(sbet1, comg1);
+            ssig1 = normalized[0];
+            csig1 = normalized[1];
+
+            k2 = calp0 * calp0 * ep2;
+            double eps = k2 / (2 * (1 + Math.sqrt(1 + k2)) + k2);
+            a1m1 = a1m1f(eps);
+            c1a = new double[N_C1 + 1];
+            c1f(eps, c1a);
+            c1pa = new double[N_C1P + 1];
+            c1pf(eps, c1pa);
+            // Reduced length and geodesic scales (I2).
+            a2m1 = a2m1f(eps);
+            c2a = new double[N_C2 + 1];
+            c2f(eps, c2a);
+            b21 = sinCosSeries(true, ssig1, csig1, c2a);
+            b11 = sinCosSeries(true, ssig1, csig1, c1a);
+            double sinB11 = Math.sin(b11);
+            double cosB11 = Math.cos(b11);
+            // tau1 = sig1 + B11
+            stau1 = ssig1 * cosB11 + csig1 * sinB11;
+            ctau1 = csig1 * cosB11 - ssig1 * sinB11;
+            c3a = new double[N_C3];
+            c3f(eps, c3a);
+            a3c = -f * salp0 * a3f(eps);
+            b31 = sinCosSeries(true, ssig1, csig1, c3a);
+            // Area (I4).
+            c4a = new double[N_C4];
+            c4f(eps, c4a);
+            // Multiplier a^2 * e^2 * cos(alp0) * sin(alp0).
+            a4 = a * a * calp0 * salp0 * e2;
+            b41 = sinCosSeries(false, ssig1, csig1, c4a);
+        }
+
+        /** The point at a distance, which may be zero but not negative. */
+        DirectSolution position(double distanceMetres) {
+            double tau12 = distanceMetres / (b * (1 + a1m1));
+            double sinTau12 = Math.sin(tau12);
+            double cosTau12 = Math.cos(tau12);
+            // tau2 = tau1 + tau12
+            double b12 = -sinCosSeries(
+                    true,
+                    stau1 * cosTau12 + ctau1 * sinTau12,
+                    ctau1 * cosTau12 - stau1 * sinTau12,
+                    c1pa
+            );
+            double sig12 = tau12 - (b12 - b11);
+            double ssig12 = Math.sin(sig12);
+            double csig12 = Math.cos(sig12);
+            boolean correctedSeries = false;
+            if (Math.abs(f) > 0.01) {
+                // The reverted distance series is inaccurate for |f| > 1/100, so
+                // correct sig12 with one Newton iteration.
+                double ssig2 = ssig1 * csig12 + csig1 * ssig12;
+                double csig2 = csig1 * csig12 - ssig1 * ssig12;
+                double b12Correction = sinCosSeries(true, ssig2, csig2, c1a);
+                double error = (1 + a1m1)
+                        * (sig12 + (b12Correction - b11))
+                        - distanceMetres / b;
+                sig12 -= error / Math.sqrt(1 + k2 * ssig2 * ssig2);
+                ssig12 = Math.sin(sig12);
+                csig12 = Math.cos(sig12);
+                correctedSeries = true; // b12 is updated below
+            }
+
+            // sig2 = sig1 + sig12
             double ssig2 = ssig1 * csig12 + csig1 * ssig12;
             double csig2 = csig1 * csig12 - ssig1 * ssig12;
-            double b12Correction = sinCosSeries(true, ssig2, csig2, c1a);
-            double error = (1 + a1m1)
-                    * (sig12 + (b12Correction - b11))
-                    - distanceMetres / b;
-            sig12 -= error / Math.sqrt(1 + k2 * ssig2 * ssig2);
-            ssig12 = Math.sin(sig12);
-            csig12 = Math.cos(sig12);
-            correctedSeries = true; // b12 is updated below
+            double dn2 = Math.sqrt(1 + k2 * ssig2 * ssig2);
+            if (correctedSeries) {
+                b12 = sinCosSeries(true, ssig2, csig2, c1a);
+            }
+            double ab1 = (1 + a1m1) * (b12 - b11);
+            // sin(bet2) = cos(alp0) * sin(sig2)
+            double sbet2 = calp0 * ssig2;
+            double cbet2 = Math.hypot(salp0, calp0 * csig2);
+            if (cbet2 == 0) {
+                // salp0 = 0, csig2 = 0. Break the degeneracy here.
+                cbet2 = TINY;
+                csig2 = TINY;
+            }
+            // tan(alp0) = cos(sig2) * tan(alp2)
+            double salp2 = salp0;
+            double calp2 = calp0 * csig2;
+
+            // tan(omg2) = sin(alp0) * tan(sig2)
+            double somg2 = salp0 * ssig2;
+            double comg2 = csig2;
+            // The difference in one atan2: exactly 0 along a meridian, where a sum
+            // of separate angles would drift off it by a unit in the last place.
+            double omg12 = Math.atan2(
+                    somg2 * comg1 - comg2 * somg1,
+                    comg2 * comg1 + somg2 * somg1
+            );
+            double lam12 = omg12 + a3c * (
+                    sig12
+                            + (sinCosSeries(true, ssig2, csig2, c3a) - b31)
+                    );
+            double lon12 = Math.toDegrees(lam12);
+            double longitude2 = angNormalize(lon1 + angNormalize(lon12));
+            double latitude2 = atan2d(sbet2, f1 * cbet2);
+            double azimuth2 = atan2d(salp2, calp2);
+
+            // Reduced length and geodesic scales.
+            double b22 = sinCosSeries(true, ssig2, csig2, c2a);
+            double ab2 = (1 + a2m1) * (b22 - b21);
+            double j12 = (a1m1 - a2m1) * sig12 + (ab1 - ab2);
+            // The parentheses keep the cancellation accurate for coincident
+            // points.
+            double m12 = b * (dn2 * (csig1 * ssig2)
+                    - dn1 * (ssig1 * csig2)
+                    - csig1 * csig2 * j12);
+            double t = k2 * (ssig2 - ssig1) * (ssig2 + ssig1) / (dn1 + dn2);
+            double scale12 = csig12 + (t * ssig2 - csig2 * j12) * ssig1 / dn1;
+            double scale21 = csig12 - (t * ssig1 - csig1 * j12) * ssig2 / dn2;
+
+            // Area between the geodesic and the equator.
+            double b42 = sinCosSeries(false, ssig2, csig2, c4a);
+            double salp12;
+            double calp12;
+            if (calp0 == 0 || salp0 == 0) {
+                // alp12 = alp2 - alp1, used in atan2 so no need to normalize.
+                salp12 = salp2 * calp1 - calp2 * salp1;
+                calp12 = calp2 * calp1 + salp2 * salp1;
+            } else {
+                // tan(alp) = tan(alp0) * sec(sig), so tan(alp2 - alp1) =
+                // calp0 * salp0 * (csig1 - csig2)
+                // / (salp0^2 + calp0^2 * csig1 * csig2), with csig1 - csig2
+                // written without cancellation.
+                salp12 = calp0 * salp0 * (csig12 <= 0
+                        ? csig1 * (1 - csig12) + ssig12 * ssig1
+                        : ssig12 * (csig1 * ssig12 / (1 + csig12) + ssig1));
+                calp12 = salp0 * salp0 + calp0 * calp0 * csig1 * csig2;
+            }
+            double area = c2 * Math.atan2(salp12, calp12) + a4 * (b42 - b41);
+
+            return new DirectSolution(
+                    latitude2,
+                    longitude2,
+                    azimuth2,
+                    Math.toDegrees(sig12),
+                    m12,
+                    scale12,
+                    scale21,
+                    area
+            );
         }
-
-        // sig2 = sig1 + sig12
-        double ssig2 = ssig1 * csig12 + csig1 * ssig12;
-        double csig2 = csig1 * csig12 - ssig1 * ssig12;
-        double dn2 = Math.sqrt(1 + k2 * ssig2 * ssig2);
-        if (correctedSeries) {
-            b12 = sinCosSeries(true, ssig2, csig2, c1a);
-        }
-        double ab1 = (1 + a1m1) * (b12 - b11);
-        // sin(bet2) = cos(alp0) * sin(sig2)
-        double sbet2 = calp0 * ssig2;
-        double cbet2 = Math.hypot(salp0, calp0 * csig2);
-        if (cbet2 == 0) {
-            // salp0 = 0, csig2 = 0. Break the degeneracy here.
-            cbet2 = TINY;
-            csig2 = TINY;
-        }
-        // tan(alp0) = cos(sig2) * tan(alp2)
-        double salp2 = salp0;
-        double calp2 = calp0 * csig2;
-
-        // tan(omg2) = sin(alp0) * tan(sig2)
-        double somg2 = salp0 * ssig2;
-        double comg2 = csig2;
-        // The difference in one atan2: exactly 0 along a meridian, where a sum
-        // of separate angles would drift off it by a unit in the last place.
-        double omg12 = Math.atan2(
-                somg2 * comg1 - comg2 * somg1,
-                comg2 * comg1 + somg2 * somg1
-        );
-        double lam12 = omg12 + a3c * (
-                sig12
-                        + (sinCosSeries(true, ssig2, csig2, c3a) - b31)
-                );
-        double lon12 = Math.toDegrees(lam12);
-        double longitude2 = angNormalize(
-                angNormalize(longitude1Degrees) + angNormalize(lon12)
-        );
-        double latitude2 = atan2d(sbet2, f1 * cbet2);
-        double azimuth2 = atan2d(salp2, calp2);
-
-        // Reduced length and geodesic scales.
-        double b22 = sinCosSeries(true, ssig2, csig2, c2a);
-        double ab2 = (1 + a2m1) * (b22 - b21);
-        double j12 = (a1m1 - a2m1) * sig12 + (ab1 - ab2);
-        // The parentheses keep the cancellation accurate for coincident
-        // points.
-        double m12 = b * (dn2 * (csig1 * ssig2)
-                - dn1 * (ssig1 * csig2)
-                - csig1 * csig2 * j12);
-        double t = k2 * (ssig2 - ssig1) * (ssig2 + ssig1) / (dn1 + dn2);
-        double scale12 = csig12 + (t * ssig2 - csig2 * j12) * ssig1 / dn1;
-        double scale21 = csig12 - (t * ssig1 - csig1 * j12) * ssig2 / dn2;
-
-        // Area between the geodesic and the equator.
-        double b42 = sinCosSeries(false, ssig2, csig2, c4a);
-        double salp12;
-        double calp12;
-        if (calp0 == 0 || salp0 == 0) {
-            // alp12 = alp2 - alp1, used in atan2 so no need to normalize.
-            salp12 = salp2 * calp1 - calp2 * salp1;
-            calp12 = calp2 * calp1 + salp2 * salp1;
-        } else {
-            // tan(alp) = tan(alp0) * sec(sig), so tan(alp2 - alp1) =
-            // calp0 * salp0 * (csig1 - csig2)
-            // / (salp0^2 + calp0^2 * csig1 * csig2), with csig1 - csig2
-            // written without cancellation.
-            salp12 = calp0 * salp0 * (csig12 <= 0
-                    ? csig1 * (1 - csig12) + ssig12 * ssig1
-                    : ssig12 * (csig1 * ssig12 / (1 + csig12) + ssig1));
-            calp12 = salp0 * salp0 + calp0 * calp0 * csig1 * csig2;
-        }
-        double area = c2 * Math.atan2(salp12, calp12) + a4 * (b42 - b41);
-
-        return new DirectSolution(
-                latitude2,
-                longitude2,
-                azimuth2,
-                Math.toDegrees(sig12),
-                m12,
-                scale12,
-                scale21,
-                area
-        );
     }
 
     /**

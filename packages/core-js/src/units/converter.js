@@ -13,12 +13,31 @@ import { ConvertToolsError } from "../errors.js";
 
 const ROUNDING_MODE = "HALF_UP";
 
+// A symbol and an object without prototype cannot be written into a text.
+function textOf(value) {
+  try {
+    return `${value}`;
+  } catch {
+    return `a value of type ${typeof value}`;
+  }
+}
+
+function categoryOf(categoryId) {
+  const category = getCategory(categoryId);
+  if (!category) {
+    throw new ConvertToolsError("UNKNOWN_UNIT_CATEGORY", `Unknown unit category: ${textOf(categoryId)}.`);
+  }
+  return category;
+}
+
 /**
- * Exact conversion between two units of one category.
+ * Exact conversion between two units of one category. The result holds BigInt
+ * values (`rational`, and `scale` and `offset` of the units), which
+ * JSON.stringify refuses: store `exactValue`, which is JSON-safe.
  * @param {import("../types.js").RationalInput} input
- * @param {string} categoryId
- * @param {string} fromId
- * @param {string} toId
+ * @param {import("../types.js").UnitCategoryId} categoryId
+ * @param {import("../types.js").UnitId} fromId
+ * @param {import("../types.js").UnitId} toId
  * @param {number} [precision=24] fraction digits of the display `value`
  * @returns {import("../types.js").UnitConversion}
  * @throws {import("../errors.js").ConvertToolsError} UNKNOWN_UNIT_CATEGORY,
@@ -31,11 +50,7 @@ export function convertUnits(
   toId,
   precision = 24,
 ) {
-  const category = getCategory(categoryId);
-  if (!category) {
-    throw new ConvertToolsError("UNKNOWN_UNIT_CATEGORY", `Unknown unit category: ${categoryId}.`);
-  }
-
+  const category = categoryOf(categoryId);
   const from = getUnit(category, fromId);
   const to = getUnit(category, toId);
   if (!from || !to) {
@@ -80,29 +95,31 @@ export function convertUnits(
 /**
  * Exact length conversion, e.g. `convertLength("1", "nautical-mile", "metre")`.
  * @param {import("../types.js").RationalInput} input
- * @param {string} fromId
- * @param {string} toId
- * @param {number} [precision=24]
+ * @param {import("../types.js").LengthUnitId} fromId
+ * @param {import("../types.js").LengthUnitId} toId
+ * @param {number} [precision=24] fraction digits of the display `value`
  * @returns {import("../types.js").UnitConversion}
+ * @throws {import("../errors.js").ConvertToolsError} UNKNOWN_UNIT,
+ *   INVALID_NUMBER, INPUT_LIMIT_EXCEEDED, INVALID_PRECISION
  */
 export function convertLength(input, fromId, toId, precision = 24) {
   return convertUnits(input, "length", fromId, toId, precision);
 }
 
 /**
- * Converts `input` to every other unit of the category.
+ * Converts `input` to every other unit of the category. Each entry has the
+ * fields of {@link convertUnits} and those of its target unit (`id`, `label`,
+ * `symbol`, `scale`, `offset`, `detail`).
  * @param {import("../types.js").RationalInput} input
- * @param {string} categoryId
- * @param {string} fromId
- * @param {number} [precision=18]
- * @returns {readonly import("../types.js").UnitConversion[]}
+ * @param {import("../types.js").UnitCategoryId} categoryId
+ * @param {import("../types.js").UnitId} fromId
+ * @param {number} [precision=18] fraction digits of the display `value`
+ * @returns {import("../types.js").UnitConversionEntry[]}
+ * @throws {import("../errors.js").ConvertToolsError} UNKNOWN_UNIT_CATEGORY,
+ *   UNKNOWN_UNIT, INVALID_NUMBER, INPUT_LIMIT_EXCEEDED, INVALID_PRECISION
  */
 export function convertToAll(input, categoryId, fromId, precision = 18) {
-  const category = getCategory(categoryId);
-  if (!category) {
-    throw new ConvertToolsError("UNKNOWN_UNIT_CATEGORY", `Unknown unit category: ${categoryId}.`);
-  }
-
+  const category = categoryOf(categoryId);
   return category.units
     .filter((unit) => unit.id !== fromId)
     .map((unit) => ({

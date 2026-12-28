@@ -1,17 +1,11 @@
 // UTM and UPS on WGS 84.
 //
-// Transverse Mercator uses Krüger's series to sixth order in the third
-// flattening n, as given by C. F. F. Karney, "Transverse Mercator with an
-// accuracy of a few nanometers", J. Geodesy 85(8), 475–485 (2011),
-// arXiv:1002.1417. Within 3900 km of the central meridian the series error is
-// below 5 nm; forward and inverse are both closed-form (no iteration other than
-// Newton's method for the conformal latitude). UPS is the polar stereographic
-// projection with k0 = 0.994. Zone selection follows NGA.SIG.0012 and matches
-// GeographicLib's UTMUPS::StandardZone, including longitude +180° belonging to
-// zone 1.
+// UTM is the transverse Mercator projection of transverse-mercator.js with
+// k0 = 0.9996. UPS is the polar stereographic projection with k0 = 0.994. Zone
+// selection follows NGA.SIG.0012 and matches GeographicLib's
+// UTMUPS::StandardZone, including longitude +180° belonging to zone 1.
 
 import {
-  angDiff,
   angNormalize,
   atan2d,
   atand,
@@ -23,9 +17,18 @@ import {
   WGS84_DERIVED,
   conformalTangent,
   inverseConformalTangent,
+  polarConformalConstant,
 } from "../core/ellipsoid.js";
-import { gridMetres, requireHemisphereFlag, requireOptions } from "../core/arguments.js";
+import {
+  gridMetres,
+  isNamedPoint,
+  namedPointValues,
+  requireHemisphereFlag,
+  requireNamedPoint,
+  requireOptions,
+} from "../core/arguments.js";
 import { validatePoint } from "../core/numbers.js";
+import { transverseMercator } from "./transverse-mercator.js";
 import { ConvertToolsError } from "../../errors.js";
 
 const UTM_FALSE_EASTING = 500000;
@@ -36,133 +39,9 @@ const UTM_LATITUDE_SLACK = 1e-9; // degrees
 const UTM_INVERSE_SLACK = 1e-8; // degrees
 const UTM_GRID_SLACK = 1e-6; // metres
 
-const n = WGS84_DERIVED.n;
-
-function polynomial(coefficients, x) {
-  // coefficients[k] multiplies x^k
-  let result = 0;
-  for (let k = coefficients.length - 1; k >= 0; k -= 1) {
-    result = result * x + coefficients[k];
-  }
-  return result;
-}
-
-// Karney (2011) Eq. 29: A = a / (1 + n) · (1 + n²/4 + n⁴/64 + n⁶/256 + …)
-const RECTIFYING_RADIUS =
-  (WGS84.a / (1 + n)) * polynomial([1, 0, 1 / 4, 0, 1 / 64, 0, 1 / 256], n);
-
-// Karney (2011) Eq. 35, terms through n⁶. ALPHA[j] = α_j.
-const ALPHA = [
-  0,
-  polynomial([0, 1 / 2, -2 / 3, 5 / 16, 41 / 180, -127 / 288, 7891 / 37800], n),
-  polynomial([0, 0, 13 / 48, -3 / 5, 557 / 1440, 281 / 630, -1983433 / 1935360], n),
-  polynomial([0, 0, 0, 61 / 240, -103 / 140, 15061 / 26880, 167603 / 181440], n),
-  polynomial([0, 0, 0, 0, 49561 / 161280, -179 / 168, 6601661 / 7257600], n),
-  polynomial([0, 0, 0, 0, 0, 34729 / 80640, -3418889 / 1995840], n),
-  polynomial([0, 0, 0, 0, 0, 0, 212378941 / 319334400], n),
-];
-
-// Karney (2011) Eq. 36, terms through n⁶. BETA[j] = β_j.
-const BETA = [
-  0,
-  polynomial([0, 1 / 2, -2 / 3, 37 / 96, -1 / 360, -81 / 512, 96199 / 604800], n),
-  polynomial([0, 0, 1 / 48, 1 / 15, -437 / 1440, 46 / 105, -1118711 / 3870720], n),
-  polynomial([0, 0, 0, 17 / 480, -37 / 840, -209 / 4480, 5569 / 90720], n),
-  polynomial([0, 0, 0, 0, 4397 / 161280, -11 / 504, -830251 / 7257600], n),
-  polynomial([0, 0, 0, 0, 0, 4583 / 161280, -108847 / 3991680], n),
-  polynomial([0, 0, 0, 0, 0, 0, 20648693 / 638668800], n),
-];
+const UTM = transverseMercator(WGS84_DERIVED, WGS84.utmScale);
 
 const isNegative = (value) => value < 0 || Object.is(value, -0);
-
-/**
- * Transverse Mercator forward projection (Karney 2011, Sect. 2).
- * Returns x (easting) and y (northing) in metres without false origin.
- */
-function transverseMercatorForward(centralLongitude, scale, latitude, longitude) {
-  let lat = latitude;
-  let lon = angDiff(centralLongitude, longitude);
-  let latitudeSign = isNegative(lat) ? -1 : 1;
-  const longitudeSign = isNegative(lon) ? -1 : 1;
-  lat *= latitudeSign;
-  lon *= longitudeSign;
-  const backside = lon > 90;
-  if (backside) {
-    if (lat === 0) latitudeSign = -1;
-    lon = 180 - lon;
-  }
-
-  const [sinPhi, cosPhi] = sincosd(lat);
-  const [sinLambda, cosLambda] = sincosd(lon);
-  let xip;
-  let etap;
-  if (lat !== 90) {
-    const taup = conformalTangent(sinPhi / cosPhi);
-    // Eq. 10
-    xip = Math.atan2(taup, cosLambda);
-    etap = Math.asinh(sinLambda / Math.hypot(taup, cosLambda));
-  } else {
-    xip = Math.PI / 2;
-    etap = 0;
-  }
-
-  // Eq. 11
-  let xi = xip;
-  let eta = etap;
-  for (let j = 1; j <= 6; j += 1) {
-    xi += ALPHA[j] * Math.sin(2 * j * xip) * Math.cosh(2 * j * etap);
-    eta += ALPHA[j] * Math.cos(2 * j * xip) * Math.sinh(2 * j * etap);
-  }
-
-  // Eq. 13
-  return {
-    x: RECTIFYING_RADIUS * scale * eta * longitudeSign,
-    y: RECTIFYING_RADIUS * scale * (backside ? Math.PI - xi : xi) * latitudeSign,
-  };
-}
-
-/**
- * Transverse Mercator inverse projection (Karney 2011, Sect. 3).
- */
-function transverseMercatorInverse(centralLongitude, scale, x, y) {
-  let xi = y / (RECTIFYING_RADIUS * scale);
-  let eta = x / (RECTIFYING_RADIUS * scale);
-  const xiSign = isNegative(xi) ? -1 : 1;
-  const etaSign = isNegative(eta) ? -1 : 1;
-  xi *= xiSign;
-  eta *= etaSign;
-  const backside = xi > Math.PI / 2;
-  if (backside) xi = Math.PI - xi;
-
-  // Eq. 15
-  let xip = xi;
-  let etap = eta;
-  for (let j = 1; j <= 6; j += 1) {
-    xip -= BETA[j] * Math.sin(2 * j * xi) * Math.cosh(2 * j * eta);
-    etap -= BETA[j] * Math.cos(2 * j * xi) * Math.sinh(2 * j * eta);
-  }
-
-  // Eqs. 18–19 and Newton's method for tan(φ)
-  const s = Math.sinh(etap);
-  const c = Math.max(0, Math.cos(xip));
-  const r = Math.hypot(s, c);
-  let latitude;
-  let longitude;
-  if (r !== 0) {
-    longitude = atan2d(s, c);
-    latitude = atand(inverseConformalTangent(Math.sin(xip) / r));
-  } else {
-    latitude = 90;
-    longitude = 0;
-  }
-  latitude *= xiSign;
-  if (backside) longitude = 180 - longitude;
-  longitude *= etaSign;
-  return {
-    latitude,
-    longitude: angNormalize(longitude + centralLongitude),
-  };
-}
 
 /**
  * MGRS/UTM latitude band index in [-10, 9] (C = -10 … X = 9).
@@ -238,6 +117,12 @@ function isInsideUtmGrid(easting, northing) {
  * @returns {{zone: number, north: boolean, easting: number, northing: number}}
  */
 export function utmForward(latitude, longitude, requestedZone, requestedNorth) {
+  const { zone, north } = utmZoneOf(latitude, longitude, requestedZone, requestedNorth);
+  return utmGridPoint(zone, north, UTM.forward(centralMeridian(zone), latitude, longitude));
+}
+
+/** Zone and hemisphere of a point for UTM; see {@link utmForward}. */
+function utmZoneOf(latitude, longitude, requestedZone, requestedNorth) {
   validatePoint(latitude, longitude);
   if (latitude < -80 - UTM_LATITUDE_SLACK || latitude > 84 + UTM_LATITUDE_SLACK) {
     throw new ConvertToolsError("OUTSIDE_UTM_DOMAIN", "UTM is defined between 80°S and 84°N.");
@@ -252,8 +137,11 @@ export function utmForward(latitude, longitude, requestedZone, requestedNorth) {
   ) {
     throw new ConvertToolsError("OUTSIDE_UTM_DOMAIN", "Latitude is in the other UTM hemisphere.");
   }
-  const lon0 = centralMeridian(zone);
-  const { x, y } = transverseMercatorForward(lon0, WGS84.utmScale, latitude, longitude);
+  return { zone, north };
+}
+
+/** Grid coordinates of a projected point, which must lie on the grid. */
+function utmGridPoint(zone, north, { x, y }) {
   const easting = x + UTM_FALSE_EASTING;
   const northing = y + (north ? 0 : UTM_FALSE_NORTHING);
   if (!isInsideUtmGrid(easting, northing)) {
@@ -282,9 +170,8 @@ export function utmInverse(zone, north, easting, northing, options = {}) {
   if (!isInsideUtmGrid(easting, northing)) {
     throw new ConvertToolsError("GRID_COORDINATE_OUT_OF_RANGE", "UTM easting or northing is outside the supported range.");
   }
-  const point = transverseMercatorInverse(
+  const point = UTM.inverse(
     lon0,
-    WGS84.utmScale,
     easting - UTM_FALSE_EASTING,
     northing - (north ? 0 : UTM_FALSE_NORTHING),
   );
@@ -298,8 +185,7 @@ export function utmInverse(zone, north, easting, northing, options = {}) {
   return validatePoint(point.latitude, point.longitude);
 }
 
-const POLAR_C = (1 - WGS84.f) * Math.exp(WGS84_DERIVED.e * Math.atanh(WGS84_DERIVED.e));
-const POLAR_SCALE = (2 * WGS84.upsScale * WGS84.a) / POLAR_C;
+const POLAR_SCALE = (2 * WGS84.upsScale * WGS84.a) / polarConformalConstant(WGS84_DERIVED);
 
 /**
  * UPS forward projection (polar stereographic, k0 = 0.994).
@@ -322,6 +208,25 @@ export function upsForward(latitude, longitude, requestedNorth) {
     north,
     easting: UPS_FALSE_ORIGIN + rho * sinLambda,
     northing: UPS_FALSE_ORIGIN + (north ? -rho : rho) * cosLambda,
+  };
+}
+
+/**
+ * Convergence and scale of UPS; at a pole the convergence follows from the
+ * longitude written. Port of GeographicLib 2.7, PolarStereographic::Forward
+ * (src/PolarStereographic.cpp; MIT/X11 licence, Copyright (c) Charles Karney
+ * 2008-2022).
+ */
+function upsFactors(latitude, longitude, north) {
+  const lat = north ? latitude : -latitude;
+  const secant = Math.hypot(1, tand(lat));
+  const { a, e2 } = WGS84_DERIVED;
+  return {
+    // + 0 turns -0 into 0.
+    convergence: angNormalize(north ? longitude : -longitude) + 0,
+    scale: lat === 90
+      ? WGS84.upsScale
+      : (polarRadius(lat) / a) * secant * Math.sqrt(1 - e2 + e2 / (secant * secant)),
   };
 }
 
@@ -366,12 +271,30 @@ export function upsInverse(north, easting, northing) {
 
 /**
  * Projects a point to UTM, or to UPS where UTM does not apply.
- * @param {number} latitude
- * @param {number} longitude
- * @returns {{zone: number, north: boolean, easting: number, northing: number}}
- *   zone 0 means UPS
+ *
+ * Call it with one object, utmUpsForward({ latitude, longitude }): its order
+ * cannot be mistaken. Only latitude and longitude are used: a point from
+ * fromUtmUps or fromMgrs is projected again, into its standard zone, and
+ * whole metres can come back a few nanometres off. The numbers it was entered
+ * with are in its `sourceGrid`.
+ * @param {number | import("../../types.js").Wgs84Point} latitude degrees, or
+ *   the point
+ * @param {number} [longitude] degrees; not used with a point
+ * @returns {import("../../types.js").GridCoordinate} zone 0 means UPS
+ * @throws {import("../../errors.js").ConvertToolsError} LATITUDE_OUT_OF_RANGE,
+ *   LONGITUDE_OUT_OF_RANGE; for a point also INVALID_ARGUMENT, INVALID_NUMBER
+ *   (text) and UNSUPPORTED_CRS (a `crs` other than WGS 84)
  */
 export function utmUpsForward(latitude, longitude) {
+  if (isNamedPoint(latitude)) {
+    requireNamedPoint(latitude, arguments, 1);
+    const point = namedPointValues(latitude);
+    return project(point.latitude, point.longitude);
+  }
+  return project(latitude, longitude);
+}
+
+function project(latitude, longitude) {
   const zone = standardUtmZone(latitude, longitude);
   return zone === 0
     ? upsForward(latitude, longitude)
@@ -379,10 +302,56 @@ export function utmUpsForward(latitude, longitude) {
 }
 
 /**
+ * Meridian convergence and point scale of the UTM or UPS grid at a point.
+ *
+ * The convergence is the bearing of grid north, clockwise from true north:
+ * grid bearing = true bearing - convergence. The scale is grid length / length
+ * on the ellipsoid for a short line at the point, in every direction. At a pole
+ * true north is that of the longitude written.
+ * @param {import("../../types.js").Wgs84Point} point only latitude and
+ *   longitude are used, as in {@link utmUpsForward}: a point from fromUtmUps is
+ *   taken in its standard zone unless `options.zone` names another
+ * @param {import("../../types.js").GridFactorsOptions} [options] `zone`: 1–60,
+ *   or 0 for UPS; without it the standard zone
+ * @returns {import("../../types.js").GridFactors} zone 0 means UPS
+ * @throws {import("../../errors.js").ConvertToolsError} INVALID_ARGUMENT,
+ *   UNSUPPORTED_CRS (a `crs` other than WGS 84), INVALID_NUMBER,
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE, INVALID_ZONE; for a point
+ *   that the zone cannot hold OUTSIDE_UTM_DOMAIN or OUTSIDE_UPS_DOMAIN
+ * @example
+ * gridFactors({ latitude: 39.933365, longitude: 32.859742 })
+ * // { zone: 36, north: true, convergenceDegrees: -0.0900311…, scale: 0.9996017… }
+ */
+export function gridFactors(point, options = {}) {
+  if (!isNamedPoint(point)) {
+    throw new ConvertToolsError("INVALID_ARGUMENT", "The point must be a { latitude, longitude } object.");
+  }
+  requireNamedPoint(point, arguments, 2);
+  requireOptions(options, ["zone"]);
+  const { latitude, longitude } = namedPointValues(point);
+  const zone = options.zone === undefined ? standardUtmZone(latitude, longitude) : options.zone;
+  if (!Number.isInteger(zone)) {
+    throw new ConvertToolsError("INVALID_ZONE", "options.zone must be an integer: 1 to 60, or 0 for UPS.");
+  }
+  if (zone === 0) {
+    const { north } = upsForward(latitude, longitude);
+    return factorsOf(0, north, upsFactors(latitude, longitude, north));
+  }
+  const { north } = utmZoneOf(latitude, longitude, zone);
+  const projected = UTM.factors(centralMeridian(zone), latitude, longitude);
+  utmGridPoint(zone, north, projected); // refuses a point outside the grid of the zone
+  return factorsOf(zone, north, projected);
+}
+
+function factorsOf(zone, north, { convergence, scale }) {
+  return { zone, north, convergenceDegrees: convergence, scale };
+}
+
+/**
  * Inverse of {@link utmUpsForward}.
  * @param {number} zone 0 for UPS, otherwise 1–60
- * @param {boolean} north true or false; a letter is refused. In fromUtmUps,
- *   which takes "N" or "S", S means south, not latitude band S.
+ * @param {boolean} north true or false; a letter is refused, because "S" is
+ *   also latitude band S
  * @param {number | string} easting metres
  * @param {number | string} northing metres
  * @param {UtmInverseOptions} [options] passed on to {@link utmInverse}

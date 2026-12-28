@@ -1,5 +1,6 @@
 import { tand } from "../core/angles.js";
 import { DEGREE, RADIAN, WGS84 } from "../core/ellipsoid.js";
+import { THREE_DIMENSIONAL } from "../core/named-axes.js";
 import {
   compactNumber,
   parseCoordinateNumber,
@@ -12,36 +13,40 @@ import {
   utmForward,
   utmInverse,
 } from "./utm-ups.js";
+import { epsgDigitsOf, findCrs } from "./crs-catalog.js";
 import { ConvertToolsError } from "../../errors.js";
-import { upperAscii } from "../../text.js";
 
-const SUPPORTED_FIXED_CODES = new Set([4326, 3857, 5041, 5042]);
 const WEB_MERCATOR_MAX_LATITUDE = 85.0511287798066;
 const WEB_MERCATOR_LIMIT = Math.PI * WGS84.a;
 // The edge of the world is often written rounded, as 20037508.34278925, which
 // is a few nanometres outside. The UTM and UPS grids have the same slack.
 const WEB_MERCATOR_SLACK = 1e-6; // metres
 
-function epsgNumber(value) {
-  const source = typeof value === "string" || typeof value === "number"
-    ? upperAscii(String(value).trim())
-    : "";
-  const match = source.match(/^(?:EPSG:)?(\d+)$/);
-  if (!match) throw new ConvertToolsError("UNSUPPORTED_CRS", "Use an EPSG code such as EPSG:4326.");
-  const number = Number(match[1]);
-  const isUtmNorth = number >= 32601 && number <= 32660;
-  const isUtmSouth = number >= 32701 && number <= 32760;
-  if (!SUPPORTED_FIXED_CODES.has(number) && !isUtmNorth && !isUtmSouth) {
-    throw new ConvertToolsError("UNSUPPORTED_CRS", `Projection definition is not available: EPSG:${match[1]}.`);
-  }
-  return { code: `EPSG:${number}`, number };
+/** Catalogue entry of a CRS whose positions are x and y alone. */
+function entryOf(value) {
+  const entry = findCrs(value);
+  if (entry !== undefined && !THREE_DIMENSIONAL.includes(entry.crs.kind)) return entry;
+  const digits = epsgDigitsOf(value);
+  throw new ConvertToolsError(
+    "UNSUPPORTED_CRS",
+    digits === undefined
+      ? "Use an EPSG code such as EPSG:4326."
+      : `Projection definition is not available: EPSG:${digits}.`,
+  );
 }
 
 function clampToWebMercator(value) {
   return Math.max(-WEB_MERCATOR_LIMIT, Math.min(WEB_MERCATOR_LIMIT, value));
 }
 
-function toWgs84(definition, x, y) {
+/**
+ * WGS 84 point of a position in a CRS of transformCrs, after its range checks.
+ * @param {{ number: number }} definition EPSG code, already checked
+ * @param {number} x easting, or longitude
+ * @param {number} y northing, or latitude
+ * @returns {{ latitude: number, longitude: number }}
+ */
+export function toWgs84(definition, x, y) {
   const { number } = definition;
   if (number === 4326) return validatePoint(y, x);
   if (number === 3857) {
@@ -66,7 +71,21 @@ function toWgs84(definition, x, y) {
   return upsInverse(number === 5041, x, y);
 }
 
-function fromWgs84(definition, point) {
+/**
+ * Position [x, y] of a WGS 84 point in a CRS of transformCrs.
+ * @param {{ number: number }} definition EPSG code, already checked
+ * @param {{ latitude: number, longitude: number }} point
+ * @returns {number[]}
+ */
+export function fromWgs84(definition, point) {
+  const result = projectFromWgs84(definition, point);
+  if (!Number.isFinite(result[0]) || !Number.isFinite(result[1])) {
+    throw new ConvertToolsError("OUTSIDE_CRS_DOMAIN", "The transformation did not produce finite coordinates.");
+  }
+  return result;
+}
+
+function projectFromWgs84(definition, point) {
   const { number } = definition;
   if (number === 4326) return [point.longitude, point.latitude];
   if (number === 3857) {
@@ -105,12 +124,14 @@ function fromWgs84(definition, point) {
  * @throws {import("../../errors.js").ConvertToolsError} UNSUPPORTED_CRS
  */
 export function normalizeEpsg(value) {
-  return epsgNumber(value).code;
+  return entryOf(value).crs.code;
 }
 
 /**
  * Transforms x/y between supported CRSs (see SUPPORTED_CRS). Geographic
- * input is x = longitude, y = latitude.
+ * input is x = longitude, y = latitude. transformPoint does the same with named
+ * coordinates, and also takes EPSG:4978 and EPSG:4979, which x and y cannot
+ * hold.
  * @param {string | number} sourceValue
  * @param {string | number} targetValue
  * @param {string | number} xValue
@@ -121,19 +142,15 @@ export function normalizeEpsg(value) {
  *   OUTSIDE_UPS_DOMAIN, GRID_COORDINATE_OUT_OF_RANGE
  */
 export function transformCrs(sourceValue, targetValue, xValue, yValue) {
-  const source = epsgNumber(sourceValue);
-  const target = epsgNumber(targetValue);
+  const source = entryOf(sourceValue);
+  const target = entryOf(targetValue);
   const parse = source.number === 4326 ? parseCoordinateNumber : parseMetres;
   const x = parse(xValue, "X");
   const y = parse(yValue, "Y");
-  const point = toWgs84(source, x, y);
-  const [resultX, resultY] = fromWgs84(target, point);
-  if (!Number.isFinite(resultX) || !Number.isFinite(resultY)) {
-    throw new ConvertToolsError("OUTSIDE_CRS_DOMAIN", "The transformation did not produce finite coordinates.");
-  }
+  const [resultX, resultY] = fromWgs84(target, toWgs84(source, x, y));
   return {
-    source: source.code,
-    target: target.code,
+    source: source.crs.code,
+    target: target.crs.code,
     x: resultX,
     y: resultY,
     formattedX: compactNumber(resultX, 8),

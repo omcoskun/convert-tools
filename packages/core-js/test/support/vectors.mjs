@@ -36,8 +36,11 @@ const METRES_PER_DEGREE = (6378137 * Math.PI) / 180;
 
 /** Signed longitude difference in (-180, 180]. */
 export function longitudeDelta(first, second) {
-  const delta = (((first - second) % 360) + 540) % 360 - 180;
-  return delta === -180 ? 180 : delta;
+  // No detour through larger numbers: those round a small difference to steps
+  // of 1.1e-13 degrees, 13 nm on the equator.
+  const delta = (first - second) % 360;
+  if (delta > 180) return delta - 360;
+  return delta <= -180 ? delta + 360 : delta;
 }
 
 /**

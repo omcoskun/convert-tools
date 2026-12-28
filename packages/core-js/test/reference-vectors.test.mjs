@@ -151,7 +151,7 @@ test("coordinateResults writes the MGRS of the UTM/UPS coordinates it was given"
   for (const row of rows) {
     const code = attempt(failures, row.id, () =>
       coordinateResults(
-        fromUtmUps(row.zone, row.hemisphere, row.easting, row.northing),
+        fromUtmUps(row.zone, row.hemisphere === "S" ? "south" : row.hemisphere, row.easting, row.northing),
         Number(row.precision),
       ).mgrs.replaceAll(" ", ""),
     );

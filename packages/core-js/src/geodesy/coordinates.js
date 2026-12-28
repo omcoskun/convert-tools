@@ -20,6 +20,7 @@ import {
   encodeMgrs,
   encodeMgrsFromUtmUps,
   formatMgrs,
+  gridOf,
 } from "./grids/mgrs.js";
 import {
   fixed,
@@ -30,6 +31,7 @@ import {
   utmUpsForward,
   utmUpsInverse,
 } from "./projections/utm-ups.js";
+import { requireWgs84 } from "./core/arguments.js";
 import { ConvertToolsError } from "../errors.js";
 import { upperAscii } from "../text.js";
 
@@ -39,66 +41,18 @@ const DDM_MINUTE_DIGITS = 7;
 const GRID_METRE_DIGITS = 3;
 const GARS_CELL_DEGREES = 1 / 12;
 const GEOREF_PRECISION = 4;
-// A grid point taken through latitude and longitude comes back within a few
-// nanometres; 1 µm is the resolution GeographicLib's MGRS works at.
-const SOURCE_GRID_TOLERANCE_METRES = 1e-6;
-const UTM_FALSE_NORTHING = 10000000;
 const LATITUDE_BANDS = "CDEFGHJKLMNPQRSTUVWX";
 // About 1.1 m: a coordinate written in whole metres can fall just outside the
 // band it was taken from. The limits of UTM itself, 80°S and 84°N, stay.
 const BAND_TOLERANCE_DEGREES = 1e-5;
+// Northings of latitude band S, 32°N to 40°N, lie between these at every
+// easting UTM accepts (about 3,540,435 m to 4,444,213 m).
+const BAND_S_NORTHINGS = [3500000, 4500000];
 // Length of a degree of latitude at the equator, where it is shortest.
 const MIN_METRES_PER_DEGREE = 110574;
 
 function pointSource(point) {
   return { ...point, sourceKind: "point" };
-}
-
-// Northing counted from the equator, so that the equator is the same line as
-// 0 m north and as 10 000 000 m south.
-function signedNorthing(grid) {
-  return grid.zone !== 0 && !grid.north ? grid.northing - UTM_FALSE_NORTHING : grid.northing;
-}
-
-/**
- * The UTM/UPS coordinates of a point. Those it was entered with are used as
- * they are, so whole metres stay whole instead of coming back a few
- * nanometres short and losing an MGRS digit:
- * - the centre of an MGRS square keeps the zone of the code, even where the
- *   centre lies in the neighbouring zone (as GeoConvert does);
- * - entered UTM/UPS coordinates are kept when they are the point's coordinates
- *   in its standard zone.
- * A point whose latitude or longitude was changed afterwards is projected.
- */
-function gridOf(point, latitude, longitude) {
-  const entered = point.sourceGrid;
-  if (entered == null) return utmUpsForward(latitude, longitude);
-  if (
-    !Number.isInteger(entered.zone) ||
-    typeof entered.north !== "boolean" ||
-    !Number.isFinite(entered.easting) ||
-    !Number.isFinite(entered.northing)
-  ) {
-    // Numbers that became text on the way would lose the last MGRS digit.
-    throw new ConvertToolsError("INVALID_ARGUMENT", "sourceGrid must have a whole zone, a boolean north and numeric metres.");
-  }
-  if (point.sourceKind === "cell") {
-    const centre = utmUpsInverse(
-      entered.zone,
-      entered.north,
-      entered.easting,
-      entered.northing,
-      { latitudeLimit: false },
-    );
-    if (centre.latitude === latitude && centre.longitude === longitude) return entered;
-  }
-  const projected = utmUpsForward(latitude, longitude);
-  return entered.zone === projected.zone &&
-    (entered.zone !== 0 || entered.north === projected.north) &&
-    Math.abs(entered.easting - projected.easting) <= SOURCE_GRID_TOLERANCE_METRES &&
-    Math.abs(signedNorthing(entered) - signedNorthing(projected)) <= SOURCE_GRID_TOLERANCE_METRES
-    ? entered
-    : projected;
 }
 
 function mgrsPrecisionOf(value) {
@@ -132,7 +86,7 @@ function gridPointSource(zone, north, easting, northing) {
 /**
  * @param {number | string} latitude
  * @param {number | string} longitude
- * @returns {import("../types.js").CoordinateSource}
+ * @returns {import("../types.js").PointSource}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_NUMBER,
  *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
  */
@@ -146,9 +100,9 @@ export function fromDecimalDegrees(latitude, longitude) {
  * `39'` is 39 minutes. Numbers without marks are degrees, minutes, seconds in
  * that order. A sign and a hemisphere letter together are refused, except a
  * plus with N or E.
- * @param {string} latitude
- * @param {string} longitude
- * @returns {import("../types.js").CoordinateSource}
+ * @param {string | number} latitude a number is decimal degrees
+ * @param {string | number} longitude
+ * @returns {import("../types.js").PointSource}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ANGLE,
  *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
  */
@@ -158,9 +112,11 @@ export function fromDms(latitude, longitude) {
 
 /**
  * Parses degree-decimal-minute text; same rules as {@link fromDms}.
- * @param {string} latitude
- * @param {string} longitude
- * @returns {import("../types.js").CoordinateSource}
+ * @param {string | number} latitude a number is decimal degrees
+ * @param {string | number} longitude
+ * @returns {import("../types.js").PointSource}
+ * @throws {import("../errors.js").ConvertToolsError} INVALID_ANGLE,
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
  */
 export function fromDdm(latitude, longitude) {
   return pointSource(parseCoordinatePair(latitude, longitude));
@@ -170,7 +126,7 @@ export function fromDdm(latitude, longitude) {
  * Parses NMEA 0183 position fields, e.g. fromNmea(`3956.0019N`, `03251.5845E`).
  * @param {string} latitude `ddmm.mmmm` + N/S
  * @param {string} longitude `dddmm.mmmm` + E/W
- * @returns {import("../types.js").CoordinateSource}
+ * @returns {import("../types.js").PointSource}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ANGLE,
  *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE
  */
@@ -186,7 +142,7 @@ export function fromNmea(latitude, longitude) {
  * along in `sourceGrid`, so {@link coordinateResults} writes the same digits
  * and zone again at any precision.
  * @param {string} value
- * @returns {import("../types.js").CoordinateSource}
+ * @returns {import("../types.js").MgrsSource}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_MGRS,
  *   MGRS_SQUARE_NOT_IN_BAND, GRID_COORDINATE_OUT_OF_RANGE
  */
@@ -206,35 +162,59 @@ export function fromMgrs(value) {
   };
 }
 
+function isInBand(latitude, letter) {
+  const south = -80 + 8 * LATITUDE_BANDS.indexOf(letter);
+  const north = letter === "X" ? 84 : south + 8;
+  return latitude >= south - BAND_TOLERANCE_DEGREES && latitude <= north + BAND_TOLERANCE_DEGREES;
+}
+
+/** Whether zone, easting and northing are also a point of latitude band S. */
+function fitsBandS(zone, easting, northing) {
+  return zone !== 0 &&
+    northing > BAND_S_NORTHINGS[0] && northing < BAND_S_NORTHINGS[1] &&
+    isInBand(utmUpsInverse(zone, true, easting, northing).latitude, "S");
+}
+
 /**
- * UTM or UPS coordinates with a hemisphere letter. S is south, not latitude
- * band S: Turkey is in bands S and T, so "36S 500000 4420370" copied from a map
- * means the band there and must go to {@link fromUtmBand}.
+ * UTM or UPS coordinates with a hemisphere. Write it as a word: the letter S is
+ * also latitude band S, where southern Turkey lies. "36S 304024 4085894" copied
+ * from a map is 37° north and must go to {@link fromUtmBand}; read as south it
+ * would be a point 10,000 km away. So "S" is refused where the same numbers fit
+ * band S too (southern points from about 50° to 58°), and is south elsewhere.
  * @param {string | number} zoneValue 0 (UPS) … 60
- * @param {string} hemisphereValue "N" or "S"
+ * @param {string} hemisphereValue "north" or "south"; "N" and "S" for short
  * @param {string | number} eastingValue metres; "500,000" is refused, because
  *   the comma can be a decimal or a thousands separator
  * @param {string | number} northingValue metres
- * @returns {import("../types.js").CoordinateSource} with the coordinates
+ * @returns {import("../types.js").GridPointSource} with the coordinates
  *   given in `sourceGrid`, which {@link coordinateResults} writes back as
  *   they are
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ZONE,
- *   INVALID_HEMISPHERE, INVALID_NUMBER, GRID_COORDINATE_OUT_OF_RANGE
+ *   INVALID_HEMISPHERE, INVALID_NUMBER, GRID_COORDINATE_OUT_OF_RANGE,
+ *   AMBIGUOUS_HEMISPHERE
  */
 export function fromUtmUps(zoneValue, hemisphereValue, eastingValue, northingValue) {
   const zone = parseZone(zoneValue, 0);
   const hemisphere = parseLetter(hemisphereValue);
-  if (hemisphere !== "N" && hemisphere !== "S") {
+  const north = hemisphere === "N" || hemisphere === "NORTH";
+  if (!north && hemisphere !== "S" && hemisphere !== "SOUTH") {
     throw new ConvertToolsError("INVALID_HEMISPHERE",
-      "Hemisphere must be N or S. Use fromUtmBand for a latitude band letter.",
+      "Hemisphere must be north, south, N or S. Use fromUtmBand for a latitude band letter.",
     );
   }
-  return gridPointSource(
+  const point = gridPointSource(
     zone,
-    hemisphere === "N",
+    north,
     parseMetres(eastingValue, "Easting"),
     parseMetres(northingValue, "Northing"),
   );
+  const { easting, northing } = point.sourceGrid;
+  if (hemisphere === "S" && fitsBandS(zone, easting, northing)) {
+    throw new ConvertToolsError("AMBIGUOUS_HEMISPHERE",
+      "S can be south or latitude band S here. Write \"south\", or use fromUtmBand for the band.",
+    );
+  }
+  return point;
 }
 
 /**
@@ -246,7 +226,7 @@ export function fromUtmUps(zoneValue, hemisphereValue, eastingValue, northingVal
  * @param {string} bandValue C … X without I and O
  * @param {string | number} eastingValue metres
  * @param {string | number} northingValue metres
- * @returns {import("../types.js").CoordinateSource} as {@link fromUtmUps}
+ * @returns {import("../types.js").GridPointSource} as {@link fromUtmUps}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ZONE,
  *   INVALID_BAND, INVALID_NUMBER, GRID_COORDINATE_OUT_OF_RANGE
  */
@@ -255,7 +235,7 @@ export function fromUtmBand(zoneValue, bandValue, eastingValue, northingValue) {
   const letter = parseLetter(bandValue);
   const band = letter.length === 1 ? LATITUDE_BANDS.indexOf(letter) : -1;
   if (band < 0) {
-    throw new ConvertToolsError("INVALID_BAND", "Latitude band must be a letter from C to X without I and O.");
+    throw new ConvertToolsError("INVALID_BAND", "Latitude band must be a letter from C to X without I and O. Use fromUtmUps for north or south.");
   }
   const point = gridPointSource(
     zone,
@@ -263,21 +243,85 @@ export function fromUtmBand(zoneValue, bandValue, eastingValue, northingValue) {
     parseMetres(eastingValue, "Easting"),
     parseMetres(northingValue, "Northing"),
   );
-  const south = -80 + 8 * band;
-  const north = letter === "X" ? 84 : south + 8;
-  if (
-    point.latitude < south - BAND_TOLERANCE_DEGREES ||
-    point.latitude > north + BAND_TOLERANCE_DEGREES
-  ) {
+  if (!isInBand(point.latitude, letter)) {
     throw new ConvertToolsError("INVALID_BAND", `The point is not in latitude band ${letter}.`);
   }
   return point;
 }
 
+/** The field without its axis label ("304024mE", "304024E"), or null if it has none. */
+function withoutLabel(field, letter) {
+  const text = upperAscii(field);
+  if (!text.endsWith(letter)) return null;
+  return field.slice(0, text.endsWith(`M${letter}`) ? -2 : -1);
+}
+
+// Three slips in a UTM text that would still be read as numbers, of a point far
+// away: a comma or dot in front of a number (it was meant to separate the two),
+// a comma that joins easting and northing, and an easting below 1 km, which is
+// the first group of "304 024" or the thousands dot of "304.024". No real UTM or
+// UPS easting is that small; with the labels E and N it is taken as written.
+const MISPLACED_COMMA = /^[+-]?[.,]|,\d{6}/;
+const SHORT_EASTING = /^[+-]?\d{1,3}(?:[.,]\d*)?$/;
+
+/** The easting and northing texts of what follows zone and letter, or null. */
+function metreFields(fields) {
+  let metres = fields;
+  if (fields.length === 4 || fields.length === 6) {
+    // 304024 E  4085894 N, or 304024 m E  4085894 m N
+    const half = fields.length / 2;
+    const labels = [fields.slice(1, half).join(""), fields.slice(half + 1).join("")];
+    if (withoutLabel(labels[0], "E") !== "" || withoutLabel(labels[1], "N") !== "") return null;
+    metres = [fields[0], fields[half]];
+  } else if (fields.length === 2) {
+    const easting = withoutLabel(fields[0], "E");
+    const northing = withoutLabel(fields[1], "N");
+    if (easting !== null && northing !== null) metres = [easting, northing];
+    else if (easting !== null || northing !== null || SHORT_EASTING.test(fields[0])) return null;
+  } else {
+    return null;
+  }
+  return metres.some((field) => MISPLACED_COMMA.test(field)) ? null : metres;
+}
+
+/**
+ * UTM or UPS coordinates in one text: zone, hemisphere, easting, northing, as
+ * in "36N 304024 4085894", "21south 400357 4257699" and "UPS N 2000000
+ * 1500000", or as {@link coordinateResults} writes them in `utmUps`. The metres
+ * can carry the labels E and N, or mE and mN, both or neither. A text whose
+ * comma or spaces leave open where a number ends is refused.
+ *
+ * The letter can also be a latitude band, as on maps: "35T 666000 4540000" is
+ * read by {@link fromUtmBand}. N is north and S is south as in
+ * {@link fromUtmUps}, so "36S 304024 4085894" is refused: it can be south or
+ * band S. Ask which one is meant, then write "36south …" or call fromUtmBand.
+ * @param {string} value
+ * @returns {import("../types.js").GridPointSource} as {@link fromUtmUps}
+ * @throws {import("../errors.js").ConvertToolsError} INVALID_UTM, INVALID_ZONE,
+ *   INVALID_HEMISPHERE, INVALID_NUMBER, GRID_COORDINATE_OUT_OF_RANGE,
+ *   AMBIGUOUS_HEMISPHERE, INVALID_BAND
+ */
+export function fromUtmText(value) {
+  const fields = typeof value === "string" ? value.trim().split(/\s+/) : [""];
+  const head = /^(\d+|UPS)([A-Z]*)$/.exec(upperAscii(fields[0]));
+  const attached = head !== null && head[2] !== "";
+  const letters = attached ? head[2] : upperAscii(fields[1] || "");
+  const metres = metreFields(fields.slice(attached ? 1 : 2));
+  if (head === null || !/^[A-Z]+$/.test(letters) || metres === null) {
+    throw new ConvertToolsError("INVALID_UTM",
+      "UTM text must be zone, hemisphere, easting and northing: \"36N 500000 4420370\", or \"UPS N 2000000 2000000\".",
+    );
+  }
+  const zone = head[1];
+  if (zone === "UPS") return fromUtmUps(0, letters, ...metres);
+  const isBand = letters.length === 1 && !"NS".includes(letters) && LATITUDE_BANDS.includes(letters);
+  return (isBand ? fromUtmBand : fromUtmUps)(zone, letters, ...metres);
+}
+
 /**
  * Decodes GARS to the centre of its cell.
  * @param {string} value
- * @returns {import("../types.js").CoordinateSource}
+ * @returns {import("../types.js").GarsSource}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_GARS
  */
 export function fromGars(value) {
@@ -293,7 +337,7 @@ export function fromGars(value) {
 /**
  * Decodes GEOREF to the centre of its cell.
  * @param {string} value
- * @returns {import("../types.js").CoordinateSource}
+ * @returns {import("../types.js").GeorefSource}
  * @throws {import("../errors.js").ConvertToolsError} INVALID_GEOREF
  */
 export function fromGeoref(value) {
@@ -310,26 +354,29 @@ export function fromGeoref(value) {
  * Formats one point in every supported notation, with the resolution of
  * each format. A point from {@link fromUtmUps} keeps the easting and northing
  * it was entered with in `utmUps` and `mgrs`, as long as they are in the
- * point's standard zone; a point from {@link fromMgrs} keeps those of its
- * square and the zone of the code (`utmUps` turns to UPS when the centre lies
- * beyond 80°S or 84°N). When the point stands for a cell larger than
+ * point's standard zone; a point from {@link fromMgrs} or decodeMgrs keeps
+ * those of its square and the zone of the code (`utmUps` turns to UPS when the
+ * point lies beyond 80°S or 84°N). When the point stands for a cell larger than
  * the MGRS square written, `mgrsFinerThanSource` is true: the extra digits are
- * those of the cell's centre, not a more accurate position.
- * @param {import("../types.js").GeoPoint & { sourceKind?: string,
- *   sourceCellMetres?: number, sourceCellDegrees?: number,
- *   sourceGrid?: import("../types.js").GridCoordinate }} point
+ * those of the cell's centre, not a more accurate position. A result of
+ * decodeMgrs does not count as such a cell: use fromMgrs to have it marked.
+ * @param {import("../types.js").CoordinateInput} point
  * @param {number | string} [mgrsPrecision=5] 0 … 5. Call it with one point at
  *   a time: points.map(coordinateResults) would pass the index here.
- * @returns {object} `dd`, `dms`, `ddm`, `mgrs`, `utmUps`, `gars`,
- *   `georef` strings and a `resolution` entry per format
+ * @returns {import("../types.js").CoordinateResults} `dd`, `dms`, `ddm`,
+ *   `mgrs`, `utmUps`, `gars`, `georef` strings and a `resolution` entry per
+ *   format
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ARGUMENT,
  *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE,
- *   INVALID_PRECISION, INVALID_ZONE and GRID_COORDINATE_OUT_OF_RANGE (sourceGrid)
+ *   INVALID_PRECISION, INVALID_ZONE and GRID_COORDINATE_OUT_OF_RANGE (grid
+ *   coordinates of an MGRS square that were changed), UNSUPPORTED_CRS when the
+ *   point has a `crs` other than WGS 84
  */
 export function coordinateResults(point, mgrsPrecision = 5) {
   if (point === null || typeof point !== "object") {
     throw new ConvertToolsError("INVALID_ARGUMENT", "Point must be an object with latitude and longitude.");
   }
+  requireWgs84(point);
   const { latitude, longitude } = pointFromValues(
     point.latitude,
     point.longitude,
@@ -341,10 +388,12 @@ export function coordinateResults(point, mgrsPrecision = 5) {
   // write its UPS coordinates, which fromUtmUps reads back.
   const beyondUtm = grid.zone !== 0 && !(latitude >= -80 && latitude < 84);
   const written = beyondUtm ? utmUpsForward(latitude, longitude) : grid;
+  // "21S" would also be latitude band S, 10,000 km away; no band is called N
+  // that is not north, and UPS has no bands with these letters.
   const gridPrefix =
     written.zone === 0
       ? `UPS ${written.north ? "N" : "S"}`
-      : `${written.zone}${written.north ? "N" : "S"}`;
+      : `${written.zone}${written.north ? "N" : "south"}`;
   const ddStepDegrees = 10 ** -DD_DIGITS;
   const dmsStepDegrees = 10 ** -DMS_SECOND_DIGITS / 3600;
   const ddmStepDegrees = 10 ** -DDM_MINUTE_DIGITS / 60;
