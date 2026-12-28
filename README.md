@@ -4,8 +4,8 @@ Koordinat ve birim dönüşümleri için bir **kütüphane**. Aynı kod iki dild
 JavaScript (`@omcoskun/convert-tools`) ve Java 17 (`io.github.omcoskun:convert-tools`).
 İkisi aynı test vektörlerini geçer. CI ayrıca iki dili 40.000 rastgele ve bozuk girdide
 karşılaştırır: hata kodu aynıdır, sayılar birkaç nanometre içinde aynıdır, metinler de aynıdır.
-Yalnız tam bir hücre çizgisine veya yuvarlama sınırına düşen değerde son hane ayrılabilir
-([bilinen sınırlar](docs/KNOWN_LIMITATIONS.md)).
+Yalnız tam bir hücre çizgisine veya yuvarlama sınırına düşen değerde son hane, `NaN` ve
+`Infinity` için de hata kodu ayrılabilir ([bilinen sınırlar](docs/KNOWN_LIMITATIONS.md)).
 Referans GeographicLib 2.7'dir: beklenen değerler test edilen koddan değil, GeographicLib'den ve
 bağımsız veri setlerinden gelir.
 
@@ -36,8 +36,14 @@ Kütüphaneyi kullanan harita uygulaması ayrı bir repodadır:
 
 Paketler GitHub Packages'ta yayımlanır. Kurmak için `read:packages` yetkili bir GitHub token'ı
 (classic PAT) gerekir. Güncel sürüm **1.2.0**'dır. 1.1.0'dan geçerken
-[değişiklik günlüğünün](packages/core-js/CHANGELOG.md) başına bakın: belirsiz bazı girdiler artık
-reddedilir, bazı çıktılar değişti.
+[değişiklik günlüğünün 1.2.0 bölümüne](packages/core-js/CHANGELOG.md#120--2026-12-27) bakın:
+belirsiz bazı girdiler artık reddedilir, bazı çıktılar değişti.
+
+**Bu belge 1.2.0'dan sonraki kodu anlatır.** Adlı nokta, `transformPoint`, yerel çerçeve,
+yakınsama, açı birimleri ve Türkiye modülü 1.2.0'da yoktur; tam liste
+[JavaScript](packages/core-js/README.md#kurulum) ve [Java](packages/core-java/README.md#kurulum)
+belgelerindedir.
+
 Paketler şu an herkese açıktır; repo gizli yapılınca kurulum için repoya erişim de gerekecek.
 
 **JavaScript (npm).** Node.js 20 veya üstü.
@@ -75,7 +81,8 @@ npm install @omcoskun/convert-tools
 
 **Token olmadan.** Her sürümün GitHub Release sayfasında `omcoskun-convert-tools-<sürüm>.tgz` ve
 `convert-tools-<sürüm>.jar` vardır: `npm install ./omcoskun-convert-tools-1.2.0.tgz` ile kurulur,
-jar classpath'e eklenir.
+jar classpath'e eklenir. İndirdiğiniz dosyayı aynı sayfadaki `SHA256SUMS` ile denetleyin:
+`sha256sum --check --ignore-missing SHA256SUMS`.
 
 ## Kısa örnek
 
@@ -100,17 +107,21 @@ CrsPoint utm = CrsTransformer.transform(
         CrsPoint.geographic("EPSG:4326", 39.933365, 32.859742), "EPSG:32636");
 ```
 
-Bütün fonksiyonlar ve kurallar: [JavaScript](packages/core-js/README.md),
-[Java](packages/core-java/README.md), [değişiklikler](packages/core-js/CHANGELOG.md).
+Kurallar ve örnekler: [JavaScript](packages/core-js/README.md),
+[Java](packages/core-java/README.md). Bütün fonksiyonlar tek tabloda:
+[JavaScript](packages/core-js/README.md#bütün-fonksiyonlar),
+[Java](packages/core-java/README.md#bütün-sınıflar).
+[Değişiklikler](packages/core-js/CHANGELOG.md) iki dil için ortaktır.
 
 ## Hangi verilerle test edildi?
 
 **Her pull request'te ve `main`'e her push'ta** (JS ve Java, CI): GeographicLib 2.7 ile üretilmiş
 sözleşme vektörleri ([`contracts/`](contracts/README.md)). Metin çıktıları (MGRS, DMS, NMEA, GARS…)
-birebir aynı; bu vektörlerde ölçülen en büyük sayısal farklar: UTM/UPS 4,8 nm, ECEF 7,5 nm,
-EPSG:3857 4,2 nm, yerel çerçeve 3,5 nm, geodezik mesafe 7,5 nm, doğrudan geodezik konumu 13 nm.
-TUREF ve ED50 projeksiyonları PROJ 9.9.0 ile 3,4 nm içinde aynıdır. Vektörlerin dışındaki
-aralıklar: [doğruluk tablosu](packages/core-js/README.md#doğruluk).
+birebir aynı; bu vektörlerde ölçülen en büyük sayısal farklar: UTM/UPS 4,7 nm, ECEF 7,5 nm,
+EPSG:3857 4,2 nm, yerel çerçeve 3,5 nm, geodezik mesafe 7,5 nm, doğrudan geodezik konumu 7,1 nm.
+PROJ 9.9.0'a göre en büyük fark WGS 84 UTM, UPS ve ECEF'te 4,7 nm, TUREF ve ED50
+projeksiyonlarında 3,4 nm'dir. Vektörlerin dışındaki aralıklar:
+[doğruluk tablosu](packages/core-js/README.md#doğruluk).
 
 **Bağımsız veri setleriyle.** Aşağıdaki satırlar 27 Aralık 2026'da 1.2.0 koduyla (`be369a4`)
 JavaScript'te yeniden çalıştırıldı; `GeodTest` Java'da da çalıştırıldı, `Geod3Test` iki dilde

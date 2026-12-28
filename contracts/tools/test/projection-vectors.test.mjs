@@ -79,6 +79,30 @@ test("turkiye-crs.csv holds the 36 codes with the parameters of their zones", ()
   assert.deepEqual({ west, south, east, north }, Object.fromEntries(Object.entries(AREA).map(([k, v]) => [k, String(v)])));
 });
 
+test("wgs84-proj.csv holds UTM in Türkiye and the world, UPS and ECEF with heights", () => {
+  const { header, rows } = readRows("test-vectors/wgs84-proj.csv");
+  assert.equal(header, "id,crs,latitude,longitude,height,x,y,z,tolerance_metres");
+  uniqueIds(rows);
+  const groups = { "utm-turkiye": 300, "utm-world": 200, "ups-north": 50, "ups-south": 50, "ecef-turkiye": 100, "ecef-world": 100 };
+  for (const [group, count] of Object.entries(groups)) {
+    assert.equal(countOf(rows, ({ id }) => id.startsWith(`${group}-`)), count, group);
+  }
+  assert.equal(rows.length, 800);
+  assertDecimals(rows, ["x", "y", "z"], 9);
+  for (const { id, crs, latitude, longitude, height, z } of rows) {
+    const [group, place] = id.split("-");
+    const zone = Math.floor((Number(longitude) + 180) / 6) + 1;
+    const south = latitude.startsWith("-");
+    const code = { utm: 32600 + (south ? 100 : 0) + zone, ups: south ? 5042 : 5041, ecef: 4978 }[group];
+    assert.equal(crs, `EPSG:${code}`, id);
+    assert.deepEqual([height !== "", z !== ""], [group === "ecef", group === "ecef"], id);
+    if (place === "turkiye") {
+      assert.ok(Number(longitude) >= AREA.west && Number(longitude) <= AREA.east, id);
+      assert.ok(Number(latitude) >= AREA.south && Number(latitude) <= AREA.north, id);
+    }
+  }
+});
+
 test("turkiye-tm.csv covers every code in both directions, corners included", () => {
   const { header, rows } = readRows("test-vectors/turkiye-tm.csv");
   assert.equal(

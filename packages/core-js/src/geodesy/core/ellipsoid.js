@@ -25,7 +25,6 @@ export function ellipsoidConstants(a, f) {
     f,
     e: Math.sqrt(e2),
     e2,
-    ep2: e2 / (1 - e2),
     /** Third flattening n = f / (2 − f). */
     n: f / (2 - f),
   });

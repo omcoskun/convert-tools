@@ -8,10 +8,12 @@ import test from "node:test";
 import {
   coordinateResults,
   createLocalFrame,
+  decodeMgrs,
   ecefToGeodetic,
   encodeGars,
   encodeGeoref,
   encodeMgrs,
+  encodeMgrsFromUtmUps,
   fromDecimalDegrees,
   fromGars,
   fromGeoref,
@@ -21,6 +23,7 @@ import {
   geodeticToEcef,
   gridFactors,
   utmUpsForward,
+  utmUpsInverse,
 } from "@omcoskun/convert-tools";
 import { readCsv, readVectors, unescapeCell } from "./support/vectors.mjs";
 
@@ -113,6 +116,62 @@ test("encodeMgrs(source, p) is coordinateResults(source, p).mgrs for every kind 
     }
   }
   assert.deepEqual(failures.slice(0, 5), []);
+});
+
+// decodeMgrs has the grid values beside the point, fromMgrs in sourceGrid.
+// Without them, a finer code named the neighbouring square in 57 % of cases.
+test("a result of decodeMgrs keeps its digits and its zone", () => {
+  assert.equal(encodeMgrs(decodeMgrs("36SVK82"), 2), "36SVK8525");
+  assert.equal(encodeMgrs(decodeMgrs("36SVK82", false), 2), "36SVK8020");
+  const rows = readVectors("mgrs-cell.csv");
+  assert.equal(rows.length, 1853);
+  for (const { source } of rows) {
+    const [centre, corner, parsed] = [decodeMgrs(source), decodeMgrs(source, false), fromMgrs(source)];
+    for (let precision = 0; precision <= 5; precision += 1) {
+      const label = `${source} p${precision}`;
+      assert.equal(encodeMgrs(centre, precision), encodeMgrs(parsed, precision), label);
+      const [actual, expected] = [coordinateResults(centre, precision), coordinateResults(parsed, precision)];
+      assert.equal(actual.mgrs, expected.mgrs, label);
+      assert.equal(actual.utmUps, expected.utmUps, label);
+      const { zone, north, easting, northing } = corner;
+      const direct = encodeMgrsFromUtmUps(zone, north, easting, northing, precision);
+      assert.equal(encodeMgrs(corner, precision), direct, label);
+      assert.equal(coordinateResults(corner, precision).mgrs.replace(/ /g, ""), direct, label);
+    }
+  }
+});
+
+test("zone, north, easting and northing beside a point count as its sourceGrid does", () => {
+  const cell = decodeMgrs("36SVK88002000");
+  const same = (point, label) => {
+    const plain = { latitude: point.latitude, longitude: point.longitude };
+    assert.equal(encodeMgrs(point), encodeMgrs(plain), label);
+    assert.deepEqual(coordinateResults(point), coordinateResults(plain), label);
+  };
+  // They belong to another place, or are something else under the same names.
+  for (const other of [
+    { latitude: 39.5 }, { longitude: 33.1 }, { zone: 35 }, { zone: 36.5 }, { zone: "36" }, { zone: undefined }, { zone: null },
+    { north: false }, { north: "N" }, { north: undefined }, { easting: 488006 }, { easting: String(cell.easting) }, { easting: NaN },
+    { easting: undefined }, { northing: 4420006 }, { northing: Infinity }, { northing: null },
+  ]) same({ ...cell, ...other }, JSON.stringify(other));
+  // Not from decodeMgrs: the coordinates in the standard zone are kept, those
+  // in another zone are not, even where MGRS has no square for them.
+  const beside = (zone, easting, northing) => ({ ...utmUpsInverse(zone, true, easting, northing), zone, north: true, easting, northing });
+  assert.equal(encodeMgrs(beside(36, 485000, 4425000)), "36SVK8500025000");
+  assert.equal(coordinateResults(beside(36, 485000, 4425000)).mgrs, "36 S VK 85000 25000");
+  for (const easting of [50000, 150000]) same(beside(36, easting, 4000000), `zone 36, ${easting} m`);
+  for (const other of [{ zone: 99 }, { zone: 0 }, { easting: 5e9 }, { northing: -1 }]) {
+    same({ ...beside(36, 485000, 4425000), ...other }, JSON.stringify(other));
+  }
+  // A square is refused where fromMgrs is.
+  for (const [other, expected] of [[{ zone: 99 }, "INVALID_ZONE"], [{ easting: 5e9 }, "GRID_COORDINATE_OUT_OF_RANGE"]]) {
+    const parsed = fromMgrs("36SVK88002000");
+    assert.throws(() => encodeMgrs({ ...parsed, sourceGrid: { ...parsed.sourceGrid, ...other } }), hasCode(expected));
+    assert.throws(() => encodeMgrs({ ...cell, ...other }), hasCode(expected));
+  }
+  // sourceGrid is what the point was entered with, so it goes first.
+  assert.equal(encodeMgrs({ ...cell, sourceGrid: { ...cell, zone: 35 } }), encodeMgrs(cell.latitude, cell.longitude));
+  assert.throws(() => encodeMgrs({ ...cell, sourceGrid: 5 }), hasCode("INVALID_ARGUMENT"));
 });
 
 test("a source of the wrong shape is refused as coordinateResults refuses it", () => {

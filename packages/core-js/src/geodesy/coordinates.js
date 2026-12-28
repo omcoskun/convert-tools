@@ -263,11 +263,12 @@ export function fromGeoref(value) {
  * Formats one point in every supported notation, with the resolution of
  * each format. A point from {@link fromUtmUps} keeps the easting and northing
  * it was entered with in `utmUps` and `mgrs`, as long as they are in the
- * point's standard zone; a point from {@link fromMgrs} keeps those of its
- * square and the zone of the code (`utmUps` turns to UPS when the centre lies
- * beyond 80°S or 84°N). When the point stands for a cell larger than
+ * point's standard zone; a point from {@link fromMgrs} or decodeMgrs keeps
+ * those of its square and the zone of the code (`utmUps` turns to UPS when the
+ * point lies beyond 80°S or 84°N). When the point stands for a cell larger than
  * the MGRS square written, `mgrsFinerThanSource` is true: the extra digits are
- * those of the cell's centre, not a more accurate position.
+ * those of the cell's centre, not a more accurate position. A result of
+ * decodeMgrs does not count as such a cell: use fromMgrs to have it marked.
  * @param {import("../types.js").CoordinateInput} point
  * @param {number | string} [mgrsPrecision=5] 0 … 5. Call it with one point at
  *   a time: points.map(coordinateResults) would pass the index here.
@@ -276,8 +277,9 @@ export function fromGeoref(value) {
  *   format
  * @throws {import("../errors.js").ConvertToolsError} INVALID_ARGUMENT,
  *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE,
- *   INVALID_PRECISION, INVALID_ZONE and GRID_COORDINATE_OUT_OF_RANGE
- *   (sourceGrid), UNSUPPORTED_CRS when the point has a `crs` other than WGS 84
+ *   INVALID_PRECISION, INVALID_ZONE and GRID_COORDINATE_OUT_OF_RANGE (grid
+ *   coordinates of an MGRS square that were changed), UNSUPPORTED_CRS when the
+ *   point has a `crs` other than WGS 84
  */
 export function coordinateResults(point, mgrsPrecision = 5) {
   if (point === null || typeof point !== "object") {

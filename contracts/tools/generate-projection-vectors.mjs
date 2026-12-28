@@ -1,20 +1,23 @@
 #!/usr/bin/env node
-// Writes three files of contracts/test-vectors and their manifest entries:
+// Writes four files of contracts/test-vectors and their manifest entries:
 //   grid-factors.csv  convergence and scale of UTM and UPS
 //   local-frame.csv   east, north, up in a local frame, and back
 //   turkiye-tm.csv    the TUREF and ED50 projections of contracts/turkiye-crs.csv
+//   wgs84-proj.csv    UTM, UPS and ECEF of WGS 84, from PROJ alone: a second
+//                     opinion next to the files that come from GeographicLib
 // Expected values are copied from the output of GeographicLib and PROJ tools;
 // the library under test is never imported. check_projection_vectors.py judges
 // the same files with 50-digit arithmetic.
 //
 // Usage: node contracts/tools/generate-projection-vectors.mjs [--check] [FILE...]
 //   --check  write nothing; exit 1 if a file differs from what the tools say
-//   FILE     only these files (default: all three)
+//   FILE     only these files (default: all four)
 //
 // Needs GeographicLib (GeoConvert, TransverseMercatorProj, ConicProj,
 // CartConvert, GeodSolve) and PROJ (cs2cs) in PATH. Every file has its own seed,
 // so a change to one leaves the others as they are. The files were made with
-// GeographicLib 2.7 and PROJ 9.9.0 (EPSG dataset v13.102).
+// GeographicLib 2.7 and PROJ 9.9.0 (EPSG dataset v13.102); other versions are
+// refused.
 
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -23,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { updateManifest } from "./lib/manifest.mjs";
+import { requireToolVersions } from "./lib/tool-versions.mjs";
 
 const CONTRACTS = fileURLToPath(new URL("../", import.meta.url));
 const VECTOR_DIR = path.join(CONTRACTS, "test-vectors");
@@ -380,10 +384,11 @@ function readCatalogue() {
   });
 }
 
+const boxOf = ({ west, south, east, north }) => ({ west: +west, south: +south, east: +east, north: +north });
+
 function turkiyeTm() {
   const { uniform } = randomSource(0x7a12c0de);
   const catalogue = readCatalogue();
-  const boxOf = ({ west, south, east, north }) => ({ west: +west, south: +south, east: +east, north: +north });
   const area = boxOf(catalogue.find(({ code }) => code === "EPSG:5252"));
   const rows = [];
   for (const crs of catalogue.filter(({ kind }) => kind === "projected")) {
@@ -454,9 +459,64 @@ function turkiyeTm() {
   };
 }
 
+// ------------------------------------------------ WGS 84: UTM, UPS and ECEF
+
+function wgs84Proj() {
+  const { uniform, sphereLatitude } = randomSource(0x3f5a84c1);
+  const { west, south, east, north } = boxOf(readCatalogue().find(({ code }) => code === "EPSG:5252"));
+  const utm = (latitude, longitude) => 32601 + (latitude < 0 ? 100 : 0) + Math.floor((longitude + 180) / 6);
+  const inTurkiye = () => [uniform(south, north), uniform(west, east)];
+  const points = [];
+  const add = (group, count, make) => {
+    for (const index of range(0, count - 1)) {
+      const { code, latitude, longitude, height } = make();
+      points.push({
+        id: `${group}-${pad(index, 3)}`,
+        crs: `EPSG:${code}`,
+        latitude: dec(latitude),
+        longitude: dec(longitude),
+        height: height === undefined ? "" : dec(height, 4),
+      });
+    }
+  };
+  const inZone = ([latitude, longitude]) => ({ code: utm(latitude, longitude), latitude, longitude });
+  add("utm-turkiye", 300, () => inZone(inTurkiye()));
+  add("utm-world", 200, () => inZone([sphereLatitude(-80, 84), uniform(-180, 180)]));
+  add("ups-north", 50, () => ({ code: 5041, latitude: sphereLatitude(84, 90), longitude: uniform(-180, 180) }));
+  add("ups-south", 50, () => ({ code: 5042, latitude: sphereLatitude(-90, -80), longitude: uniform(-180, 180) }));
+  add("ecef-turkiye", 100, () => {
+    const [latitude, longitude] = inTurkiye();
+    return { code: 4978, latitude, longitude, height: uniform(LOWEST, 6000) };
+  });
+  add("ecef-world", 100, () => ({
+    code: 4978, latitude: sphereLatitude(), longitude: uniform(-180, 180), height: uniform(LOWEST, HIGHEST),
+  }));
+
+  // Only PROJ's forward direction, which is good to 4 nm. Both cores also take
+  // the rows backwards: PROJ's own inverse is off by up to 60 nm for UPS at
+  // 80 degrees south, and by 0.1 mm for ECEF at a height of 100 km.
+  runInGroups(points, ({ crs }) => crs, ({ crs }, group) =>
+    runTool(
+      "cs2cs",
+      [crs === "EPSG:4978" ? "EPSG:4979" : "EPSG:4326", crs, "-f", "%.9f"],
+      group.map(({ latitude, longitude, height }) => `${latitude} ${longitude} ${height}`.trim()),
+    ));
+  return {
+    header: ["id", "crs", "latitude", "longitude", "height", "x", "y", "z", "tolerance_metres"],
+    // The third number for a projected CRS is the height, always 0 here.
+    rows: points.map(({ id, crs, latitude, longitude, height, result: [x, y, z] }) =>
+      [id, crs, latitude, longitude, height, x, y, crs === "EPSG:4978" ? z : "", "1e-8"]),
+    source:
+      "cs2cs EPSG:4326 CODE -f %.9f (UTM 326xx and 327xx, UPS 5041 and 5042; x is the easting, y the northing) and " +
+      "cs2cs EPSG:4979 EPSG:4978 -f %.9f, PROJ 9.9.0, EPSG dataset v13.102",
+  };
+}
+
 // --------------------------------------------------------------------- main
 
-const FILES = { "grid-factors.csv": gridFactors, "local-frame.csv": localFrame, "turkiye-tm.csv": turkiyeTm };
+const FILES = {
+  "grid-factors.csv": gridFactors, "local-frame.csv": localFrame, "turkiye-tm.csv": turkiyeTm, "wgs84-proj.csv": wgs84Proj,
+};
 
 function textOf(name, { header, rows }) {
   for (const row of rows) {
@@ -469,6 +529,7 @@ function textOf(name, { header, rows }) {
 
 try {
   const { values, positionals } = parseArgs({ options: { check: { type: "boolean" } }, allowPositionals: true });
+  requireToolVersions(["GeoConvert", "TransverseMercatorProj", "ConicProj", "CartConvert", "GeodSolve", "cs2cs"]);
   const names = positionals.length > 0 ? positionals.map((file) => path.basename(file)) : Object.keys(FILES);
   for (const name of names) {
     if (!FILES[name]) throw new Error(`${name} is not one of ${Object.keys(FILES).join(", ")}`);

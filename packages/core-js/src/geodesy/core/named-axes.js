@@ -41,6 +41,44 @@ export function requireAxes(point, axes, knownAxes, subject, heightMessage) {
   if (missing !== undefined) throw refuse(missing, `${subject} needs ${listed(axes)}: ${missing} is missing.`);
 }
 
+/** Zone (0 = UPS) and hemisphere of a UTM or UPS code, or undefined. */
+function utmUpsZone(number) {
+  if (number === 5041 || number === 5042) return { zone: 0, north: number === 5041 };
+  if (number > 32600 && number <= 32760) return { zone: number % 100, north: number < 32700 };
+  if (number > 23000 && number <= 23060) return { zone: number % 100, north: true }; // ED50 / UTM
+  return undefined;
+}
+
+function zoneText({ zone, north }) {
+  const parts = [];
+  if (typeof zone === "number") parts.push(`zone ${zone}`);
+  if (typeof north === "boolean") parts.push(north ? "north" : "south");
+  return parts.join(" ");
+}
+
+/**
+ * Refuses a projected point with the `zone` or `north` of another grid, as in
+ * { crs: "EPSG:32636", ...utmUpsForward(point) } for a point in zone 35: under
+ * the code of the next zone the place would be 6 degrees away. Values of other
+ * types are not those of utmUpsForward and are not looked at.
+ * @param {{ zone?: unknown, north?: unknown }} point
+ * @param {{ number: number, crs: { code: string, kind: string } }} entry
+ */
+export function requireOwnZone(point, { number, crs }) {
+  if (crs.kind !== "projected") return;
+  const { zone, north } = point;
+  const hasZone = typeof zone === "number";
+  const hasNorth = typeof north === "boolean";
+  if (!hasZone && !hasNorth) return;
+  const own = utmUpsZone(number);
+  if (own === undefined) {
+    throw invalidArgument(`The point says ${zoneText(point)}, as UTM and UPS coordinates do, and ${crs.code} is neither.`);
+  }
+  if ((hasZone && zone !== own.zone) || (hasNorth && north !== own.north)) {
+    throw invalidArgument(`The point says ${zoneText(point)}, and ${crs.code} is ${zoneText(own)}. Use the code of its own zone.`);
+  }
+}
+
 export function parseAxis(value, axis) {
   const parse = axis === "latitude" || axis === "longitude" ? parseCoordinateNumber : parseMetres;
   return parse(value, axis);

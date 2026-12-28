@@ -13,6 +13,9 @@ sürümündendir. Bu belge 1.2.0'dan sonraki kodu anlatır; ölçümler 28 Aral�
 | `transformPoint` / `CrsTransformer.transform(CrsPoint, hedef)` | Yukarıdakiler ve üç boyutlu 4979, 4978 |
 | `transformTurkiyePoint` / `TurkiyeCrs.transform` | TUREF, ED50 ve WGS 84'ün 4326, 4979, 4978 kodları; yalnız Türkiye içinde |
 
+JavaScript'te noktada sayı olan `zone` veya `boolean` olan `north` varsa kodunkiyle aynı
+olmalıdır ([kural](../packages/core-js/README.md#koordinat-sistemleri-arasında-dönüşüm)).
+
 Başka bir kod `UNSUPPORTED_CRS` verir. Kodların adı, eksen sırası, birimi, datumu
 ve kullanım alanı: `getCrs`, `getTurkiyeCrs`; Java'da `CrsTransformer.describe`,
 `TurkiyeCrs.describe`.
@@ -52,12 +55,16 @@ Projeksiyonların hepsi transverse Mercator'dür:
 | UTM 35–38 | 27°, 33°, 39°, 45° | 0,9996 | 500.000 m |
 
 - **Eksen sırası.** EPSG, TM ve 3° dilim kodlarında önce kuzeyi (yukarı değer,
-  Türkiye'de X), sonra doğuyu (sağa değer, Y) yazar. Kütüphane değerleri adıyla
-  aldığı için sıra karışmaz; `axes` EPSG'nin sırasını gösterir.
+  Türkiye'de X), sonra doğuyu (sağa değer, Y) yazar; `axes` bu sırayı gösterir.
+  JavaScript değerleri adıyla alır. Java'da `CrsPoint.projected(kod, doğu, kuzey)`
+  her kodda önce doğuyu, sonra kuzeyi alır; TM ve 3° dilim kodlarında da böyledir.
 - **Alan.** Nokta 34,2–43,45° K ve 25,62–44,83° D arasında olmalıdır. Bu, EPSG'nin
   TUREF için verdiği dikdörtgendir; deniz ve komşu ülkelerin yakın yerleri de
-  içindedir. Bir dilimin projeksiyonu bütün bu alanda kullanılabilir. Sınırda
-  yuvarlama için 1e-8° (yaklaşık 1 mm) pay vardır.
+  içindedir. Sınırda yuvarlama için 1e-8° (yaklaşık 1 mm) pay vardır. TM ve UTM
+  kodları bütün bu alanda kullanılabilir. 3° dilim kodlarında (5269–5275,
+  2206–2212) nokta ayrıca dilimin orta boylamından en çok 500 km uzakta olmalıdır;
+  değilse `OUTSIDE_CRS_DOMAIN` verir. 39° K, 33,5° D noktası EPSG:5253'te yazılır,
+  EPSG:5269'da reddedilir.
 
 ## Dönüşümler ve doğrulukları
 
@@ -102,7 +109,7 @@ tipleri yalnız JavaScript içindir.
 | EPSG:4978, EPSG:4979 | Yüksek fayda | Var: `transformPoint` |
 | Elipsoit yüksekliği | Yüksek fayda | Var: 4979, 5251, ECEF, yerel çerçeve |
 | CRS bilgisi (metadata) | Yüksek fayda | Var: `getCrs`, `getTurkiyeCrs` |
-| Meridyen yakınsaması, nokta ölçeği | Yüksek fayda | Var: `gridFactors` |
+| Meridyen yakınsaması, nokta ölçeği | Yüksek fayda | Var: `gridFactors`, yalnız WGS 84 UTM ve UPS için |
 | ENU, NED, yerel kartezyen koordinat | Yüksek fayda | Var: `createLocalFrame` |
 | TUREF | Opsiyonel | Var, ayrı modülde |
 | ED50 | Opsiyonel | Koordinatları var, ayrı modülde; başka datuma geçiş yok |
@@ -110,7 +117,7 @@ tipleri yalnız JavaScript içindir.
 | Türkiye 6° UTM projeksiyonları | Opsiyonel | ED50 ve WGS 84 için var; TUREF / UTM'nin kodu yok |
 | Kesin askerî ve ölçme birimleri (NATO milyemi, veri mili, kulaç, ABD ölçme ayağı) | Opsiyonel | Var: `convertUnits` |
 | Helmert, 7 parametre | Opsiyonel | Yok. Türkiye için aday EPSG:1784'tür (2 m); proje sahibinin kararını bekliyor |
-| Helmert, 3 parametre | Opsiyonel | Yok. ED50'nin yaygın 3 parametreli kaymalarından EPSG:1133 (10 m) Türkiye'yi kapsamaz; EPSG:1075 (10 m) yalnız Karadeniz açıklarını kapsar ve EPSG onun yerine 1784'ü koymuştur |
+| Helmert, 3 parametre | Opsiyonel | Yok. ED50'nin yaygın 3 parametreli kaymalarından EPSG:1133 (10 m) Türkiye'yi kapsamaz; EPSG:1075 (10 m) Türkiye'de yalnız Karadeniz açıklarını kapsar ve EPSG onun yerine 1784'ü koymuştur |
 | ETRS89 | Opsiyonel | Yok. Türkiye'de TUREF kullanılır |
 | Koordinat belirsizliği | Opsiyonel | Kısmen: datum geçişinde `accuracyMetres`, geodezikte `bearingUncertaintyDegrees`. Ölçüm hatası taşınmaz |
 | Toplu dönüşüm | Gereksiz | Yok |

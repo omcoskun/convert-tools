@@ -67,6 +67,7 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 
 import { BLOCKS, FLOORS, MEASURES, ROW_COLUMNS, blockOf, judgeRow } from "./lib/geod3-judge.mjs";
 import { runReference as runSolver } from "./lib/reference-runner.mjs";
+import { printToolVersions } from "./lib/tool-versions.mjs";
 
 const EXPECTED_MD5 = "495983cb4d8128d1543a22ebd26617d6";
 const EXPECTED_ROWS = 500000;
@@ -105,6 +106,7 @@ function runReference(binary, args, input, count) {
 
 /** Prints what Geod3Solve does on the same rows. It decides nothing. */
 function reportReference(binary, rows, values, toCartesian) {
+  printToolVersions([binary]);
   const inverse = runReference(binary, ["-i"], rows.map((r) => `${r[0]} ${r[1]} ${r[3]} ${r[4]}`).join("\n") + "\n", rows.length);
   const direct = runReference(binary, [], rows.map((r) => `${r[0]} ${r[1]} ${r[2]} ${r[6]}`).join("\n") + "\n", rows.length);
   const empty = () => ({ rows: 0, inverseErrors: 0, off: 0, distance: 0, distanceRow: -1, directErrors: 0, position: 0, positionRow: -1 });

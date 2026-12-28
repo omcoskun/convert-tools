@@ -41,10 +41,12 @@ const timesB = (factor) => (row) => factor * Number(row.b);
 const CAPS = {
   // Web Mercator is computed by another formula in the reference (4 nm).
   "coordinate-projections.csv": () => STRICT,
-  "geodesic-direct-ellipsoids.csv": () => 1e-7,
-  "geodesic-direct.csv": () => 1e-7,
-  "geodesic-ellipsoids.csv": () => 1e-7,
-  "geodesic-wgs84.csv": () => 1e-7,
+  // Distance 7.5 nm, position 7.0 nm, azimuth as an offset of the end point
+  // 9.2 nm; one wrong series coefficient moves the end point by up to 63 nm.
+  "geodesic-direct-ellipsoids.csv": () => 1.5e-8,
+  "geodesic-direct.csv": () => 1.5e-8,
+  "geodesic-ellipsoids.csv": () => 1.5e-8,
+  "geodesic-wgs84.csv": () => 1.5e-8,
   "triaxial-caustic.csv": timesB(1e-13),
   "triaxial-cut-locus.csv": timesB(1e-13),
   "triaxial-direct-accuracy.csv": timesB(5e-14),

@@ -124,8 +124,10 @@ public final class EvidenceTest {
         return switch (file) {
             // Web Mercator is computed by another formula in the reference (4 nm).
             case "coordinate-projections.csv" -> STRICT;
+            // Distance 7.5 nm, position 7.0 nm, azimuth as an offset of the end point
+            // 9.2 nm; one wrong series coefficient moves the end point by up to 63 nm.
             case "geodesic-direct-ellipsoids.csv", "geodesic-direct.csv",
-                    "geodesic-ellipsoids.csv", "geodesic-wgs84.csv" -> 1e-7;
+                    "geodesic-ellipsoids.csv", "geodesic-wgs84.csv" -> 1.5e-8;
             case "triaxial-direct.csv", "triaxial-inverse.csv" -> 1e-10 * number(row, "b");
             case "triaxial-caustic.csv", "triaxial-cut-locus.csv",
                     "triaxial-shortest.csv" -> 1e-13 * number(row, "b");

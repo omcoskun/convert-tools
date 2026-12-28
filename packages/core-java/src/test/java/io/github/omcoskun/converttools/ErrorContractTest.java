@@ -151,6 +151,9 @@ public final class ErrorContractTest {
             throw new AssertionError("error-cases.csv: " + failures.size() + " of " + rows
                     + " rows failed\n  " + String.join("\n  ", failures));
         }
+        if (rows != 138) {
+            throw new AssertionError("error-cases.csv has " + rows + " rows, not 138");
+        }
         System.out.println("ok error-cases (" + rows + " rows)");
     }
 }

@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import * as core from "../../packages/core-js/src/index.js";
 import * as turkiye from "../../packages/core-js/src/turkiye/index.js";
+import { printToolVersions } from "./lib/tool-versions.mjs";
 
 const { values: options } = parseArgs({
   options: {
@@ -301,7 +302,7 @@ function turkiyeValues(crs, latitude, longitude, height) {
 
 /** The same outside Türkiye, for which the module itself gives no numbers. */
 function outsideValues(crs) {
-  const [dLatitude, dLongitude] = pick([[between(10, 40), 0], [-between(10, 40), 0], [0, between(20, 90)], [0, -between(20, 90)]]);
+  const [dLatitude, dLongitude] = pick([[between(10, 40), 0], [-between(10, 40), 0], [0, between(30, 90)], [0, -between(30, 90)]]);
   const [latitude, longitude] = [between(AREA.south, AREA.north), between(AREA.west, AREA.east)];
   if (crs.kind === "projected") {
     const [northing, easting] = [between(3.8e6, 4.8e6), between(2e5, 8e5) + prefix(crs) * 1e6];
@@ -845,6 +846,7 @@ for (const operation of Object.keys(OPERATIONS)) {
 }
 
 if (options.geoconvert) {
+  printToolVersions(["GeoConvert"]);
   // One angle a line, without what GeoConvert cannot take: white space, the
   // decimal comma and the letter m.
   const angles = [];

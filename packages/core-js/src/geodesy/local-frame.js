@@ -13,7 +13,7 @@
 // https://geographiclib.sourceforge.io/
 
 import { sincosd } from "./core/angles.js";
-import { isNamedPoint, requireNamedPoint } from "./core/arguments.js";
+import { isNamedPoint, requireNamedPoint, requireWgs84Ecef } from "./core/arguments.js";
 import { WGS84_DERIVED } from "./core/ellipsoid.js";
 import { fromGeocentric, toGeocentric } from "./core/geocentric.js";
 import { invalidArgument, requireAxes } from "./core/named-axes.js";
@@ -58,6 +58,7 @@ function requireFinite(values) {
  * The object is frozen, and its methods do not need it: `points.map(frame.toEnu)`
  * works. `toEnu` and `toNed` take `{ latitude, longitude, height }`, `fromEnu`
  * and `fromNed` return it; the other four work with ECEF coordinates.
+ * `ecefToEnu` and `ecefToNed` refuse a `crs` that is not EPSG:4978.
  * @param {import("../types.js").GeodeticPoint} origin `height` is needed here
  *   and in toEnu and toNed; other properties are ignored, except a `crs` that
  *   is not WGS 84
@@ -101,7 +102,11 @@ export function createLocalFrame(origin) {
   // 0 - up and not -up, which would write 0 as -0.
   const nedOf = ({ east, north, up }) => ({ north, east, down: 0 - up });
 
-  const ecefToEnu = (position) => turnFromEcef(...readMetres(position, ECEF));
+  const ecefToEnu = (position) => {
+    const values = readMetres(position, ECEF);
+    requireWgs84Ecef(position);
+    return turnFromEcef(...values);
+  };
   const enuToEcef = (position) => turnToEcef(...readMetres(position, ENU, ["down"]));
   const nedToEcef = (position) => {
     const [north, east, down] = readMetres(position, NED, ["up"]);

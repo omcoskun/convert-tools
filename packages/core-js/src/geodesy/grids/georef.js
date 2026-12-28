@@ -21,15 +21,16 @@ const MAX_PRECISION = 11;
  * Call it with one object, encodeGeoref({ latitude, longitude }, precision):
  * its order cannot be mistaken. The two numbers of the older form are
  * longitude first, unlike those of encodeMgrs.
- * @param {number | string | import("../../types.js").GeoPoint} longitudeValue
- *   degrees, or the point; its other properties are ignored
+ * @param {number | string | import("../../types.js").Wgs84Point} longitudeValue
+ *   degrees, or the point; its other properties are ignored, except a `crs`
+ *   that is not WGS 84
  * @param {number | string} [latitudeValue] degrees; after a point, the
  *   precision
  * @param {number} [precision=4] digits per axis, 0 … 5
  * @returns {string}
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_NUMBER,
- *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE, INVALID_PRECISION,
- *   INVALID_ARGUMENT (point)
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE, INVALID_PRECISION; for a
+ *   point also INVALID_ARGUMENT and UNSUPPORTED_CRS
  */
 export function encodeGeoref(longitudeValue, latitudeValue, precision = 4) {
   if (isNamedPoint(longitudeValue)) {

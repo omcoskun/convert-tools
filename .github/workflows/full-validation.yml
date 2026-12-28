@@ -72,7 +72,7 @@ jobs:
         run: |
           mkdir -p build/full-validation
           find packages/core-java/src/main/java packages/core-java/src/test/java -name '*.java' -print0 \
-            | xargs -0 javac --release 17 -Xlint:all -Werror -d build/full-validation
+            | xargs -0 javac --release 17 -encoding UTF-8 -Xlint:all -Werror -d build/full-validation
 
       - name: Java rows
         run: |
@@ -131,7 +131,7 @@ jobs:
         run: |
           mkdir -p build/full-validation
           find packages/core-java/src/main/java packages/core-java/src/test/java -name '*.java' -print0 \
-            | xargs -0 javac --release 17 -Xlint:all -Werror -d build/full-validation
+            | xargs -0 javac --release 17 -encoding UTF-8 -Xlint:all -Werror -d build/full-validation
 
       - name: Java rows
         run: |

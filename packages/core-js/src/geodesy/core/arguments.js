@@ -40,10 +40,22 @@ export function requireWgs84({ crs }) {
   if (crs === undefined) return;
   const entry = findCrs(crs);
   if (entry !== undefined && (entry.number === 4326 || entry.number === 4979)) return;
+  throw otherCrs(crs, "WGS 84 (EPSG:4326 or EPSG:4979)");
+}
+
+/** {@link requireWgs84} for a position with x, y and z. */
+export function requireWgs84Ecef({ crs }) {
+  if (crs === undefined) return;
+  const entry = findCrs(crs);
+  if (entry !== undefined && entry.number === 4978) return;
+  throw otherCrs(crs, "ECEF of WGS 84 (EPSG:4978)");
+}
+
+function otherCrs(crs, accepted) {
   const digits = epsgDigitsOf(crs);
-  throw new ConvertToolsError(
+  return new ConvertToolsError(
     "UNSUPPORTED_CRS",
-    `This function takes WGS 84 (EPSG:4326 or EPSG:4979), and the point has ${digits === undefined ? "another crs" : `the crs EPSG:${digits}`}. Transform it first.`,
+    `This function takes ${accepted}, and the point has ${digits === undefined ? "another crs" : `the crs EPSG:${digits}`}. Transform it first.`,
   );
 }
 

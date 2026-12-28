@@ -91,6 +91,7 @@ test("geçersiz girdiler sözleşmedeki kodla reddedilir", () => {
   const rows = readCsv(new URL("error-cases.csv", CONTRACTS), [
     "id", "operation", "a", "b", "c", "d", "expected_code",
   ]);
+  assert.equal(rows.length, 138);
   const failures = [];
   for (const row of rows) {
     const operation = OPERATIONS[row.operation];

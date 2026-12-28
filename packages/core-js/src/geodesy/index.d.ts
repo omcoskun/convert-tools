@@ -45,6 +45,7 @@ import type {
   TriaxialPoint,
   UtmInverseOptions,
   Wgs84Ellipsoid,
+  Wgs84Point,
 } from "../types.js";
 
 export * from "../types.js";
@@ -142,8 +143,8 @@ export function parseNmea(text: string, axis: Axis): number;
 
 /**
  * Encodes a point as MGRS; the digits are truncated. A point from fromUtmUps,
- * fromUtmBand or fromMgrs keeps the digits it was entered with, exactly as in
- * {@link coordinateResults}.
+ * fromUtmBand, fromMgrs or decodeMgrs keeps the digits it was entered with,
+ * exactly as in {@link coordinateResults}.
  * @param precision digits per axis: 0 (100 km) … 5 (1 m), default 5
  */
 export function encodeMgrs(point: CoordinateInput, precision?: number): string;
@@ -173,7 +174,7 @@ export function encodeMgrsFromUtmUps(
 export function decodeMgrs(value: string, center?: boolean): MgrsCell;
 
 /** Encodes a point as a 5-minute GARS cell. */
-export function encodeGars(point: GeoPoint): string;
+export function encodeGars(point: Wgs84Point): string;
 /** Longitude first. The form with one object cannot be called in the wrong order. */
 export function encodeGars(longitude: NumberInput, latitude: NumberInput): string;
 
@@ -183,7 +184,7 @@ export function decodeGars(value: string): GarsCell;
  * Encodes a point as GEOREF; the digits are truncated.
  * @param precision digits per axis, 0 … 5, default 4
  */
-export function encodeGeoref(point: GeoPoint, precision?: number): string;
+export function encodeGeoref(point: Wgs84Point, precision?: number): string;
 /** Longitude first. The form with one object cannot be called in the wrong order. */
 export function encodeGeoref(longitude: NumberInput, latitude: NumberInput, precision?: number): string;
 
@@ -195,7 +196,7 @@ export function decodeGeoref(value: string): GeorefCell;
  * Projects a point to UTM, or to UPS (zone 0) where UTM does not apply. Only
  * latitude and longitude are used, not the `sourceGrid` of a point.
  */
-export function utmUpsForward(point: GeoPoint): GridCoordinate;
+export function utmUpsForward(point: Wgs84Point): GridCoordinate;
 /** Latitude first. The form with one object cannot be called in the wrong order. */
 export function utmUpsForward(latitude: number, longitude: number): GridCoordinate;
 
@@ -217,7 +218,7 @@ export function utmUpsInverse(
  * does not apply: grid bearing = true bearing - convergenceDegrees.
  * @param options `{ zone }`: 1–60, or 0 for UPS; default the standard zone
  */
-export function gridFactors(point: GeoPoint, options?: GridFactorsOptions): GridFactors;
+export function gridFactors(point: Wgs84Point, options?: GridFactorsOptions): GridFactors;
 
 /** Geodetic to ECEF coordinates in metres; without `height` it is 0. */
 export function geodeticToEcef(point: GeoPointWithHeight): EcefCoordinate;
@@ -235,14 +236,16 @@ export function ecefToGeodetic(x: NumberInput, y: NumberInput, z: NumberInput): 
  * Metres to the east, north and up (or north, east and down) of an origin. The
  * result is frozen; its functions convert positions both ways.
  * @example
- * createLocalFrame({ latitude: 39.9, longitude: 32.8, height: 900 }).toEnu({ latitude: 40, longitude: 33 })
+ * createLocalFrame({ latitude: 39.9, longitude: 32.8, height: 900 }).toEnu({ latitude: 40, longitude: 33, height: 1000 })
  */
 export function createLocalFrame(origin: GeodeticPoint): LocalFrame;
 
 /**
  * Transforms a position between two supported CRSs. The coordinates have
  * names, so their order cannot be mistaken; exactly those of the CRS must be
- * there. From 3D to 2D the height is dropped; from 2D to 3D is refused.
+ * there, and `zone` and `north` of a result of {@link utmUpsForward} must be
+ * those of the CRS. From 3D to 2D the height is dropped; from 2D to 3D is
+ * refused.
  * @example
  * transformPoint({ crs: "EPSG:4326", latitude: 39.9, longitude: 32.8 }, "EPSG:32636")
  */

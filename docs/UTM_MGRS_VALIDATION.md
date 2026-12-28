@@ -39,17 +39,26 @@ dosyalarıyla çalıştırılmasından alındı. JS ve Java aynı sonuçları ve
 | EPSG:3857 (27 Aralık 2026, 60 basamaklı referans) | 504 | 14,90 nm | ↑ | 4,17 nm | 4,17 nm |
 | CRS gidiş-dönüş | 1358 | — | ↑ | 4,746 nm | 4,746 nm |
 | GARS kodlama | 3072 | — | 6 | 0 | 0 |
-| GARS merkezi | 3072 | 1,421e-14° | — | 1,421e-14° | 1,421e-14° |
+| GARS merkezi (en çok boylamda) | 3072 | 2,842e-14° | — | 2,842e-14° | 2,842e-14° |
 | GEOREF kodlama | 3590 | — | 101 | 0 | 0 |
 
 UTM/UPS ileri ve MGRS kodlama dosyalarına sonradan satır eklendi (bugün 5809 ve
 15 378). 27 Aralık 2026'da 1.2.0 koduyla (`be369a4`) bütün satırlar yeniden
-çalıştırıldı: iki dilde de "sonra" sütunlarındaki değerler çıktı.
+çalıştırıldı: iki dilde de "sonra" sütunlarındaki değerler çıktı. GARS satırı
+28 Aralık 2026'da yeniden ölçüldü: önceki ölçüm boylam farkını yuvarladığı için
+yarısını gösteriyordu.
 
 GARS ve GEOREF satır sayıları, sonradan eklenen hücre sınırı vektörlerini
 içerir; GEOREF'in 101 hatalı satırı bu vektörlerle bulundu (aşağıda 6. madde).
 Geodezik kontroller değişmedi (geodezik motora dokunulmadı; bkz.
 `GEODESIC_VALIDATION.md`).
+
+## PROJ ile karşılaştırma
+
+Yukarıda EPSG:3857 dışındaki beklenen değerler GeographicLib'dendir.
+`wgs84-proj.csv` UTM, UPS ve ECEF'i ikinci bir kaynakla, PROJ 9.9.0 ile denetler: Türkiye'de 300 ve
+dünyada 200 UTM noktası, 100 UPS noktası, 200 ECEF noktası. İki dilde en büyük fark
+ileride 4,2 nm, terste 4,7 nm'dir.
 
 ## Zon kenarı ölçümü (başlangıç ölçümünün tekrarı)
 
@@ -65,13 +74,15 @@ referans `TransverseMercatorProj -l 33 -k 0.9996 -p 10` (kesin TM).
 28 Aralık 2026'da 1.2.0 koduyla (JavaScript, `be369a4`) 1/8° boylam ve 1° enlem
 aralıklı 14.507 noktada yeniden ölçüldü. İleri/ters en büyük fark sırasıyla
 6,5/6,3 nm, 5,6/6,4 nm ve 5,6/6,3 nm'dir; UTM ızgarasının dışına düşen 1498
-nokta `OUTSIDE_UTM_DOMAIN` verdi.
+nokta `OUTSIDE_UTM_DOMAIN` verdi. Bu farkın çoğu referansındır: aynı noktalarda
+48 basamaklı aritmetiğe göre kütüphane ileride en çok 4,1 nm,
+`TransverseMercatorProj` 5,2 nm ayrılır.
 
 Ankara (39.933365, 32.859742): `GeoConvert -u -p 9` →
 `36n 488015.987782238 4420370.843637543`; kod →
 `488015.98778223846 4420370.843637543`. Eski kodun 0,139 mm farkı kapandı.
 
-Hedef ≤ 1 µm idi; ölçülen en büyük hata vektörlerde 4,7 nm, bu zon kenarı
+Hedef ≤ 1 µm idi; ölçülen en büyük fark vektörlerde 4,7 nm, bu zon kenarı
 ızgarasında 7 nm'dir.
 
 ## Bulunan kök nedenler

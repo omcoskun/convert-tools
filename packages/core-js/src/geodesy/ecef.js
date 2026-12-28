@@ -12,7 +12,7 @@ import { geodeticFromValues, parseMetres } from "./core/numbers.js";
  *
  * Call it with one object, geodeticToEcef({ latitude, longitude, height }):
  * its order cannot be mistaken. Without `height` the point is on the
- * ellipsoid; other properties are ignored.
+ * ellipsoid; other properties are ignored, except a `crs` that is not WGS 84.
  *
  * @param {number | string | import("../types.js").GeoPointWithHeight} latitudeValue
  *   degrees, -90 … 90, or the point
@@ -22,7 +22,8 @@ import { geodeticFromValues, parseMetres } from "./core/numbers.js";
  *   used with a point
  * @returns {import("../types.js").EcefCoordinate} x, y, z in metres
  * @throws {import("../errors.js").ConvertToolsError} INVALID_NUMBER,
- *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE, INVALID_ARGUMENT (point)
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE; for a point also
+ *   INVALID_ARGUMENT and UNSUPPORTED_CRS
  */
 export function geodeticToEcef(latitudeValue, longitudeValue, heightValue = 0) {
   if (isNamedPoint(latitudeValue)) {

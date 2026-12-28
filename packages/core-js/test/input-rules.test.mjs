@@ -48,7 +48,7 @@ const near = (actual, expected, tolerance, label) =>
 
 test("angle texts are read as contracts/angle-cases.csv says", () => {
   const rows = readCsv(new URL("angle-cases.csv", CONTRACTS), ["text", "axis", "expected", "geographiclib"]);
-  assert.ok(rows.length > 140);
+  assert.equal(rows.length, 188);
   const failures = [];
   for (const row of rows) {
     const text = unescapeCell(row.text);
@@ -78,6 +78,7 @@ test("accepted inputs give the values in contracts/input-cases.csv", () => {
     length: ({ a, b, c }) => ({ latitude: Number(convertLength(a, b, c).value), longitude: 0 }),
   };
   const rows = readCsv(new URL("input-cases.csv", CONTRACTS), ["id", "operation", "a", "b", "c", "d", "first", "second"]);
+  assert.equal(rows.length, 28);
   for (const row of rows) {
     const cells = Object.fromEntries(Object.entries(row).map(([key, cell]) => [key, unescapeCell(cell)]));
     const point = operations[row.operation](cells);

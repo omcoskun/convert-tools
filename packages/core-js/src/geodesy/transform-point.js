@@ -13,6 +13,7 @@ import {
   parseAxis,
   pointOf,
   requireAxes,
+  requireOwnZone,
 } from "./core/named-axes.js";
 import { validatePoint } from "./core/numbers.js";
 import { ecefToGeodetic, geodeticToEcef } from "./ecef.js";
@@ -60,8 +61,9 @@ function fromGeodetic(entry, { latitude, longitude, height }) {
  *   `{ crs, easting, northing }`
  *
  * Exactly the coordinates of the CRS must be there: a height with EPSG:4326 is
- * refused, not dropped. Other properties are ignored. The result has the same
- * shape and can be passed in again.
+ * refused, not dropped. `zone` and `north` of a result of utmUpsForward must be
+ * those of a projected CRS; other properties are ignored. The result has the
+ * same shape and can be passed in again.
  *
  * From three to two dimensions the height is dropped, as in EPSG's 3D to 2D
  * conversion; a point more than 100 km below the ellipsoid is refused then,
@@ -89,6 +91,7 @@ export function transformPoint(point, targetCrs) {
   const source = sourceEntry.crs;
   requireAxes(point, source.axes, CRS_AXES, source.code, HEIGHT_MESSAGES[source.kind]);
   const values = source.axes.map((axis) => parseAxis(point[axis], axis));
+  requireOwnZone(point, sourceEntry);
 
   const targetEntry = crsEntry(targetCrs);
   const target = targetEntry.crs;

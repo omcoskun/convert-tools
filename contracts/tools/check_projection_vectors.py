@@ -1,4 +1,4 @@
-"""Judges grid-factors.csv, local-frame.csv and turkiye-tm.csv.
+"""Judges grid-factors.csv, local-frame.csv, turkiye-tm.csv and wgs84-proj.csv.
 
 Independent of the library under test and of the tools the expected values come
 from (GeographicLib, PROJ): 50-digit decimal arithmetic and other formulas.
@@ -11,8 +11,8 @@ from (GeographicLib, PROJ): 50-digit decimal arithmetic and other formulas.
   the convergence. (GeographicLib and PROJ use Krueger's series or elliptic
   functions.)
 - UPS: polar stereographic, scale = rho / (radius of the parallel).
-- Local frame: the definition of geodetic coordinates and one rotation. Inverse
-  rows are judged by projecting the expected result forward again.
+- ECEF and local frame: the definition of geodetic coordinates, and one rotation.
+- Inverse rows are judged by projecting the expected result forward again.
 
 Every input is read as the double nearest to its text, as the library reads it.
 
@@ -193,6 +193,14 @@ class Ellipsoid:
         t = cosine / (1 + sine) * ((1 + self.e * sine) / (1 - self.e * sine)) ** (self.e / 2)
         return k0 * limit * t * (1 - self.e2 * sine * sine).sqrt() / cosine
 
+    def polar_stereographic(self, latitude, longitude, k0):
+        """x, y from the pole of the hemisphere of `latitude`, not at a pole."""
+        sine, cosine = sincos(abs(latitude) * DEGREE)
+        sin_l, cos_l = sincos(longitude * DEGREE)
+        parallel = self.a * cosine / (1 - self.e2 * sine * sine).sqrt()
+        rho = parallel * self.polar_stereographic_scale(abs(latitude), k0)
+        return rho * sin_l, rho * (cos_l if latitude < 0 else -cos_l)
+
     def geocentric(self, latitude, longitude, height):
         sine, cosine = sincos(latitude * DEGREE)
         sin_l, cos_l = sincos(longitude * DEGREE)
@@ -305,6 +313,27 @@ def turkiye_tm(rows, catalogue, report):
         )
 
 
+def wgs84_proj(rows, report):
+    for row in rows:
+        code = int(row["crs"][5:])
+        latitude, longitude = number(row["latitude"]), number(row["longitude"])
+        axes = "xy"
+        if code == 4978:
+            kind, axes = "ECEF", "xyz"
+            exact = WGS84.geocentric(latitude, longitude, number(row["height"]))
+        elif code in (5041, 5042):
+            kind = "UPS"
+            x, y = WGS84.polar_stereographic(latitude, longitude, D("0.994"))
+            exact = (2000000 + x, 2000000 + y)
+        else:
+            kind = "UTM"
+            x, y, _, _ = WGS84.transverse_mercator(latitude, turn(longitude - (6 * (code % 100) - 183)))
+            k0 = D("0.9996")
+            exact = (500000 + k0 * x, (10000000 if code > 32700 else 0) + k0 * y)
+        difference = length([D(row[axis]) - value for axis, value in zip(axes, exact)])
+        report.add(f"wgs84-proj {kind}, metres", row, difference, row["tolerance_metres"])
+
+
 def main():
     contracts = Path(__file__).resolve().parent.parent
     if len(sys.argv) > 1:
@@ -314,6 +343,7 @@ def main():
     grid_factors(read(vectors / "grid-factors.csv"), report)
     local_frame(read(vectors / "local-frame.csv"), report)
     turkiye_tm(read(vectors / "turkiye-tm.csv"), read(contracts / "turkiye-crs.csv"), report)
+    wgs84_proj(read(vectors / "wgs84-proj.csv"), report)
     report.print()
     return 1 if report.failed else 0
 

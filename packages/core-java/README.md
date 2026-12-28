@@ -4,15 +4,16 @@ Java 17 için dış bağımlılığı olmayan kesin uzunluk ve açı dönüşüm
 formatları, CRS dönüşümü, yerel çerçeve (ENU, NED) ve WGS 84 geodezi
 çekirdeğidir. JavaScript
 çekirdeğiyle aynı birim kimliklerini, metre/derece sözleşmesini ve
-`contracts/test-vectors` referanslarını kullanır.
+`contracts/test-vectors` referanslarını kullanır. Bu belgede adı geçen `docs/`
+ve `contracts/` dosyaları [depodadır](https://github.com/omcoskun/convert-tools),
+jar'da yoktur.
 
 ## Kurulum
 
 Paket GitHub Packages'ta yayımlanır. Kurmak için `read:packages` yetkili bir
 classic kişisel erişim token'ı (PAT) gerekir; repo gizli yapıldıktan sonra
 repoya erişim de gerekir. Java paketinin adı ve jar'ın modül adı
-(`Automatic-Module-Name`) `io.github.omcoskun.converttools`'tur; modül adı
-1.2.0'dan sonraki sürümde eklenmiştir.
+(`Automatic-Module-Name`) `io.github.omcoskun.converttools`'tur.
 
 **Maven.** `~/.m2/settings.xml` içinde `github` kimlikli bir sunucu tanımlayın
 (kullanıcı adı ve PAT), projeye repository'yi ve bağımlılığı ekleyin:
@@ -47,6 +48,16 @@ repoya erişim de gerekir. Java paketinin adı ve jar'ın modül adı
 `omcoskun-convert-tools-<sürüm>.tgz` ve `convert-tools-<sürüm>.jar` dosyaları
 vardır. Tarball `npm install ./omcoskun-convert-tools-1.2.0.tgz` ile kurulur;
 jar classpath'e eklenir. İkisi de hesap ve ağ gerektirmez.
+
+**Sürüm.** Bu belge 1.2.0'dan sonraki kodu anlatır. 1.2.0'da şunlar yoktur:
+`CrsPoint`, `CrsTransformer`'ın `describe`, `isSupported` ve
+`SUPPORTED_CRS_CODES` üyeleri, `UtmUps.gridFactors`, `LocalFrame`, `TurkiyeCrs`,
+açı birimleri, `us-survey-foot`, `fathom`, `data-mile`, modül adı ve `Mgrs`,
+`UtmUps`, `Geocentric` sınıflarının nokta alan şu yöntemleri:
+`encode(CoordinateSource, int)`, `forward(CoordinatePoint)`, `geodeticToEcef(CoordinatePoint)`,
+`geodeticToEcef(GeodeticCoordinate)` ve `Geocentric`'in `Ellipsoid` alan iki yöntemi.
+
+Bütün sınıfların listesi [sondadır](#bütün-sınıflar).
 
 ## Kesin uzunluk dönüşümü
 
@@ -234,9 +245,12 @@ enlem denetimi yapılmaz.
 
 ### Adlı koordinatlar ve üç boyut
 
-`CrsPoint` koordinatları adlarıyla okunur. Fabrikalar önce enlemi, sonra boylamı
-alır; yer değiştirmiş iki değer aralık içindeyse fark edilmez. EPSG:4979 ve
-EPSG:4978 yalnız bu yolla dönüştürülür:
+`CrsPoint` koordinatları adlarıyla okunur, ama sırayla kurulur. `geographic` ve
+`geographic3D` önce enlemi, sonra boylamı alır. `projected` her kodda önce doğuyu
+(`easting`, sağa değer), sonra kuzeyi (`northing`, yukarı değer) alır; EPSG'nin
+önce kuzeyi yazdığı TM ve 3° dilim kodlarında da böyledir. Yer değiştirmiş iki
+değer aralık içindeyse fark edilmez: enlem ile boylamda, EPSG:3857'de ve UPS'te
+(5041, 5042) hata çıkmaz. EPSG:4979 ve EPSG:4978 yalnız bu yolla dönüştürülür:
 
 ```java
 CrsPoint raised = CrsPoint.geographic3D("EPSG:4979", 39.933365, 32.859742, 938.25);
@@ -328,7 +342,11 @@ System.out.println(factors.convergenceDegrees()); // -0.09003…
 System.out.println(factors.scale());              // 0.999601…
 ```
 
-- **Grid açısı = gerçek açı − yakınsama.** Yakınsama saat yönünde artıdır.
+- **Grid açısı = gerçek açı − yakınsama.** Grid kuzeyi gerçek kuzeyin
+  doğusundaysa yakınsama artıdır, batısındaysa eksidir.
+- Yalnız WGS 84 UTM ve UPS içindir. TUREF ve ED50 gridlerinin yakınsamasını ve
+  ölçeğini kütüphane vermez: 39,9° K, 31° D noktasında yakınsama UTM'de −1,28°,
+  TM30'da +0,64°'dir. Manyetik sapma da yoktur.
 - İkinci parametre başka bir zonu seçer; `0` UPS'tir. Nokta o zonun gridine
   düşmüyorsa `OUTSIDE_UTM_DOMAIN` veya `OUTSIDE_UPS_DOMAIN` verir.
 - Kutupta yön, noktanın yazıldığı boylama bağlıdır.
@@ -486,11 +504,12 @@ değildir.
 
 Geçersiz girdi `ConvertToolsException` fırlatır
 (`IllegalArgumentException` alt sınıfı); `null` için yukarıdaki kural geçerlidir.
-Bilinen istisnalar: [bilinen sınırlar](../../docs/KNOWN_LIMITATIONS.md#hata-kodu-yerine-başka-sonuç-veren-girdiler). `code()` sabit bir `ErrorCode`
-döndürür; liste JavaScript çekirdeğinin `ERROR_CODES` listesiyle ve
-`contracts/error-codes.json` ile aynıdır, `contracts/error-cases.csv` iki
-dilde de aynı kodu doğrular. Geodezik ters ve doğrudan çözücüler artık
-`NO_CONVERGENCE` fırlatmaz; kod geriye dönük uyumluluk için sözleşmede kalır.
+Bilinen istisnalar ve `NaN` ile `Infinity` için kodu JavaScript'ten ayrılan
+çağrılar: [bilinen sınırlar](../../docs/KNOWN_LIMITATIONS.md#hata-kodu-yerine-başka-sonuç-veren-girdiler).
+`code()` sabit bir `ErrorCode` döndürür; liste JavaScript çekirdeğinin
+`ERROR_CODES` listesiyle ve `contracts/error-codes.json` ile aynıdır,
+`contracts/error-cases.csv` iki dilde de aynı kodu doğrular. `Geodesic`
+`NO_CONVERGENCE` fırlatmaz; kodu yalnız `TriaxialGeodesic.inverse` verebilir.
 
 ```java
 try {
@@ -502,6 +521,60 @@ try {
 }
 ```
 
+## Bütün sınıflar
+
+Paketler `io.github.omcoskun.converttools` altındadır. `=` ile yazılan değer,
+parametresi olmayan aşırı yüklemenin değeridir. Kayıtların (record) alanları
+kendi adlarıyla okunur.
+
+| Sınıf | Yöntemler | Sonuç |
+|---|---|---|
+| `coordinates.Coordinates` | `fromDecimalDegrees`, `fromDms`, `fromDdm`, `fromNmea` (enlem, boylam); `fromUtmUps` (zon, yarım küre, doğu, kuzey), `fromUtmBand` (zon, bant, doğu, kuzey); `fromMgrs`, `fromGars`, `fromGeoref` (kod) | `CoordinateSource` |
+| | `results(kaynak veya nokta, MGRS hassasiyeti)`: bütün biçimler | `CoordinateResult` |
+| | `toGeoPoint(kaynak veya nokta)`, `fromGeoPoint(nokta)`: `Geodesic`'in nokta türüne ve geri | `GeoPoint`, `CoordinatePoint` |
+| `coordinates.format.DmsFormat` | `parse(metin, eksen)`, `parsePair(enlem, boylam)`: DD, DMS ve DDM metni | Derece, `CoordinatePoint` |
+| | `formatDms(derece, eksen, basamak = 5)`, `formatDdm(derece, eksen, basamak = 7)` | Metin |
+| `coordinates.format.NmeaFormat` | `parse(metin, eksen)`, `parsePair(enlem, boylam)`; `formatNmea(derece, eksen, basamak = 4)` | Derece, `CoordinatePoint`; metin |
+| `coordinates.grid.Mgrs` | `encode(nokta, hassasiyet = 5)`, `encode(kaynak, hassasiyet)`, `encode(enlem, boylam, hassasiyet)`, `encode(GridCoordinate, hassasiyet)`; hassasiyet 0 (100 km) … 5 (1 m) | Metin |
+| | `encode(GridCoordinate, enlem, hassasiyet)`: bant harfi bu enlemindir | Metin |
+| | `decode(kod, center = true)`: kareyi çözer; `false` merkez yerine güneybatı köşesini verir | `GridCell` |
+| | `format(kod)`: kodu boşluklarla yazar | Metin |
+| `coordinates.grid.Gars` | `encode(nokta)`, `encode(boylam, enlem)`; `decode(kod)` | Metin; `AngularCell` |
+| `coordinates.grid.Georef` | `encode(nokta, hassasiyet = 4)`, `encode(boylam, enlem, hassasiyet)`; `decode(kod)` | Metin; `AngularCell` |
+| `coordinates.projection.UtmUps` | `forward(nokta)`, `forward(enlem, boylam)`: standart zonda UTM, kutuplarda UPS (zon 0) | `GridCoordinate` |
+| | `inverse(zon, north, doğu, kuzey, latitudeLimit = true)`; `false` 80°G–84°K denetimini kaldırır | `CoordinatePoint` |
+| | `gridFactors(nokta, zon = standart)` | `GridFactors` |
+| | `utmForward(enlem, boylam, zon, north)`, `upsForward(enlem, boylam, north)`: zonu ve yarım küreyi siz seçersiniz, son parametreler yazılmayabilir | `GridCoordinate` |
+| | `utmInverse(zon, north, doğu, kuzey, latitudeLimit = true)`, `upsInverse(north, doğu, kuzey)` | `CoordinatePoint` |
+| | `standardUtmZone(enlem, boylam)`, `centralMeridian(zon)`, `latitudeBandIndex(enlem)` (C = −10 … X = 9) | Sayı |
+| `coordinates.projection.CrsTransformer` | `transform(CrsPoint, hedef)`; `transform(kaynak, hedef, x, y)` | `CrsPoint`; `CrsTransformation` |
+| | `describe(kod)`, `isSupported(kod)`, `normalizeEpsg(kod)`; `SUPPORTED_CRS_CODES`, gösterim için kısa liste `SUPPORTED_CRS` | `CrsDefinition`, `boolean`, metin; listeler |
+| `coordinates.projection.Geocentric` | `geodeticToEcef(enlem, boylam, yükseklik = 0)`, `geodeticToEcef(nokta)`, `ecefToGeodetic(x, y, z)` | `GeocentricCoordinate`, `GeodeticCoordinate` |
+| | `geodeticToEcef(GeodeticCoordinate, Ellipsoid)`, `ecefToGeodetic(GeocentricCoordinate, Ellipsoid)`: başka bir elipsoitte | Aynı |
+| `coordinates.projection.LocalFrame` | `at(başlangıç)`, `origin`, `toEnu`, `fromEnu`, `toNed`, `fromNed`, `ecefToEnu`, `enuToEcef`, `ecefToNed`, `nedToEcef` | `EnuCoordinate`, `NedCoordinate`, `GeodeticCoordinate`, `GeocentricCoordinate` |
+| `coordinates.turkiye.TurkiyeCrs` | `transform(CrsPoint, hedef)`, `describe(kod)`, `CODES` | `TurkiyeTransformation`, `CrsDefinition`, liste |
+| `coordinates.model.CrsPoint` | Kurucular `geographic`, `geographic3D`, `geocentric`, `projected`; `crs`, `kind`, `latitude`, `longitude`, `height`, `easting`, `northing`, `x`, `y`, `z` | `CrsPoint` |
+| `geodesy.Geodesic` | `inverse(başlangıç, bitiş)`, `direct(başlangıç, azimut, metre)`, `measurePolyline(noktalar)`, `samplePath(başlangıç, bitiş, enUzunParça = 25000, enÇokNokta = 2049)`; hepsi sonda `Ellipsoid` de alır | `GeodesicResult`, `DirectResult`, `PolylineMeasurement`, `GeodesicPath` |
+| `geodesy.GeoPoint`, `geodesy.Ellipsoid` | `GeoPoint.normalizeLongitude(boylam)`; `Ellipsoid.WGS84` | |
+| `geodesy.TriaxialGeodesic` | `inverse`, `direct`, `toCartesian`, `fromCartesian` | İçindeki kayıtlar: `Axes`, `Point`, `Cartesian`, `InverseResult`, `DirectResult` |
+| `units.UnitConverter` | `convert(değer, kategori, birim, hedef, basamak)` | `UnitConversion` |
+| `units.LengthConverter` | `convert(değer, birim, hedef, basamak)` | `UnitConversion` |
+| `units.UnitCatalog` | `categories()`, `category(kimlik)`, `length()`; `UnitCategory`: `id`, `unit(kimlik)`, `units` | `UnitCategory`, `UnitDefinition` |
+| `units.UnitDefinition` | `id`, `symbol`, `metresPerUnit`; `linear(kimlik, simge, oran)` bir tanım kurar | `UnitDefinition` |
+| `units.Rational` | `of`, `parse`, `add`, `subtract`, `multiply`, `divide`, `format(basamak)`, `hasTerminatingDecimal`, `exactFractionDigits` | Kesin kesir |
+| `ConvertToolsException`, `ErrorCode` | `code()`; 24 kod | |
+
+`eksen`, `coordinates.format.CoordinateAxis` değeridir. Koordinat kayıtları
+`coordinates.model` paketindedir. `CrsDefinition` `CrsKind` ve `AreaOfUse`
+taşır; `CoordinateResult.resolution()` her `CoordinateFormat` için bir
+`CoordinateResolution` verir. `CoordinateSource` ve `CoordinateResolution`'ın
+kurucu yöntemleri (`point`, `gridPoint`, `gridCell`, `angularCell`, `area`;
+`gridRounding`, `angularRounding`) vardır; olağan kullanımda gerekmez.
+
+**İç sınıflar.** `coordinates.core` paketi, `TextInput`,
+`coordinates.model.CrsCatalog` ve `Mgrs.gridOf` herkese açık görünür ama yalnız
+kütüphanenin kendisi içindir; her sürümde değişebilir veya kalkabilir.
+
 ## Test
 
 Maven gerekmez; CI ile aynı adımlar:
@@ -510,7 +583,7 @@ Maven gerekmez; CI ile aynı adımlar:
 sh packages/core-java/scripts/test.sh
 ```
 
-Betik kaynakları `javac --release 17 -Xlint:all -Werror` ile derler ve
+Betik kaynakları `javac --release 17 -encoding UTF-8 -Xlint:all -Werror` ile derler ve
 test sınıflarını (liste betiğin içindedir) `contracts/` dosyalarına karşı
 çalıştırır. `ThreadSafetyTest` aynı çağrıları 16 iş parçacığında aynı anda
 yapar ve sonuçları tek iş parçacığınınkiyle karşılaştırır. `HoldoutTest`,
@@ -528,7 +601,7 @@ aracıyla çalıştırılabilir; GitHub'da `.github/workflows/full-validation.ym
 OUT=$(mktemp -d)
 find packages/core-java/src/main/java packages/core-java/src/test/java \
     -name '*.java' -print0 \
-  | xargs -0 javac --release 17 -Xlint:all -Werror -d "$OUT"
+  | xargs -0 javac --release 17 -encoding UTF-8 -Xlint:all -Werror -d "$OUT"
 java -cp "$OUT" io.github.omcoskun.converttools.GeodTestFullSet \
     /path/to/GeodTest.dat
 ```

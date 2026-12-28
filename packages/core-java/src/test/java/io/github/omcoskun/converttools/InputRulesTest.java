@@ -69,7 +69,7 @@ public final class InputRulesTest {
     private static void checkAngles(Path file) throws IOException {
         List<String> failures = new ArrayList<>();
         List<String[]> rows = rows(file, "text,axis,expected,geographiclib");
-        check(rows.size() > 140, "angle-cases.csv is too short");
+        check(rows.size() == 188, "angle-cases.csv has " + rows.size() + " rows, not 188");
         for (String[] row : rows) {
             CoordinateAxis axis = "latitude".equals(row[1])
                     ? CoordinateAxis.LATITUDE
@@ -97,6 +97,7 @@ public final class InputRulesTest {
     private static void checkInputs(Path file) throws IOException {
         List<String> failures = new ArrayList<>();
         List<String[]> rows = rows(file, "id,operation,a,b,c,d,first,second");
+        check(rows.size() == 28, "input-cases.csv has " + rows.size() + " rows, not 28");
         for (String[] row : rows) {
             double[] actual = switch (row[1]) {
                 case "decimal-degrees" -> pair(Coordinates.fromDecimalDegrees(row[2], row[3]));

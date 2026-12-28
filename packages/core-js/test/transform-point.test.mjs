@@ -11,6 +11,7 @@ import {
   getCrs,
   transformCrs,
   transformPoint,
+  utmUpsForward,
 } from "@omcoskun/convert-tools";
 import { readVectors } from "./support/vectors.mjs";
 
@@ -274,5 +275,56 @@ test("a point far below the ground is not written without its height", () => {
   // The limit itself, the deepest sea and a satellite pass.
   for (const height of [-100000, -10935, 35786000]) {
     assert.deepEqual(transformPoint({ ...ankara3d, height }, "EPSG:4326"), ankara);
+  }
+});
+
+// { crs, ...utmUpsForward(point) } is the natural way to pass a UTM result on.
+// With the code of another zone the place would move by 6 degrees.
+test("zone and north of a UTM or UPS result must be those of the crs", () => {
+  const places = [[39.93, 29.9], [39.93, 32.86], [-33.86, 151.2], [0, 179.9], [-0, -179.9], [84, 10], [-80.5, 0], [90, 0], [-90, 0]];
+  const codes = SUPPORTED_CRS_CODES.filter((crs) => getCrs(crs).kind === "projected");
+  assert.equal(codes.length, 123);
+  for (const [latitude, longitude] of places) {
+    const grid = utmUpsForward(latitude, longitude);
+    const { easting, northing } = grid;
+    const own = grid.zone === 0 ? (grid.north ? 5041 : 5042) : (grid.north ? 32600 : 32700) + grid.zone;
+    for (const crs of codes) {
+      const point = { crs, ...grid };
+      if (crs === `EPSG:${own}`) {
+        for (const spelled of [crs, own, String(own)]) {
+          assert.deepEqual(transformPoint({ ...point, crs: spelled }, 4326), transformPoint({ crs, easting, northing }, 4326));
+          assert.deepEqual(transformPoint({ ...point, crs: spelled }, crs), { crs, easting, northing });
+        }
+        continue;
+      }
+      // Also when nothing is computed.
+      for (const target of [4326, crs]) assert.equal(thrown(() => transformPoint(point, target)).code, "INVALID_ARGUMENT", `${own} as ${crs}`);
+    }
+  }
+});
+
+test("zone and north are compared one by one, and the message names both sides", () => {
+  const metres = { easting: 500000, northing: 4420370 };
+  const message = (point) => thrown(() => transformPoint({ ...metres, ...point }, 4326)).message;
+  assert.match(message({ crs: 32636, zone: 35, north: true }), /zone 35 north.*EPSG:32636 is zone 36 north/);
+  assert.match(message({ crs: 32636, zone: 35 }), /zone 35,.*EPSG:32636 is zone 36 north/);
+  assert.match(message({ crs: 32736, north: true }), /north,.*EPSG:32736 is zone 36 south/);
+  assert.match(message({ crs: 5042, zone: 0, north: true }), /zone 0 north.*EPSG:5042 is zone 0 south/);
+  assert.match(message({ crs: 3857, zone: 36, north: true }), /zone 36 north.*EPSG:3857/);
+  assert.match(message({ crs: 3857, north: false }), /south.*EPSG:3857/);
+  assert.match(message({ crs: 32636, zone: NaN }), /zone NaN/);
+  // The coordinates are looked at first.
+  assert.equal(thrown(() => transformPoint({ crs: 32636, zone: 35, easting: "a", northing: 1 }, 4326)).code, "INVALID_NUMBER");
+});
+
+test("a zone or north of another type, and one beside latitude or x, is not looked at", () => {
+  const metres = { easting: 500000, northing: 4420370 };
+  const plain = transformPoint({ crs: 32636, ...metres }, 4326);
+  for (const other of [{ zone: "35S" }, { zone: "35", north: "N" }, { zone: null, north: null }, { zone: undefined, north: 1 }, { zone: 36 }, { north: true }]) {
+    assert.deepEqual(transformPoint({ crs: 32636, ...metres, ...other }, 4326), plain, JSON.stringify(other));
+  }
+  const grid = { zone: 12, north: false };
+  for (const point of [ankara, { ...ankara, crs: 4979, height: 900 }, { crs: 4978, x: 4114496, y: 2657639, z: 4072403 }]) {
+    assert.deepEqual(transformPoint({ ...point, ...grid }, 4326), transformPoint(point, 4326));
   }
 });

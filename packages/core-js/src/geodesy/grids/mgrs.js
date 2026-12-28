@@ -143,37 +143,38 @@ function signedNorthing(grid) {
   return grid.zone !== 0 && !grid.north ? grid.northing - UTM_FALSE_NORTHING : grid.northing;
 }
 
+function isGrid({ zone, north, easting, northing }) {
+  return Number.isInteger(zone) && typeof north === "boolean" && Number.isFinite(easting) && Number.isFinite(northing);
+}
+
 /**
- * The UTM/UPS coordinates of a point. Those it was entered with are used as
+ * The UTM/UPS coordinates of a point. Those it was entered with, in
+ * `sourceGrid` or beside the point as in a result of decodeMgrs, are used as
  * they are, so whole metres stay whole instead of coming back a few
  * nanometres short and losing an MGRS digit:
- * - the centre of an MGRS square keeps the zone of the code, even where the
- *   centre lies in the neighbouring zone (as GeoConvert does);
- * - entered UTM/UPS coordinates are kept when they are the point's coordinates
+ * - those of an MGRS square keep the zone of the code, even where the point
+ *   lies in the neighbouring zone (as GeoConvert does);
+ * - other UTM/UPS coordinates are kept when they are the point's coordinates
  *   in its standard zone.
  * A point whose latitude or longitude was changed afterwards is projected.
  */
 export function gridOf(point, latitude, longitude) {
-  const entered = point.sourceGrid;
-  if (entered == null) return utmUpsForward(latitude, longitude);
-  if (
-    !Number.isInteger(entered.zone) ||
-    typeof entered.north !== "boolean" ||
-    !Number.isFinite(entered.easting) ||
-    !Number.isFinite(entered.northing)
-  ) {
+  const beside = point.sourceGrid == null;
+  const entered = beside ? point : point.sourceGrid;
+  if (!isGrid(entered)) {
+    if (beside) return utmUpsForward(latitude, longitude);
     // Numbers that became text on the way would lose the last MGRS digit.
     throw new ConvertToolsError("INVALID_ARGUMENT", "sourceGrid must have a whole zone, a boolean north and numeric metres.");
   }
-  if (point.sourceKind === "cell") {
-    const centre = utmUpsInverse(
+  if (beside ? point.cellMetres !== undefined : point.sourceKind === "cell") {
+    const own = utmUpsInverse(
       entered.zone,
       entered.north,
       entered.easting,
       entered.northing,
       { latitudeLimit: false },
     );
-    if (centre.latitude === latitude && centre.longitude === longitude) return entered;
+    if (own.latitude === latitude && own.longitude === longitude) return entered;
   }
   const projected = utmUpsForward(latitude, longitude);
   return entered.zone === projected.zone &&
@@ -189,11 +190,11 @@ export function gridOf(point, latitude, longitude) {
  * code names the square that contains the point.
  *
  * Call it with one object, encodeMgrs({ latitude, longitude }, precision): its
- * order cannot be mistaken. A point from fromUtmUps, fromUtmBand or fromMgrs
- * keeps the digits and the zone it was entered with under the same conditions
- * as in coordinateResults, so both write the same code. Its latitude and
- * longitude alone can come back a few nanometres short and give the square 1 m
- * away.
+ * order cannot be mistaken. A point from fromUtmUps, fromUtmBand, fromMgrs or
+ * decodeMgrs keeps the digits and the zone it was entered with under the same
+ * conditions as in coordinateResults, so both write the same code. Its latitude
+ * and longitude alone can come back a few nanometres short and give the
+ * neighbouring square.
  * @param {number | import("../../types.js").CoordinateInput} latitude degrees,
  *   or the point
  * @param {number} [longitude] degrees; after a point, the precision
@@ -201,7 +202,9 @@ export function gridOf(point, latitude, longitude) {
  * @returns {string} e.g. "38SLC3918701405"; the zone always has two digits
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_PRECISION,
  *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE; for a point also
- *   INVALID_ARGUMENT and INVALID_NUMBER (text)
+ *   INVALID_ARGUMENT, INVALID_NUMBER (text), UNSUPPORTED_CRS (a `crs` other than
+ *   WGS 84), INVALID_ZONE and GRID_COORDINATE_OUT_OF_RANGE (grid coordinates
+ *   of an MGRS square that were changed)
  */
 export function encodeMgrs(latitude, longitude, precision = 5) {
   if (isNamedPoint(latitude)) {

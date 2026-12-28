@@ -313,3 +313,29 @@ test("an easting must start with the zone number of its code", () => {
 test("an easting far beyond Türkiye is refused where the inverse series would come back to it", () => {
   assert.equal(codeOf({ crs: 5253, easting: 24025000, northing: 2900000 }, 5252), "OUTSIDE_CRS_DOMAIN");
 });
+
+// The grid of utmUpsForward under a code of ED50 / UTM passes the area check in
+// the neighbouring zone too: 6 degrees farther east is still Türkiye.
+test("zone and north of a UTM result must be those of the crs", () => {
+  const codes = TURKIYE_CRS_CODES.filter((crs) => getTurkiyeCrs(crs).kind === "projected");
+  assert.equal(codes.length, 32);
+  for (let zone = 35; zone <= 38; zone += 1) {
+    const longitude = Math.min(6 * zone - 183, 44.5);
+    const { easting, northing } = transformTurkiyePoint({ crs: 4230, latitude: 39, longitude }, 23000 + zone);
+    const point = { zone, north: true, easting, northing };
+    for (const crs of codes) {
+      if (crs === `EPSG:230${zone}`) {
+        assert.deepEqual(transformTurkiyePoint({ crs, ...point }, 4230), transformTurkiyePoint({ crs, easting, northing }, 4230));
+        continue;
+      }
+      for (const target of [4230, 5252, crs]) assert.equal(codeOf({ crs, ...point }, target), "INVALID_ARGUMENT", `${zone} as ${crs}`);
+    }
+    assert.equal(codeOf({ crs: 23000 + zone, ...point, north: false }, 4230), "INVALID_ARGUMENT");
+  }
+  const wrong = { crs: 23036, zone: 35, north: true, easting: 500000, northing: 4420370 };
+  assert.match(thrown(() => transformTurkiyePoint(wrong, 4230)).message, /zone 35 north.*EPSG:23036 is zone 36 north/);
+  assert.match(thrown(() => transformTurkiyePoint({ ...wrong, crs: 5255 }, 5252)).message, /zone 35 north.*EPSG:5255/);
+  // Text, and points without easting and northing, are not looked at.
+  assert.equal(codeOf({ ...wrong, zone: "35S", north: "N" }, 4230), "accepted");
+  assert.equal(codeOf({ crs: 5252, ...ankara, zone: 12, north: false }, 4326), "accepted");
+});

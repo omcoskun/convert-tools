@@ -65,13 +65,14 @@ public final class NamedPointTest {
             equal(Mgrs.encode(point, 4), Mgrs.encode(latitude, longitude, 4), "Mgrs.encode");
             equal(Gars.encode(point), Gars.encode(longitude, latitude), "Gars.encode");
             equal(Georef.encode(point, 4), Georef.encode(longitude, latitude, 4), "Georef.encode");
+            equal(Georef.encode(point), Georef.encode(point, 4), "Georef.encode, default precision");
         }
     }
 
     private static void checkCases(Path file) throws IOException {
         List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
         check(lines.get(0).startsWith("id,operation,a,b,c,d,first"), "named-point-cases.csv header changed");
-        check(lines.size() > 30, "named-point-cases.csv is too short");
+        check(lines.size() == 1 + 31, "named-point-cases.csv has " + (lines.size() - 1) + " rows, not 31");
         for (String line : lines.subList(1, lines.size())) {
             String[] row = line.split(",", -1);
             String actual = switch (row[1]) {

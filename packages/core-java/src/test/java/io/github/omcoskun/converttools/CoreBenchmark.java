@@ -21,6 +21,7 @@ import io.github.omcoskun.converttools.geodesy.Geodesic;
 import io.github.omcoskun.converttools.units.UnitConverter;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
@@ -43,10 +44,10 @@ import java.util.function.IntFunction;
  * java -cp build/java-contract io.github.omcoskun.converttools.CoreBenchmark
  * </pre>
  *
- * With the compiled main classes of another version that has these calls, for
- * example of the last commit, both are measured in turn in the same process.
- * The ratio is worth more than the times, which depend on the machine and its
- * load:
+ * With the compiled main classes of another version, for example of the last
+ * commit, both are measured in turn in the same process. "-" stands for a call
+ * that the other version does not have. The ratio is worth more than the times,
+ * which depend on the machine and its load:
  *
  * <pre>
  * mkdir -p build/old/src build/old/classes
@@ -69,27 +70,65 @@ public final class CoreBenchmark {
             now.forEach((name, call) -> print(name, medians(List.of(call))));
             return;
         }
-        URL own = CoreBenchmark.class.getProtectionDomain().getCodeSource().getLocation();
-        URL[] path = {Path.of(args[0]).toUri().toURL(), own};
-        try (URLClassLoader loader = new URLClassLoader(path, null)) {
+        try (URLClassLoader loader = new OtherVersion(Path.of(args[0]).toUri().toURL())) {
             // Both sides are plain JDK types, so they can be used from here.
             @SuppressWarnings("unchecked")
             Map<String, IntFunction<Object>> old = (Map<String, IntFunction<Object>>) loader
                     .loadClass(CoreBenchmark.class.getName()).getMethod("calls").invoke(null);
             System.out.printf(Locale.ROOT, "%-34s%12s%12s%8s%n", "nanoseconds", "old", "now", "ratio");
-            now.forEach((name, call) -> print(name, medians(List.of(old.get(name), call))));
+            now.forEach((name, call) -> print(name, exists(old.get(name))
+                    ? medians(List.of(old.get(name), call))
+                    : new double[] {Double.NaN, medians(List.of(call))[0]}));
+        }
+    }
+
+    /**
+     * Loads this benchmark again, on top of the other version. Every other class
+     * comes from that version only: a class it lacks must stay missing.
+     */
+    private static final class OtherVersion extends URLClassLoader {
+        OtherVersion(URL classes) {
+            super(new URL[] {classes}, null);
+        }
+
+        @Override
+        protected Class<?> findClass(String name) throws ClassNotFoundException {
+            if (!name.startsWith(CoreBenchmark.class.getName())) {
+                return super.findClass(name);
+            }
+            String path = "/" + name.replace('.', '/') + ".class";
+            try (InputStream file = CoreBenchmark.class.getResourceAsStream(path)) {
+                byte[] bytes = file.readAllBytes();
+                return defineClass(name, bytes, 0, bytes.length);
+            } catch (IOException error) {
+                throw new ClassNotFoundException(name, error);
+            }
+        }
+    }
+
+    private static boolean exists(IntFunction<Object> call) {
+        try {
+            call.apply(0);
+            return true;
+        } catch (LinkageError missing) {
+            return false;
         }
     }
 
     private static void print(String name, double[] nanoseconds) {
         StringBuilder line = new StringBuilder(String.format(Locale.ROOT, "%-34s", name));
         for (double value : nanoseconds) {
-            line.append(String.format(Locale.ROOT, "%12.1f", value));
+            line.append(cell("%12.1f", value));
         }
         if (nanoseconds.length == 2) {
-            line.append(String.format(Locale.ROOT, "%8.2f", nanoseconds[0] / nanoseconds[1]));
+            line.append(cell("%8.2f", nanoseconds[0] / nanoseconds[1]));
         }
         System.out.println(line);
+    }
+
+    private static String cell(String format, double value) {
+        String text = String.format(Locale.ROOT, format, value);
+        return Double.isNaN(value) ? text.replace("NaN", "  -") : text;
     }
 
     private static double[] medians(List<IntFunction<Object>> versions) {
@@ -138,8 +177,7 @@ public final class CoreBenchmark {
         String[] latitudes = new String[INPUTS];
         String[] longitudes = new String[INPUTS];
         GridCoordinate[] grids = new GridCoordinate[INPUTS];
-        CrsPoint[] utmPoints = new CrsPoint[INPUTS];
-        CrsPoint[] turkishPoints = new CrsPoint[INPUTS];
+        String[] utmCodes = new String[INPUTS];
         GeocentricCoordinate[] geocentric = new GeocentricCoordinate[INPUTS];
         List<List<GeoPoint>> lines = new ArrayList<>();
         for (int index = 0; index < INPUTS; index++) {
@@ -148,12 +186,8 @@ public final class CoreBenchmark {
             mgrs[index] = Mgrs.encode(point);
             latitudes[index] = Double.toString(point.latitude());
             longitudes[index] = Double.toString(point.longitude());
-            grids[index] = UtmUps.forward(point);
-            utmPoints[index] = CrsPoint.projected(
-                    "EPSG:" + ((grids[index].north() ? 32600 : 32700) + grids[index].zone()),
-                    grids[index].easting(), grids[index].northing());
-            turkishPoints[index] = CrsPoint.geographic(
-                    "EPSG:5252", inTurkiye[index].latitude(), inTurkiye[index].longitude());
+            grids[index] = UtmUps.forward(point.latitude(), point.longitude());
+            utmCodes[index] = "EPSG:" + ((grids[index].north() ? 32600 : 32700) + grids[index].zone());
             geocentric[index] = Geocentric.geodeticToEcef(point.latitude(), point.longitude(), 1000);
             lines.add(List.of(geoPoints[index], geoPoints[(index + 1) % INPUTS], geoPoints[(index + 2) % INPUTS]));
         }
@@ -171,15 +205,17 @@ public final class CoreBenchmark {
         calls.put("DmsFormat.parse", i -> DmsFormat.parse(dms[i], CoordinateAxis.LONGITUDE));
         calls.put("Mgrs.decode", i -> Mgrs.decode(mgrs[i]));
         calls.put("CoordinateMath.parseNumber", i -> CoordinateMath.parseNumber(longitudes[i], "x"));
-        calls.put("UtmUps.forward", i -> UtmUps.forward(points[i]));
+        calls.put("UtmUps.forward", i -> UtmUps.forward(points[i].latitude(), points[i].longitude()));
         calls.put("UtmUps.inverse", i -> UtmUps.inverse(
                 grids[i].zone(), grids[i].north(), grids[i].easting(), grids[i].northing()));
         calls.put("Geocentric.ecefToGeodetic", i -> Geocentric.ecefToGeodetic(
                 geocentric[i].x(), geocentric[i].y(), geocentric[i].z()));
         calls.put("CrsTransformer.transform, 4 texts", i -> CrsTransformer.transform(
                 "EPSG:4326", "EPSG:3857", longitudes[i], latitudes[i]));
-        calls.put("CrsTransformer.transform, point", i -> CrsTransformer.transform(utmPoints[i], "EPSG:4326"));
-        calls.put("TurkiyeCrs.transform", i -> TurkiyeCrs.transform(turkishPoints[i], "EPSG:5254"));
+        calls.put("CrsTransformer.transform, point", i -> CrsTransformer.transform(
+                CrsPoint.projected(utmCodes[i], grids[i].easting(), grids[i].northing()), "EPSG:4326"));
+        calls.put("TurkiyeCrs.transform", i -> TurkiyeCrs.transform(
+                CrsPoint.geographic("EPSG:5252", inTurkiye[i].latitude(), inTurkiye[i].longitude()), "EPSG:5254"));
         calls.put("UnitConverter.convert", i -> UnitConverter.convert(
                 longitudes[i], "length", "foot", "kilometre", 6));
         calls.put("Geodesic.inverse", i -> Geodesic.inverse(geoPoints[i], geoPoints[(i + 1) % INPUTS]));

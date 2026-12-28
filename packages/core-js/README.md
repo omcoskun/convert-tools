@@ -4,7 +4,8 @@
 biçimleri (DD, DMS, DDM, NMEA 0183, UTM/UPS, MGRS, GARS, GEOREF), EPSG
 dönüşümleri, yerel çerçeve (ENU, NED) ve WGS 84 geodezi çekirdeği. Java eşi `packages/core-java` aynı
 algoritmaları kullanır; iki çekirdek de `contracts/` altındaki aynı dosyaları
-geçer.
+geçer. Bu belgede adı geçen `docs/` ve `contracts/` dosyaları
+[depodadır](https://github.com/omcoskun/convert-tools), npm paketinde yoktur.
 
 ## Kurulum
 
@@ -33,6 +34,11 @@ npm install @omcoskun/convert-tools
 `omcoskun-convert-tools-<sürüm>.tgz` ve `convert-tools-<sürüm>.jar` dosyaları
 vardır. Tarball `npm install ./omcoskun-convert-tools-1.2.0.tgz` ile kurulur;
 jar classpath'e eklenir. İkisi de hesap ve ağ gerektirmez.
+
+**Sürüm.** Bu belge 1.2.0'dan sonraki kodu anlatır. 1.2.0'da şunlar yoktur:
+`transformPoint`, `gridFactors`, `createLocalFrame`, `getCrs`, `isSupportedCrs`,
+`SUPPORTED_CRS_CODES`, `/turkiye` alt yolu, [adlı nokta](#adlı-nokta), açı
+birimleri, `us-survey-foot`, `fathom`, `data-mile` ve TypeScript tipleri.
 
 ## Kullanım
 
@@ -89,7 +95,7 @@ fromNmea("3956.0019N", "03251.5845E");      // { latitude, longitude, sourceKind
 tam üç derece hanesi ister, işareti ve yanlış yarım küre harfini
 `INVALID_ANGLE` ile reddeder.
 
-Genel alt yollar:
+Genel alt yollar ([bütün fonksiyonların listesi](#bütün-fonksiyonlar) sondadır):
 
 | Alt yol | İçerik |
 |---|---|
@@ -149,9 +155,16 @@ encodeMgrs(fromUtmUps(36, "N", 500000, 4420370));   // "36SWK0000020370"
 encodeMgrs({ ...ankara, crs: "EPSG:4230" });        // UNSUPPORTED_CRS: nokta ED50'dir
 ```
 
-Son satırdaki gibi `fromUtmUps`, `fromUtmBand` ve `fromMgrs` sonucunu olduğu gibi
-verin: kod girilen metrelerden yazılır. Yalnız enlem ve boylamı aktarılırsa son
-hane 1 m eksik çıkabilir (`36SWK0000020369`).
+`fromUtmUps`, `fromUtmBand`, `fromMgrs` ve `decodeMgrs` sonucunu olduğu gibi
+verin: kod, nesnenin taşıdığı metrelerden yazılır. Yalnız enlem ve boylamı
+aktarılırsa komşu kare çıkabilir. Yukarıdaki örnek `36SWK0000020369` olur;
+`encodeMgrs(decodeMgrs("36SVK82"), 2)` `36SVK8525` verir, yalnız enlem ve
+boylamla `36SVK8424`.
+
+Noktada `crs` yazılıysa EPSG:4326 veya EPSG:4979 olmalıdır, değilse
+`UNSUPPORTED_CRS` verir. `coordinateResults`, `gridFactors` ve
+`createLocalFrame` de buna bakar; geodezik fonksiyonları
+[bakmaz](../../docs/KNOWN_LIMITATIONS.md#kütüphanenin-fark-edemediği-girdi-hataları).
 
 `latitude` veya `longitude` eksikse ya da nesneden sonra fazladan değer varsa
 (`encodeGars(ankara, 32)`) sonuç `INVALID_ARGUMENT`'tır. Bu yüzden
@@ -182,6 +195,10 @@ transformPoint({ crs: "EPSG:4979", latitude: 39.933365, longitude: 32.859742, he
 
 - Türün bütün alanları yazılmalıdır; başka türün alanı `INVALID_ARGUMENT` verir.
   Örneğin EPSG:4326 noktasındaki `height` sessizce atılmaz.
+- Sayı olan `zone` ve `boolean` olan `north` koda uymalıdır; değilse
+  `INVALID_ARGUMENT` verir. Örneğin `utmUpsForward` 29,9° D için zon 35 verir;
+  sonucu `EPSG:32636` ile etiketlemek noktayı 6° doğuya taşırdı. UTM ve UPS
+  olmayan EPSG:3857 bu iki alanı hiç kabul etmez.
 - Üç boyuttan iki boyuta geçerken yükseklik atılır. Nokta elipsoidin 100 km'den
   fazla altındaysa `OUTSIDE_CRS_DOMAIN` verir: kilometre yazılmış ECEF değerleri
   ve konumu olmayan alıcının `0, 0, 0`'ı böyledir. İki boyuttan üç boyuta geçiş
@@ -240,6 +257,8 @@ TURKIYE_CRS_CODES.length;          // 39
   desteklenmeyenler: [CRS desteği](../../docs/CRS_SUPPORT.md).
 - Nokta 34,2–43,45° K ve 25,62–44,83° D arasında olmalıdır; değilse
   `OUTSIDE_CRS_DOMAIN`.
+- `zone` ve `north` kuralı `transformPoint`'teki gibidir. TM ve 3° dilim kodları
+  bu alanları hiç kabul etmez; dilim numarasını `zone: 11` diye yazmayın.
 - 3° dilimlerin sağa değeri dilim numarasıyla başlar (`11488011`: dilim 11).
   Başka numara ve dilimin orta boylamından 500 km'den uzak nokta
   `OUTSIDE_CRS_DOMAIN` verir. TM kodlarında (5253–5259, 2319–2325) numara yoktur;
@@ -267,6 +286,9 @@ if (line.azimuthDefined) {
 
 `/length`, `/units`, `/geodesy` ve `/turkiye` alt yollarının tipleri için `moduleResolution`
 ayarı `node16`, `nodenext` veya `bundler` olmalıdır.
+
+`crs` alanına bakan fonksiyonların nokta tipi `Wgs84Point`'tir (`GeoPoint` ve
+isteğe bağlı `crs`); yerel çerçevenin ECEF alan yöntemlerinde `EcefInput`'tur.
 
 ## Çalışma ortamı
 
@@ -296,8 +318,11 @@ try {
 ```
 
 `code` sabittir ve Java çekirdeğinin `ConvertToolsException.code()` değeriyle
-aynıdır; tam liste ve anlamları `contracts/error-codes.json`'dadır. `message`
-geliştirici için İngilizce metindir ve sürümler arasında değişebilir.
+aynıdır; birkaç fonksiyonda `NaN` ve `Infinity` için iki dilin kodu
+[ayrılır](../../docs/KNOWN_LIMITATIONS.md#hata-kodu-yerine-başka-sonuç-veren-girdiler).
+Kodların listesi `ERROR_CODES` olarak dışa aktarılır, anlamları
+`contracts/error-codes.json`'dadır. `message` geliştirici için İngilizce
+metindir ve sürümler arasında değişebilir.
 
 ESM ve CommonJS kopyaları aynı uygulamada birlikte yüklenirse iki ayrı
 `ConvertToolsError` sınıfı olur; bu durumda `instanceof` yerine
@@ -307,7 +332,8 @@ ESM ve CommonJS kopyaları aynı uygulamada birlikte yüklenirse iki ayrı
 
 | Ne | Referans | En büyük fark |
 |---|---|---:|
-| UTM/UPS ileri ve ters | GeoConvert 2.7 | 4,8 nm |
+| UTM/UPS ileri ve ters | GeoConvert 2.7 | 4,7 nm |
+| UTM, UPS ve ECEF (800 nokta) | PROJ 9.9.0 | 4,2 nm / 4,7 nm (ileri/ters) |
 | MGRS kodlama (birebir metin) / kare merkezi | GeoConvert 2.7 | 0 / 3,2 nm |
 | EPSG:326xx, 327xx, 5041, 5042 | GeoConvert, PolarStereographic | 3,3 nm |
 | EPSG:3857 | tanım formülü (60 basamaklı aritmetik) | 4,2 nm |
@@ -316,21 +342,29 @@ ESM ve CommonJS kopyaları aynı uygulamada birlikte yüklenirse iki ayrı
 | Yerel çerçeve, 1.000 km'ye kadar | CartConvert 2.7 | 2,6 nm / 3,5 nm (ileri/ters) |
 | TUREF ve ED50 projeksiyonları | PROJ 9.9.0 | 3,4 nm / 3,3 nm (ileri/ters) |
 | Geodezik ters (mesafe) / doğrudan (konum) | GeodSolve 2.7, GeodTest 500.000 satır | 1,1e-8 m / 1,0e-8 m |
-| GARS, GEOREF (birebir metin) / hücre merkezi | GeographicLib | 0 / 1,4e-14° |
+| GARS, GEOREF (birebir metin) / hücre merkezi | GeographicLib | 0 / 2,8e-14° |
 
 Geodezik satırı dışındaki sayılar `contracts/test-vectors` satırlarında
-ölçülmüştür. Vektörlerin dışında, 28 Aralık 2026'da 1.2.0 koduyla (`be369a4`)
-kapalı formüllere ve GeographicLib 2.7'nin kesin Transverse Mercator'üne karşı
-ölçülen en büyük farklar:
+ölçülmüştür. Aşağıdakiler ise 28 Aralık 2026'da 1.2.0'dan sonraki kodla rastgele
+noktalarda, 48 basamaklı aritmetiğe karşı bulundu. İki dilin büyük olanı yazılıdır.
+**Bunlar ölçülen en büyük farklardır, üst sınır değildir:** daha çok nokta
+denenirse biraz daha büyüğü çıkabilir.
 
-| Ne | Aralık | İleri | Ters |
-|---|---|---:|---:|
-| UTM | zonun tamamı ve komşu zona 3° taşma (14.507 nokta) | 6,5 nm | 6,4 nm |
-| ECEF | yükseklik −10 km … 2.000 km | 2,2 nm | 3,2 nm |
-| ECEF | 2.000 … 36.000 km | 8,5 nm | 12 nm (Java 14 nm) |
-| ECEF | 36.000 … 100.000 km | 24 nm | 33 nm |
-| EPSG:3857 | ±85,0511287798066° içi; ters fark yeryüzünde | 3,8 nm | 3,5 nm |
-| EPSG:3857 | tam sınır enlemi | 14 nm | — |
+| Ne | Aralık | Nokta | İleri | Ters |
+|---|---|---:|---:|---:|
+| UTM | noktanın zonu ve iki komşusu, gridin içi | 25.232 | 4,3 nm | 4,8 nm |
+| UPS | 60° enleminden kutba | 48.000 | 2,0 nm | 1,7 nm |
+| EPSG:3857 | ±85,0511287798066° içi | 48.000 | 4,7 nm | 3,8 nm |
+| ECEF | yükseklik −6.300 … 2.000 km | 240.000 | 2,8 nm | 3,7 nm |
+| ECEF | 2.000 … 36.000 km | 80.000 | 14,1 nm | 17,7 nm |
+| ECEF | 36.000 … 100.000 km | 80.000 | 32,2 nm | 41,9 nm |
+| Yerel çerçeve | 1.000 km'ye kadar | 50.000 | 3,3 nm | 4,3 nm |
+| TUREF ve ED50 projeksiyonları | Türkiye modülünün alanı | 23.702 | 3,5 nm | 3,2 nm |
+
+Projeksiyonlarda ters fark yeryüzündeki uzaklıktır. Aynı gün geodezikler 6. derece
+seri yerine tam hassasiyetli `GeodSolve -E` ile karşılaştırıldı: ters mesafede
+80.000 çizgide 18,6 nm, doğrudan konumda 66.877 çizgide 23,8 nm. EPSG:3857'nin tam
+sınır enleminde Y 14 nm ayrılır.
 
 Daha uzak noktalar, büyük basıklık ve kare çizgisindeki noktalar:
 [bilinen sınırlar](../../docs/KNOWN_LIMITATIONS.md).
@@ -387,6 +421,8 @@ frame.toNed({ latitude: 40, longitude: 33, height: 1000 });
   bir nokta 1 km uzakta 8 cm, 100 km uzakta 785 m aşağıda çıkar.
 - `height` elipsoit yüksekliğidir ve zorunludur; eksikse veya adı farklıysa
   (`altitude`) `INVALID_ARGUMENT` verir.
+- `ecefToEnu` ve `ecefToNed`'e verilen nesnede `crs` yazılıysa EPSG:4978
+  olmalıdır; TUREF'in x, y, z'si (EPSG:5250) `UNSUPPORTED_CRS` verir.
 
 ## Yakınsama ve ölçek
 
@@ -402,7 +438,11 @@ gridFactors({ latitude: 39.9, longitude: 31.5 }, { zone: 35 });
 // { zone: 35, north: true, convergenceDegrees: 2.89006…, scale: 1.001422… }
 ```
 
-- **Grid açısı = gerçek açı − yakınsama.** Yakınsama saat yönünde artıdır.
+- **Grid açısı = gerçek açı − yakınsama.** Grid kuzeyi gerçek kuzeyin
+  doğusundaysa yakınsama artıdır, batısındaysa eksidir.
+- Yalnız WGS 84 UTM ve UPS içindir. TUREF ve ED50 gridlerinin yakınsamasını ve
+  ölçeğini kütüphane vermez: 39,9° K, 31° D noktasında yakınsama UTM'de −1,28°,
+  TM30'da +0,64°'dir. Manyetik sapma da yoktur.
 - `zone` yazılmazsa noktanın standart zonu kullanılır; `0` UPS'tir. Nokta
   istenen zonun gridine düşmüyorsa `OUTSIDE_UTM_DOMAIN` veya
   `OUTSIDE_UPS_DOMAIN` verir.
@@ -499,7 +539,13 @@ dosyalarındadır.
   ötedeki kareyi gösterirdi. Doğrusu `36S VK 88015 00370`.
   Zon numarası da bölünemez (`3 6SVK8800`).
 - **Türler.** Sayı alanları `number` veya metin ister; `null`, `""`, dizi,
-  `boolean` ve `BigInt` sıfıra ya da bire çevrilmez, `INVALID_NUMBER` verir.
+  `boolean` ve `BigInt` sıfıra ya da bire çevrilmez, `INVALID_NUMBER` verir
+  (birim dönüşümü `BigInt` de alır). `encodeMgrs(enlem, boylam)`,
+  `utmUpsForward(enlem, boylam)`, `formatDms`, `formatDdm` ve `formatNmea`
+  yalnız `number` alır; metin dahil başka her tür `LATITUDE_OUT_OF_RANGE` veya
+  `LONGITUDE_OUT_OF_RANGE` verir. `encodeMgrs(nokta)`, `utmUpsForward(nokta)` ve
+  `gridFactors` metni okur, ama `null`, dizi, `boolean` ve `BigInt` için yine bu
+  iki kodu verir.
   `north` gerçek bir `boolean` olmalıdır (`"S"` verilirse
   `INVALID_HEMISPHERE`). `codes.map(decodeMgrs)` dizi sırasını ikinci
   parametre olarak geçireceği için hata verir; `codes.map((code) =>
@@ -511,7 +557,8 @@ dosyalarındadır.
 - MGRS'ten okunan nokta karenin ızgara koordinatlarını (`sourceGrid`) ve zonunu
   taşır; `coordinateResults` aynı haneleri geri yazar. Kaynaktan daha ince
   hassasiyet istenirse yazılan ek haneler kare merkezinindir ve sonuçtaki
-  `mgrsFinerThanSource` `true` olur.
+  `mgrsFinerThanSource` `true` olur. `decodeMgrs` sonucu verilirse haneler
+  aynıdır, ama kaynağın boyu bilinmediği için bu değer `false` kalır.
 - Bant harfi kare merkezinin enlemine göre yazılır (GeoConvert gibi). Kodun
   harfi başka bir bandınsa düzelir: `36SVK88` karesi T bandındadır, `36TVK88`
   olarak yazılır.
@@ -549,6 +596,70 @@ const path = sampleGeodesicPath(start, end, { maxSegmentMetres: 25000, maxPoints
 
 `path.distanceMetres` ölçüm sonucudur; `path.points` yalnız çizim
 köşeleridir. Paket harita motoru içermez.
+
+## Bütün fonksiyonlar
+
+`=` ile yazılan değer, verilmezse kullanılan değerdir. `eksen` `"latitude"` veya
+`"longitude"`'dur. Girdi ve sonuç alanlarının tamamı tip dosyalarındadır
+(`src/types.d.ts`).
+
+| Fonksiyon | Ne yapar | Sonuç |
+|---|---|---|
+| **Okuma** (`/geodesy`) | | |
+| `fromDecimalDegrees(enlem, boylam)`, `fromDms(enlem, boylam)`, `fromDdm(enlem, boylam)`, `fromNmea(enlem, boylam)` | DD, DMS, DDM ve NMEA okur | Nokta: `latitude`, `longitude`, `sourceKind` |
+| `fromUtmUps(zon, yarım küre, doğu, kuzey)` | UTM veya UPS (zon 0) okur | Nokta ve `sourceGrid` |
+| `fromUtmBand(zon, bant, doğu, kuzey)` | Bant harfli UTM okur | Nokta ve `sourceGrid` |
+| `fromMgrs(kod)` | Kareyi okur; nokta karenin merkezidir | Nokta, `sourceCellMetres` ve `sourceGrid` |
+| `fromGars(kod)`, `fromGeoref(kod)` | Hücreyi okur; nokta hücrenin merkezidir | Nokta ve `sourceCellDegrees` |
+| `parseNmea(metin, eksen)` | Tek NMEA alanını okur | Derece |
+| **Yazma** (`/geodesy`) | | |
+| `coordinateResults(nokta, hassasiyet = 5)` | Noktayı bütün biçimlerde yazar; hassasiyet MGRS içindir | `dd`, `dms`, `ddm`, `mgrs`, `utmUps`, `gars`, `georef` metinleri, `resolution` ve kaynağın kare boyu |
+| `formatDms(derece, eksen, basamak = 5)`, `formatDdm(derece, eksen, basamak = 7)`, `formatNmea(derece, eksen, basamak = 4)` | Tek açıyı yazar | Metin |
+| **Kare kodları** (`/geodesy`) | | |
+| `encodeMgrs(nokta, hassasiyet = 5)` veya `encodeMgrs(enlem, boylam, hassasiyet = 5)` | MGRS kodu; hassasiyet 0 (100 km) … 5 (1 m) | Metin |
+| `encodeMgrsFromUtmUps(zon, north, doğu, kuzey, hassasiyet = 5)` | Aynısı, UTM/UPS değerinden | Metin |
+| `decodeMgrs(kod, center = true)` | Kareyi çözer. `center: false` merkez yerine güneybatı köşesini verir | `latitude`, `longitude`, `zone`, `north`, `easting`, `northing`, `precision`, `cellMetres` |
+| `encodeGars(nokta)` veya `encodeGars(boylam, enlem)` | 5 dakikalık GARS kodu | Metin |
+| `encodeGeoref(nokta, hassasiyet = 4)` veya `encodeGeoref(boylam, enlem, hassasiyet = 4)` | GEOREF kodu; hassasiyet 0 … 5 | Metin |
+| `decodeGars(kod)`, `decodeGeoref(kod)` | Hücrenin merkezi | `latitude`, `longitude`, `precision`, `cellDegrees` |
+| **İzdüşüm ve ECEF** (`/geodesy`) | | |
+| `utmUpsForward(nokta)` veya `utmUpsForward(enlem, boylam)` | Standart zonda UTM, kutuplarda UPS (zon 0) | `zone`, `north`, `easting`, `northing` |
+| `utmUpsInverse(zon, north, doğu, kuzey, { latitudeLimit = true })` | Tersi. `latitudeLimit: false` 80°G–84°K denetimini kaldırır | `latitude`, `longitude` |
+| `gridFactors(nokta, { zone })` | [Yakınsama ve ölçek](#yakınsama-ve-ölçek) | `zone`, `north`, `convergenceDegrees`, `scale` |
+| `geodeticToEcef(nokta)` veya `geodeticToEcef(enlem, boylam, yükseklik = 0)` | ECEF'e çevirir | `x`, `y`, `z` |
+| `ecefToGeodetic(x, y, z)` | ECEF'ten çevirir | `latitude`, `longitude`, `height` |
+| `createLocalFrame(başlangıç)` | [ENU ve NED](#yerel-çerçeve-enu-ve-ned) | Yöntemleri olan nesne |
+| **Koordinat sistemleri** (`/geodesy`) | | |
+| `transformPoint(nokta, hedef)` | [Adlı alanlarla dönüşüm](#koordinat-sistemleri-arasında-dönüşüm) | Hedefin alanları ve `crs` |
+| `transformCrs(kaynak, hedef, x, y)` | İki boyutlu dönüşüm, önce x | `source`, `target`, `x`, `y`, `formattedX`, `formattedY` |
+| `getCrs(kod)` | Kodun adı, eksenleri, datumu, alanı | Nesne |
+| `isSupportedCrs(kod)` | `transformPoint` bu kodu alır mı | `true` / `false` |
+| `normalizeEpsg(kod)` | `4326` → `"EPSG:4326"`; yalnız `transformCrs`'in kodları | Metin |
+| `SUPPORTED_CRS_CODES` | `transformPoint`'in 126 kodu | Dizi |
+| `SUPPORTED_CRS` | `transformCrs`'in kodları, gösterim için; UTM zonları aralık olarak yazılır | Dizi |
+| **Geodezik** (`/geodesy`) | | |
+| `inverseGeodesic(başlangıç, bitiş, { ellipsoid })` | En kısa yol | `distanceMetres`, azimutlar, [öbür alanlar](#geodezik-çözücü) |
+| `directGeodesic(başlangıç, azimut, metre, { ellipsoid })` | Azimut ve mesafeden varış noktası | `latitude`, `longitude`, `finalBearingDegrees`, öbür alanlar |
+| `measureGeodesicPolyline(noktalar, { ellipsoid })` | Çok parçalı çizginin uzunluğu | `distanceMetres`, `segmentCount`, `segments` |
+| `sampleGeodesicPath(başlangıç, bitiş, { maxSegmentMetres = 25000, maxPoints = 2049 })` | En kısa yol üzerinde çizim noktaları | `inverseGeodesic` alanları, `points`, `segmentCount`, `sampledMaximumSegmentMetres` |
+| `WGS84` | Elipsoidin ve gridlerin sabitleri | `a`, `f`, `b`, `utmScale`, `upsScale` |
+| **Üç eksenli elipsoit** (`/geodesy`), hepsi `{ ellipsoid: { a, b, c } }` ister | | |
+| `inverseTriaxialGeodesic(başlangıç, bitiş, seçenekler)` | En kısa yol | `distance`, azimutlar, `ambiguous` … |
+| `directTriaxialGeodesic(başlangıç, azimut, uzunluk, seçenekler)` | Varış noktası | `beta`, `omega`, `finalAzimuthDegrees` … |
+| `triaxialToCartesian(nokta, seçenekler)`, `cartesianToTriaxial(nokta, seçenekler)` | `beta`, `omega` ile `x`, `y`, `z` arasında | Koordinatlar |
+| **Birimler** (`/length`, `/units`) | | |
+| `convertLength(değer, birim, hedef, basamak = 24)` | Uzunluk | `value`, `exactValue`, `exactMetres`, `exactFactor`, `rounded` … |
+| `convertUnits(değer, kategori, birim, hedef, basamak = 24)` | Uzunluk veya açı | Aynı alanlar |
+| `convertToAll(değer, kategori, birim, basamak = 24)` | Kategorinin öbür bütün birimleri | Bu sonuçların dizisi |
+| `UNIT_CATEGORIES`, `getCategory(kimlik)` | Kategoriler; bilinmeyen kimlik `undefined` verir | `id`, `label`, `units` … |
+| `getUnit(getCategory(kategori), birim)` | Birimin tanımı | `id`, `label`, `symbol`, `scale` … |
+| `parseDecimal(değer)`, `toRational(değer)` | Kesin kesir; ikincisi `{ numerator, denominator }` de alır | `{ n, d }`, `BigInt` |
+| `rationalToJson(kesir)` | JSON'a yazılabilen kesir | `{ numerator, denominator }`, metin |
+| `formatRational(kesir, basamak = 24)` | Kesri ondalık yazar | Metin |
+| **Türkiye** (`/turkiye`) | | |
+| `transformTurkiyePoint(nokta, hedef)`, `getTurkiyeCrs(kod)`, `TURKIYE_CRS_CODES` | [TUREF ve ED50](#türkiye-turef-ve-ed50) | Hedefin alanları, `operation`, `accuracyMetres`; bilgi nesnesi; 39 kod |
+| **Hatalar** (her alt yolda) | | |
+| `ConvertToolsError`, `ERROR_CODES` | [Hata tipi](#hatalar) ve 24 kodun listesi | |
 
 ## Geliştirme
 

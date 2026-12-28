@@ -302,10 +302,6 @@ export function exactFractionDigits(value) {
   return denominator === 1n ? Math.max(twos, fives) : null;
 }
 
-export function hasTerminatingDecimal(value) {
-  return exactFractionDigits(value) !== null;
-}
-
 /**
  * Decimal text rounded HALF_UP to at most `maximumFractionDigits` digits.
  * @param {import("../types.js").RationalInput} value

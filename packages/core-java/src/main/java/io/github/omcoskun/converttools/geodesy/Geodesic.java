@@ -166,13 +166,18 @@ public final class Geodesic {
         Objects.requireNonNull(start, "start");
         Objects.requireNonNull(ellipsoid, "ellipsoid");
         if (!Double.isFinite(initialBearingDegrees)) {
-            throw new ConvertToolsException(ErrorCode.INVALID_ARGUMENT,
+            throw new ConvertToolsException(ErrorCode.INVALID_NUMBER,
                     "initialBearingDegrees must be finite."
             );
         }
-        if (!Double.isFinite(distanceMetres) || distanceMetres < 0) {
+        if (!Double.isFinite(distanceMetres)) {
+            throw new ConvertToolsException(ErrorCode.INVALID_NUMBER,
+                    "distanceMetres must be finite."
+            );
+        }
+        if (distanceMetres < 0) {
             throw new ConvertToolsException(ErrorCode.INVALID_ARGUMENT,
-                    "distanceMetres must be finite and non-negative."
+                    "distanceMetres must not be negative."
             );
         }
         double bearing = normalizeBearing(initialBearingDegrees);

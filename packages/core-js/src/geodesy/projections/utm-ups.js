@@ -277,13 +277,13 @@ export function upsInverse(north, easting, northing) {
  * fromUtmUps or fromMgrs is projected again, into its standard zone, and
  * whole metres can come back a few nanometres off. The numbers it was entered
  * with are in its `sourceGrid`.
- * @param {number | import("../../types.js").GeoPoint} latitude degrees, or the
- *   point
+ * @param {number | import("../../types.js").Wgs84Point} latitude degrees, or
+ *   the point
  * @param {number} [longitude] degrees; not used with a point
  * @returns {import("../../types.js").GridCoordinate} zone 0 means UPS
  * @throws {import("../../errors.js").ConvertToolsError} LATITUDE_OUT_OF_RANGE,
- *   LONGITUDE_OUT_OF_RANGE; for a point also INVALID_ARGUMENT and
- *   INVALID_NUMBER (text)
+ *   LONGITUDE_OUT_OF_RANGE; for a point also INVALID_ARGUMENT, INVALID_NUMBER
+ *   (text) and UNSUPPORTED_CRS (a `crs` other than WGS 84)
  */
 export function utmUpsForward(latitude, longitude) {
   if (isNamedPoint(latitude)) {
@@ -308,16 +308,16 @@ function project(latitude, longitude) {
  * grid bearing = true bearing - convergence. The scale is grid length / length
  * on the ellipsoid for a short line at the point, in every direction. At a pole
  * true north is that of the longitude written.
- * @param {import("../../types.js").GeoPoint} point only latitude and longitude
- *   are used, as in {@link utmUpsForward}: a point from fromUtmUps is taken in
- *   its standard zone unless `options.zone` names another
+ * @param {import("../../types.js").Wgs84Point} point only latitude and
+ *   longitude are used, as in {@link utmUpsForward}: a point from fromUtmUps is
+ *   taken in its standard zone unless `options.zone` names another
  * @param {import("../../types.js").GridFactorsOptions} [options] `zone`: 1–60,
  *   or 0 for UPS; without it the standard zone
  * @returns {import("../../types.js").GridFactors} zone 0 means UPS
  * @throws {import("../../errors.js").ConvertToolsError} INVALID_ARGUMENT,
- *   INVALID_NUMBER, LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE,
- *   INVALID_ZONE; for a point that the zone cannot hold OUTSIDE_UTM_DOMAIN or
- *   OUTSIDE_UPS_DOMAIN
+ *   UNSUPPORTED_CRS (a `crs` other than WGS 84), INVALID_NUMBER,
+ *   LATITUDE_OUT_OF_RANGE, LONGITUDE_OUT_OF_RANGE, INVALID_ZONE; for a point
+ *   that the zone cannot hold OUTSIDE_UTM_DOMAIN or OUTSIDE_UPS_DOMAIN
  * @example
  * gridFactors({ latitude: 39.933365, longitude: 32.859742 })
  * // { zone: 36, north: true, convergenceDegrees: -0.0900311…, scale: 0.9996017… }

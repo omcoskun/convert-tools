@@ -23,6 +23,7 @@ büyük farklardır, garanti edilen üst sınırlar değildir.
 | UTM −80°…84° arasındadır ve nokta seçilen zonun ızgarasına düşmelidir (doğu 0…1.000 km). Sınır derece değil metredir: aynı uzaklık kuzeyde kabul, ekvatorda ret olabilir | EPSG:32636'ya (60°K, 41°D) ve (0°, 27°D) | Birincisi `945493.565 6678411.623`, ikincisi `OUTSIDE_UTM_DOMAIN` |
 | MGRS'te en ince kare 1 m'dir | `encodeMgrs(39, 32, 6)` | `INVALID_PRECISION` |
 | Açı birimlerinde radyan yoktur; derece karşılığı irrasyoneldir, birim oranları ise tam kesirdir (1.2.0'dan sonra) | `convertUnits("1", "angle", "degree", "radian")` | `UNKNOWN_UNIT` |
+| Yakınsama ve ölçek yalnız WGS 84 UTM ve UPS içindir; TUREF ve ED50 gridleri için yoktur. Manyetik sapma da yoktur (1.2.0'dan sonra) | `gridFactors({ latitude: 39.9, longitude: 31 })` sonucunu TM30 paftasında kullanmak | Hata çıkmaz: `convergenceDegrees: -1.2832` UTM zon 36'nındır, TM30'unki +0,6415°'dir |
 | Yerel çerçevenin (ENU, NED) düzlemi düzdür, yeryüzü eğridir (1.2.0'dan sonra) | (39, 35) noktasından 100 km kuzeydoğudaki yer yüzeyi | `up: -784.4` |
 
 ## Sayısal doğruluk
@@ -30,10 +31,9 @@ büyük farklardır, garanti edilen üst sınırlar değildir.
 Kesin değere karşı ölçülen farklar [doğruluk tablosundadır](../packages/core-js/README.md#doğruluk).
 Doğruluğun düştüğü yerler:
 
-**Dünya'dan çok uzak ECEF noktaları.** Fark yükseklikle büyür: 2.000 km'ye kadar
-2,2 nm (ters 3,2 nm), 36.000 km'ye kadar 8,5 nm (ters 14 nm), 100.000 km'ye kadar
-24 nm (ters 33 nm), 1.000.000 km'ye kadar 0,19 µm (ters 0,26 µm). Aralık başına
-1500 rastgele nokta, iki dil.
+**Dünya'dan çok uzak ECEF noktaları.** Fark yükseklikle büyür; 100.000 km'ye
+kadar olan değerler aynı tablodadır. 100.000–1.000.000 km arasında 80.000 rastgele
+noktada, iki dilde en çok 0,26 µm (ters 0,37 µm) ölçüldü.
 
 **Çok yüksek yerel çerçeve** (1.2.0'dan sonra). Başlangıç Dünya'dan çok uzaksa
 ENU değerleri koordinatın kendi yuvarlamasını taşır: JavaScript ile Java 36.000 km
@@ -99,7 +99,7 @@ haneleri doğrudan ızgaradan yazar.
 |---|---|---|
 | Kod bir alanı adlandırır; çözülen nokta alanın merkezidir. Gerçek nokta 10 km karede merkezden 7,1 km'ye kadar uzak olabilir | `decodeMgrs("36SVK88")` | `easting 485000, northing 4485000, cellMetres 10000` |
 | İri karede bant harfi değişebilir; kare aynıdır | `36SVK88`, 10 km olarak geri yazılınca | `36 T VK 8 8` |
-| Kaynaktan ince hane istenirse ek haneler merkezindir | `36SVK88`, 1 m olarak | `36 T VK 85000 85000`, `mgrsFinerThanSource: true` |
+| Kaynaktan ince hane istenirse ek haneler merkezindir | `36SVK88`, 1 m olarak | `36 T VK 85000 85000`, `mgrsFinerThanSource: true` (`fromMgrs` noktasında; `decodeMgrs` sonucunda `false` kalır) |
 | Eksi sıfır enlem güney yarı küre sayılır | `encodeMgrs(-0, 33)` ve `encodeMgrs(0, 33)` | `36MWE0000099999` ve `36NWF0000000000` |
 | +180° boylam zon 1'dedir | `encodeMgrs(10, 180)` | `01PAM7107106908` |
 
@@ -125,7 +125,9 @@ sağa ve yukarı değeri yakalar, tablodaki TUREF ve ED50 satırlarını yakalam
 | JavaScript: geodezik fonksiyonları noktadaki `crs` alanına bakmaz; seçilen elipsoit üzerinde hesaplar | `inverseGeodesic` içinde bir ED50 ve bir WGS 84 noktası | Datum farkı (Türkiye'de 99–129 m) mesafeye karışır. Önce ikisini aynı sisteme getirin |
 | Türkiye modülü: enlem ve boylam yer değiştirmiş ve ikisi de 34,2 ile 43,45 arasında (boylam 34,2'den küçükse yakalanır; 1.2.0'dan sonra) | `transformTurkiyePoint({ crs: 4326, latitude: 37.02, longitude: 39.75 }, 5256)` (doğrusu 39,75° K, 37,02° D) | Yine Türkiye'de, yaklaşık 385 km uzakta bir nokta |
 | Türkiye modülü: TM değeri komşu dilimin koduyla verilmiş (5253–5259, 2319–2325; sağa değerde dilim numarası yoktur; 1.2.0'dan sonra) | `EPSG:5255`'teki `northing: 4422139.699, easting: 488011.192` değerini `crs: 5254` ile vermek | 29,86° D; doğrusu 32,86° D, 256 km uzakta. 5269–5275 ve 2206–2212'de numara koda uymazsa `OUTSIDE_CRS_DOMAIN` |
+| Türkiye modülü: UTM değeri, orta boylamı aynı olan TM koduyla verilmiş. UTM 35, 36, 37, 38 ile TM27, TM33, TM39, TM45 böyledir; yalnız ölçekleri ayrılır (0,9996 ve 1; 1.2.0'dan sonra) | Ankara'nın EPSG:32636 değerini (`easting: 488015.988, northing: 4420370.844`) `crs: 5255` ile vermek | 39,9174° K, 32,8598° D; 1,77 km uzakta. ED50'de de öyledir (`EPSG:23036` ile `EPSG:2321`) |
 | ED50 değeri TUREF koduyla verilmiş (1.2.0'dan sonra) | `EPSG:2321` değerini `EPSG:5255` diye vermek | Hata çıkmaz; konum 178–193 m kayar |
+| Java: `CrsPoint.projected`'a önce kuzey, sonra doğu verilmiş (doğrusu önce doğu; 1.2.0'dan sonra). Türkiye'deki UTM değerlerinde ve Türkiye modülünde yakalanır, EPSG:3857 ve UPS'te yakalanmaz | `CrsPoint.projected("EPSG:3857", 4856263.78, 3657929.75)` | 31,19° K, 43,62° D; doğrusu 39,93° K, 32,86° D |
 | `fromUtmUps`'ta `S` güney yarı küredir, MGRS bandı değildir | `fromUtmUps(36, "S", 500000, 4420370)` | 50,37° güney; bant için `fromUtmBand` 39,93° kuzey verir |
 
 JavaScript'te `noktalar.map(coordinateResults)` yazmayın: `map` ikinci parametre
@@ -153,7 +155,8 @@ işlemci süresi aldı. Yöntem ve öbür ölçümler:
 | JavaScript: `JSON.stringify(convertLength("1", "metre", "foot"))` | `TypeError`; sonuç `BigInt` taşır. `value` veya `exactValue` alanını yazın |
 | Elipsoit yarı ekseni yaklaşık 10^154 m ve üstü (iki dil) | Alan `Infinity` veya `NaN`; konum ve mesafe sonludur |
 | JavaScript: elipsoit yarı ekseni `5e-324` | Enlem `NaN` (Java: `LATITUDE_OUT_OF_RANGE`) |
-| Adlı noktada `NaN`: iki dil farklı kod verir (1.2.0'dan sonra) | JavaScript `encodeGars({ latitude: NaN, longitude: 1 })` `INVALID_NUMBER`; Java `new CoordinatePoint(NaN, 1)` `LATITUDE_OUT_OF_RANGE` |
+| Enlem veya boylamda `NaN` ya da `Infinity`: iki dil farklı kod verebilir | JavaScript `encodeGars`, `encodeGeoref`, `coordinateResults`, `inverseGeodesic` `INVALID_NUMBER`; Java `Gars.encode`, `Georef.encode`, `new CoordinatePoint(NaN, 1)`, `new GeoPoint(NaN, 1)` `LATITUDE_OUT_OF_RANGE` veya `LONGITUDE_OUT_OF_RANGE` |
+| UTM/UPS metresinde `NaN` ya da `Infinity`: iki dil farklı kod verir | JavaScript `encodeMgrsFromUtmUps(36, true, NaN, 4420370)` `GRID_COORDINATE_OUT_OF_RANGE`; Java `new GridCoordinate(36, true, NaN, 4420370)` `INVALID_NUMBER` |
 | Türkiye modülü: modülde olmayan kod ile birlikte bozuk sayı; Java sayıyı nokta kurulurken denetler (1.2.0'dan sonra) | JavaScript `{ crs: 3857, easting: NaN, northing: 1 }` `UNSUPPORTED_CRS`; Java `CrsPoint.projected("3857", NaN, 1)` `INVALID_NUMBER` |
 | Java: `null` metin veya nesne | `NullPointerException` (`null` birim `UNKNOWN_UNIT`, `null` kategori `UNKNOWN_UNIT_CATEGORY`) |
 | Java: `GeoPoint.normalizeLongitude(Double.NaN)` | `NaN` |

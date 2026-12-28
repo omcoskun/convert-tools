@@ -52,6 +52,10 @@ int main(int argc, char** argv) {
     return 2;
   }
   const std::string mode = argv[1];
+  if (mode == "--version") {
+    std::printf("geographiclib-helper: GeographicLib version %s\n", GEOGRAPHICLIB_VERSION_STRING);
+    return 0;
+  }
   const int prec = argc > 2 ? std::stoi(argv[2]) : 0;
   const PolarStereographic& ups = PolarStereographic::UPS();
 

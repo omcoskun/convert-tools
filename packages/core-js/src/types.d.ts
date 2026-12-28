@@ -123,19 +123,28 @@ export interface UnitConversionEntry<C extends UnitCategoryId = UnitCategoryId> 
 
 export type Axis = "latitude" | "longitude";
 
-/** Point given by the caller; text is parsed as decimal degrees. */
+/**
+ * Point given by the caller; text is parsed as decimal degrees. The geodesic
+ * functions take it on any ellipsoid and do not look at a `crs`.
+ */
 export interface GeoPoint {
   readonly latitude: NumberInput;
   readonly longitude: NumberInput;
 }
 
-/** {@link GeoPoint} with an optional ellipsoidal height in metres. */
-export interface GeoPointWithHeight extends GeoPoint {
+/** {@link GeoPoint} for the functions that take WGS 84 only. */
+export interface Wgs84Point extends GeoPoint {
+  /** EPSG:4326 or EPSG:4979; anything else is refused with UNSUPPORTED_CRS. */
+  readonly crs?: string | number | undefined;
+}
+
+/** {@link Wgs84Point} with an optional ellipsoidal height in metres. */
+export interface GeoPointWithHeight extends Wgs84Point {
   readonly height?: NumberInput | undefined;
 }
 
-/** {@link GeoPoint} with its height above the ellipsoid in metres. */
-export interface GeodeticPoint extends GeoPoint {
+/** {@link Wgs84Point} with its height above the ellipsoid in metres. */
+export interface GeodeticPoint extends Wgs84Point {
   readonly height: NumberInput;
 }
 
@@ -219,6 +228,12 @@ export interface NedInput {
   readonly up?: undefined;
 }
 
+/** ECEF coordinates on WGS 84 for a local frame, metres. */
+export interface EcefInput extends CartesianInput {
+  /** EPSG:4978; anything else is refused with UNSUPPORTED_CRS. */
+  readonly crs?: string | number | undefined;
+}
+
 /**
  * Local Cartesian coordinates around an origin; see createLocalFrame. The
  * functions do not need the object: `points.map(frame.toEnu)` works.
@@ -229,9 +244,9 @@ export interface LocalFrame {
   readonly fromEnu: (position: EnuInput) => GeodeticCoordinate;
   readonly toNed: (point: GeodeticPoint) => NedCoordinate;
   readonly fromNed: (position: NedInput) => GeodeticCoordinate;
-  readonly ecefToEnu: (position: CartesianInput) => EnuCoordinate;
+  readonly ecefToEnu: (position: EcefInput) => EnuCoordinate;
   readonly enuToEcef: (position: EnuInput) => EcefCoordinate;
-  readonly ecefToNed: (position: CartesianInput) => NedCoordinate;
+  readonly ecefToNed: (position: EcefInput) => NedCoordinate;
   readonly nedToEcef: (position: NedInput) => EcefCoordinate;
 }
 
@@ -314,10 +329,10 @@ export interface GeorefSource extends CoordinateSource {
 }
 
 /**
- * What coordinateResults and encodeMgrs take: a {@link CoordinateSource}, or
- * just latitude and longitude.
+ * What coordinateResults and encodeMgrs take: a {@link CoordinateSource}, an
+ * {@link MgrsCell}, or just latitude and longitude.
  */
-export interface CoordinateInput extends GeoPoint {
+export interface CoordinateInput extends Wgs84Point {
   readonly sourceKind?: SourceKind | undefined;
   readonly sourceCellMetres?: number | undefined;
   readonly sourceCellDegrees?: number | undefined;

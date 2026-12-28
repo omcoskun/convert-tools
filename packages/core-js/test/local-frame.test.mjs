@@ -3,7 +3,8 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createLocalFrame, ecefToGeodetic, geodeticToEcef } from "@omcoskun/convert-tools";
+import { createLocalFrame, ecefToGeodetic, geodeticToEcef, transformPoint } from "@omcoskun/convert-tools";
+import { transformTurkiyePoint } from "@omcoskun/convert-tools/turkiye";
 import { readVectors } from "./support/vectors.mjs";
 
 const ankara = { latitude: 39.933365, longitude: 32.859742, height: 938.25 };
@@ -194,4 +195,22 @@ test("a sum too large for a number is refused in both directions", () => {
   const huge = Number.MAX_VALUE;
   assert.throws(() => frame.ecefToEnu({ x: huge, y: 0, z: 1e308 }), { code: "INVALID_NUMBER" });
   assert.throws(() => frame.enuToEcef({ east: -huge, north: -huge, up: huge }), { code: "INVALID_NUMBER" });
+});
+
+// transformPoint and transformTurkiyePoint write crs beside x, y and z.
+test("x, y and z of another CRS than EPSG:4978 are refused", () => {
+  const frame = createLocalFrame(ankara);
+  const position = geodeticToEcef(target);
+  for (const call of [frame.ecefToEnu, frame.ecefToNed]) {
+    for (const crs of ["EPSG:4978", "4978", 4978, " epsg:4978 ", undefined]) {
+      assert.deepEqual(call({ crs, ...position }), call(position), String(crs));
+    }
+    assert.deepEqual(call(transformPoint({ crs: 4979, ...target }, 4978)), call(position));
+    for (const crs of ["EPSG:4230", 4326, "EPSG:4979", "nonsense", "", null, {}]) {
+      assert.equal(codeOf(() => call({ crs, ...position })), "UNSUPPORTED_CRS", String(crs));
+    }
+    const turef = transformTurkiyePoint({ crs: 5251, ...target }, 5250);
+    assert.throws(() => call(turef), (error) => error.code === "UNSUPPORTED_CRS" && /EPSG:4978.*EPSG:5250/.test(error.message));
+  }
+  assert.equal(codeOf(() => frame.toEnu({ crs: 5251, ...target })), "UNSUPPORTED_CRS");
 });

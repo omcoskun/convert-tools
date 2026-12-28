@@ -16,6 +16,7 @@ import {
   parseAxis,
   pointOf,
   requireAxes,
+  requireOwnZone,
 } from "../geodesy/core/named-axes.js";
 import { validatePoint } from "../geodesy/core/numbers.js";
 import { ED50, getTurkiyeCrs, turkiyeEntry } from "./crs-catalog.js";
@@ -118,6 +119,10 @@ function fromGeodetic({ crs, datum, zone }, { latitude, longitude, height }) {
  *   2212 the easting starts with the number of the zone, and any other number
  *   is refused
  *
+ * `zone` and `north`, as in a result of utmUpsForward, must be those of a
+ * projected CRS, as in transformPoint. Only ED50 / UTM has them; beside the
+ * coordinates of a TM or 3-degree zone they are refused.
+ *
  * The result also says what was done. Within one datum `operation` is null and
  * `accuracyMetres` 0: a conversion adds no error to speak of. Between TUREF and
  * WGS 84 they are "EPSG:5261" and 1: the two are taken as equal, which is good
@@ -153,6 +158,7 @@ export function transformTurkiyePoint(point, targetCrs) {
   const source = turkiyeEntry(point.crs);
   requireAxes(point, source.crs.axes, CRS_AXES, source.crs.code, heightMessage(source.crs));
   const values = source.crs.axes.map((axis) => parseAxis(point[axis], axis));
+  requireOwnZone(point, source);
   const parsed = pointOf(source.crs, values);
 
   const target = turkiyeEntry(targetCrs);

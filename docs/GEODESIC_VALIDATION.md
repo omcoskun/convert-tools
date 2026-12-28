@@ -40,8 +40,8 @@ Ters çözümün toleransları ve adım sınırları GeographicLib 2.8'dendir (2
 - **Seçenekler.** `tolerance` ve `maxIterations` doğrulanmaya devam eder ama
   çözücü tarafından kullanılmaz; sözleşmede geriye dönük uyumluluk için dururlar
   ve kullanımdan kaldırılmıştır (deprecated).
-- **Hata kodu.** `NO_CONVERGENCE` `contracts/error-codes.json` içinde kalır, ancak
-  geodezik fonksiyonları artık bu kodu fırlatmaz.
+- **Hata kodu.** Bu fonksiyonlar `NO_CONVERGENCE` fırlatmaz; kodu yalnız üç
+  eksenli ters problem kullanır.
 
 ### `ambiguous` alanının kesin kuralı
 
@@ -392,7 +392,9 @@ Bu kötü koşulluluk artık sonuçta raporlanır: her ters sonuç
 `bearingUncertaintyDegrees = min(180°, max(1e-11°, 1e-7 m / |m12|))` ve
 `areaUncertaintySquareMetres = rad(bearingUncertaintyDegrees) ·
 min(2 c², s12² / 2) + 1e-14 c²` taşır (azimut tanımsızken ikisi de `null`).
-1e-7 m, sözleşmenin `|Δazi|·|m12|` toleransıdır. Alan sınırı, başlangıçta
+1e-7 m, GeodTest'teki `|Δazi|·|m12|` eşiğidir; sözleşme dosyalarının sınırı daha
+dardır (1,5e-8 m, [`contracts/README.md`](../contracts/README.md#tolerans-gerekçeleri)).
+Alan sınırı, başlangıçta
 bu kadar dönen iki geodezik arasında kalan alandır: dönme açısı çarpı
 `∫ m(t) dt`; elipsoitte `m(t) ≤ t` olduğundan bu en çok `s12² / 2`, yarım
 meridyen boyunca yaklaşık `2 c²`. İlk sürüm her çizgide `2 c²` kullanıyordu;

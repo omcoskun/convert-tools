@@ -216,6 +216,50 @@ test("the comparison finds a wrong declaration", () => {
   assert.ok(check({ ...tm, latitude: 1 }, "TurkiyePoint") > 0);
 });
 
+// A point literal with crs has to compile where the function reads it. Where it
+// does not, as in the geodesic functions, the type does not offer it.
+test("a point type has crs where the function reads it, and only there", () => {
+  const has = (name, key) => {
+    const { body, extends: parents } = root.types.get(name);
+    return body.body.some((member) => member.key.name === key) || (parents ?? []).some(({ expression }) => has(expression.name, key));
+  };
+  const frame = library.createLocalFrame({ ...P, height: 900 });
+  const position = { ...P, height: 1, ...library.geodeticToEcef(P), crs: "EPSG:4230" };
+  const methods = root.types.get("LocalFrame").body.body.filter(({ key }) => /^to|^ecefTo/.test(key.name));
+  const calls = [
+    ...[...Object.keys(NAMED_POINT), "coordinateResults", "gridFactors", "createLocalFrame", "directGeodesic"]
+      .map((name) => [name, declaredOf(name)[0].params[0], library[name]]),
+    ...methods.map(({ key: { name }, typeAnnotation }) => [name, typeAnnotation.typeAnnotation.parameters[0], frame[name]]),
+  ];
+  assert.equal(calls.length, 13);
+  for (const [name, { typeAnnotation }, call] of calls) {
+    const type = typeAnnotation.typeAnnotation.typeName.name;
+    let reads = false;
+    try {
+      call(position, ...(name === "directGeodesic" ? [0, 1] : []));
+    } catch (error) {
+      assert.equal(error.code, "UNSUPPORTED_CRS", name);
+      reads = true;
+    }
+    assert.equal(reads, name !== "directGeodesic", name);
+    assert.equal(has(type, "crs"), reads, `${name}: ${type}`);
+  }
+});
+
+test("the examples in the declarations run", () => {
+  let count = 0;
+  for (const file of ["src/geodesy/index.d.ts", "src/units/index.d.ts", "src/turkiye/index.d.ts"]) {
+    for (const [comment] of readFileSync(new URL(file, PACKAGE), "utf8").matchAll(/\/\*\*[^]*?\*\//g)) {
+      const [, example] = /@example([^]*)\*\/$/.exec(comment) ?? [];
+      if (example === undefined) continue;
+      const code = example.replace(/^\s*\* ?/gm, "").trim();
+      new Function(...Object.keys(library), code)(...Object.values(library));
+      count += 1;
+    }
+  }
+  assert.ok(count >= 6, String(count));
+});
+
 test("JSDoc refers to types that exist", () => {
   const source = fileURLToPath(new URL("src/", PACKAGE));
   const missing = [];
